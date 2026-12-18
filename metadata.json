@@ -1,0 +1,6 @@
+{
+  "name": "White Horse Productions",
+  "description": "Bespoke luxury event management, architectural stage production, interactive portfolio, client booking, and event journal for White Horse Productions.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

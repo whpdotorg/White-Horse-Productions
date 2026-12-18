@@ -1,0 +1,377 @@
+import dotenv from 'dotenv';
+import express from 'express';
+import fs from 'fs';
+import path from 'path';
+import {fileURLToPath} from 'url';
+
+dotenv.config();
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+interface BookingRecord {
+  reference: string;
+  clientName: string;
+  email: string;
+  phone: string;
+  organization: string;
+  eventType: string;
+  preferredDate: string;
+  timeSlot: string;
+  guestCount: number;
+  budgetTier: string;
+  venuePreference: string;
+  notes: string;
+  status: 'Confirmed' | 'Pending Review';
+  createdAt: string;
+}
+
+interface ContactRecord {
+  reference: string;
+  name: string;
+  email: string;
+  company: string;
+  inquiryType: string;
+  eventDate: string;
+  message: string;
+  createdAt: string;
+}
+
+interface StoreData {
+  bookings: BookingRecord[];
+  contacts: ContactRecord[];
+  heldDates: string[];
+}
+
+const DATA_DIR = path.resolve(__dirname, 'data');
+const STORE_PATH = path.join(DATA_DIR, 'store.json');
+
+const SEED_HELD_DATES = [
+  '2026-12-19',
+  '2026-12-20',
+  '2026-12-24',
+  '2026-12-25',
+  '2026-12-31',
+  '2027-01-01',
+  '2027-01-09',
+  '2027-01-16',
+  '2027-01-23',
+];
+
+const SEED_BOOKINGS: BookingRecord[] = [
+  {
+    reference: 'WHP-2026-8412',
+    clientName: 'Shashi Bhushan',
+    email: 'concierge@stellarinnovations.example',
+    phone: '+91 93431 11115',
+    organization: 'Stellar Innovations Pvt. Ltd.',
+    eventType: 'Corporate Events & MICE',
+    preferredDate: '2026-12-19',
+    timeSlot: '11:30 IST',
+    guestCount: 450,
+    budgetTier: '₹25L – ₹50L',
+    venuePreference: 'Bengaluru Convention Center',
+    notes: 'Annual corporate leadership showcase with custom wrap-around LED stage and partner awards.',
+    status: 'Confirmed',
+    createdAt: '2026-12-01T14:22:00.000Z',
+  },
+];
+
+function ensureStore(): StoreData {
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, {recursive: true});
+  }
+  if (!fs.existsSync(STORE_PATH)) {
+    const initial: StoreData = {
+      bookings: SEED_BOOKINGS,
+      contacts: [],
+      heldDates: SEED_HELD_DATES,
+    };
+    fs.writeFileSync(STORE_PATH, JSON.stringify(initial, null, 2), 'utf-8');
+    return initial;
+  }
+  try {
+    const raw = fs.readFileSync(STORE_PATH, 'utf-8');
+    const parsed = JSON.parse(raw) as StoreData;
+    return {
+      bookings: Array.isArray(parsed.bookings) ? parsed.bookings : SEED_BOOKINGS,
+      contacts: Array.isArray(parsed.contacts) ? parsed.contacts : [],
+      heldDates: Array.isArray(parsed.heldDates) ? parsed.heldDates : SEED_HELD_DATES,
+    };
+  } catch {
+    return {
+      bookings: SEED_BOOKINGS,
+      contacts: [],
+      heldDates: SEED_HELD_DATES,
+    };
+  }
+}
+
+function saveStore(data: StoreData): void {
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, {recursive: true});
+  }
+  fs.writeFileSync(STORE_PATH, JSON.stringify(data, null, 2), 'utf-8');
+}
+
+function generateReference(prefix: string): string {
+  const year = new Date().getFullYear();
+  const digits = Math.floor(1000 + Math.random() * 9000);
+  return `${prefix}-${year}-${digits}`;
+}
+
+function isValidEmail(email: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+}
+
+function sanitizeText(value: unknown, maxLength = 500): string {
+  if (typeof value !== 'string') {
+    return '';
+  }
+  return value.trim().slice(0, maxLength);
+}
+
+async function createServer() {
+  const app = express();
+  app.use(express.json({limit: '1mb'}));
+
+  app.get('/api/health', (_req, res) => {
+    res.json({status: 'ok'});
+  });
+
+  app.get('/api/availability', (_req, res) => {
+    const store = ensureStore();
+    const bookedDates = Array.from(
+      new Set([
+        ...store.heldDates,
+        ...store.bookings.map((b) => b.preferredDate),
+      ]),
+    ).sort();
+
+    res.json({
+      bookedDates,
+      timeSlots: ['10:00 IST', '11:30 IST', '14:30 IST', '17:00 IST'],
+    });
+  });
+
+  app.get('/api/bookings/:reference', (req, res) => {
+    const ref = sanitizeText(req.params.reference, 40).toUpperCase();
+    const store = ensureStore();
+    const found = store.bookings.find((b) => b.reference.toUpperCase() === ref);
+    if (!found) {
+      res.status(404).json({error: 'No production reservation found for that reference code.'});
+      return;
+    }
+    res.json({booking: found});
+  });
+
+  app.post('/api/bookings', (req, res) => {
+    const clientName = sanitizeText(req.body?.clientName, 120);
+    const email = sanitizeText(req.body?.email, 160);
+    const phone = sanitizeText(req.body?.phone, 60);
+    const organization = sanitizeText(req.body?.organization, 160);
+    const eventType = sanitizeText(req.body?.eventType, 80);
+    const preferredDate = sanitizeText(req.body?.preferredDate, 20);
+    const timeSlot = sanitizeText(req.body?.timeSlot, 40);
+    const guestCount = Number(req.body?.guestCount) || 0;
+    const budgetTier = sanitizeText(req.body?.budgetTier, 80);
+    const venuePreference = sanitizeText(req.body?.venuePreference, 120);
+    const notes = sanitizeText(req.body?.notes, 1500);
+
+    if (!clientName || !isValidEmail(email) || !eventType || !preferredDate || !timeSlot) {
+      res.status(400).json({
+        error: 'Please provide your name, a valid email address, event tier, date, and consultation time.',
+      });
+      return;
+    }
+
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(preferredDate)) {
+      res.status(400).json({error: 'Invalid production date format.'});
+      return;
+    }
+
+    if (guestCount < 10 || guestCount > 25000) {
+      res.status(400).json({error: 'Guest count must be between 10 and 25,000.'});
+      return;
+    }
+
+    const store = ensureStore();
+    const unavailable = new Set([
+      ...store.heldDates,
+      ...store.bookings.map((b) => b.preferredDate),
+    ]);
+
+    if (unavailable.has(preferredDate)) {
+      res.status(409).json({
+        error: 'That production date has just been reserved. Please select another available date.',
+      });
+      return;
+    }
+
+    let reference = generateReference('WHP');
+    while (store.bookings.some((b) => b.reference === reference)) {
+      reference = generateReference('WHP');
+    }
+
+    const createdAt = new Date().toISOString();
+    const booking: BookingRecord = {
+      reference,
+      clientName,
+      email,
+      phone: phone || 'Not provided',
+      organization: organization || 'Private Client',
+      eventType,
+      preferredDate,
+      timeSlot,
+      guestCount,
+      budgetTier: budgetTier || 'Custom Production Scope',
+      venuePreference: venuePreference || 'Bengaluru / Destination Venue',
+      notes: notes || 'Standard executive production briefing.',
+      status: 'Confirmed',
+      createdAt,
+    };
+
+    store.bookings.push(booking);
+    store.heldDates = Array.from(new Set([...store.heldDates, preferredDate]));
+    saveStore(store);
+
+    const messageId = `<${reference.toLowerCase()}.${Date.now()}@mail.whitehorseproductions.in>`;
+    const textBody = [
+      `Dear ${clientName},`,
+      '',
+      `Thank you for connecting with White Horse Productions ("Crafting Beyond Imagination. Perfecting Every Detail.").`,
+      `Your production consultation and target event date hold is confirmed.`,
+      '',
+      `RESERVATION SUMMARY`,
+      `Reference Code: ${reference}`,
+      `Event Category: ${eventType}`,
+      `Target Event Date: ${preferredDate}`,
+      `Briefing Slot: ${timeSlot}`,
+      `Estimated Guests: ${guestCount}`,
+      `Venue / Destination: ${booking.venuePreference}`,
+      `Allocated Scope: ${booking.budgetTier}`,
+      '',
+      `Our production team will walk you through our 5-step execution plan—from discovery & concept design to venue sourcing, ground transport, and on-ground execution.`,
+      '',
+      `Warm regards,`,
+      `White Horse Productions`,
+      `Ground Floor, KSCMF Guest House Building, #8 Cunningham Road, Bangalore`,
+      `+91 93431 11115 · whitehorseproductions@gmail.com`,
+    ].join('\n');
+
+    res.status(201).json({
+      booking,
+      emailConfirmation: {
+        messageId,
+        reference,
+        to: email,
+        from: 'White Horse Productions <whitehorseproductions@gmail.com>',
+        subject: `Production Hold Confirmed — ${eventType} (${reference})`,
+        sentAt: createdAt,
+        slaWindow: 'Consultation slot locked · Venue & stage dossier in preparation',
+        textBody,
+      },
+    });
+  });
+
+  app.post('/api/contact', (req, res) => {
+    const name = sanitizeText(req.body?.name, 120);
+    const email = sanitizeText(req.body?.email, 160);
+    const company = sanitizeText(req.body?.company, 160);
+    const inquiryType = sanitizeText(req.body?.inquiryType, 80);
+    const eventDate = sanitizeText(req.body?.eventDate, 40);
+    const message = sanitizeText(req.body?.message, 2000);
+
+    if (!name || !isValidEmail(email) || !message) {
+      res.status(400).json({
+        error: 'Please enter your name, a valid email address, and project details.',
+      });
+      return;
+    }
+
+    const store = ensureStore();
+    let reference = generateReference('INQ');
+    while (store.contacts.some((c) => c.reference === reference)) {
+      reference = generateReference('INQ');
+    }
+
+    const createdAt = new Date().toISOString();
+    const inquiry: ContactRecord = {
+      reference,
+      name,
+      email,
+      company: company || 'Independent / Private',
+      inquiryType: inquiryType || 'General Production Inquiry',
+      eventDate: eventDate || 'Flexible Timeline',
+      message,
+      createdAt,
+    };
+
+    store.contacts.push(inquiry);
+    saveStore(store);
+
+    const messageId = `<${reference.toLowerCase()}.${Date.now()}@mail.whitehorseproductions.in>`;
+    const textBody = [
+      `Dear ${name},`,
+      '',
+      `Thank you for contacting White Horse Productions. This automated confirmation verifies that our Bengaluru studio desk has received your inquiry.`,
+      '',
+      `INQUIRY RECORD`,
+      `Inquiry Reference: ${reference}`,
+      `Category: ${inquiry.inquiryType}`,
+      `Organization: ${inquiry.company}`,
+      `Target Window: ${inquiry.eventDate}`,
+      '',
+      `Submitted Note:`,
+      `"${message}"`,
+      '',
+      `A dedicated producer from our Cunningham Road studio will respond within 4 business hours with venue options and a creative consultation schedule.`,
+      '',
+      `Warm regards,`,
+      `White Horse Productions`,
+      `Ground Floor, KSCMF Guest House Building, #8 Cunningham Road, Bangalore`,
+      `+91 93431 11115 · whitehorseproductions@gmail.com`,
+    ].join('\n');
+
+    res.status(201).json({
+      inquiry,
+      emailConfirmation: {
+        messageId,
+        reference,
+        to: email,
+        from: 'White Horse Productions <whitehorseproductions@gmail.com>',
+        subject: `Automated Confirmation: Inquiry Received (${reference})`,
+        sentAt: createdAt,
+        slaWindow: 'Automated dispatch completed · Producer reply within 4 business hours',
+        textBody,
+      },
+    });
+  });
+
+  const isProd = process.env.NODE_ENV === 'production';
+
+  if (!isProd) {
+    const {createServer: createViteServer} = await import('vite');
+    const vite = await createViteServer({
+      server: {middlewareMode: true},
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distDir = path.resolve(__dirname, 'dist');
+    app.use(express.static(distDir));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distDir, 'index.html'));
+    });
+  }
+
+  const port = Number(process.env.PORT) || 3000;
+  app.listen(port, '0.0.0.0', () => {
+    console.log(`White Horse Productions server listening on http://0.0.0.0:${port}`);
+  });
+}
+
+createServer().catch((err) => {
+  console.error('Failed to start server:', err);
+  process.exit(1);
+});
