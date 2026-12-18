@@ -65,6 +65,12 @@ export interface PortfolioProject {
   technicalSpecs: string[];
   clientName: string;
   featured?: boolean;
+  gallery?: string[];
+  videoHighlight?: {
+    duration: string;
+    label: string;
+    poster?: string;
+  };
 }
 
 export interface Testimonial {

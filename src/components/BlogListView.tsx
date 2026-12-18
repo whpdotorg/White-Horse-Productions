@@ -22,6 +22,38 @@ function formatDate(iso: string | null | undefined): string {
   }
 }
 
+function extractTextWords(node: unknown): number {
+  if (!node || typeof node !== 'object') return 0;
+  const record = node as {text?: unknown; content?: unknown};
+  let words = 0;
+  if (typeof record.text === 'string') {
+    const trimmed = record.text.trim();
+    if (trimmed) {
+      words += trimmed.split(/\s+/).length;
+    }
+  }
+  if (Array.isArray(record.content)) {
+    for (const child of record.content) {
+      words += extractTextWords(child);
+    }
+  }
+  return words;
+}
+
+function estimateReadTime(contentJson: unknown): string {
+  if (!contentJson) return '3 min read';
+  try {
+    const parsed =
+      typeof contentJson === 'string' ? JSON.parse(contentJson) : contentJson;
+    const wordCount = extractTextWords(parsed);
+    if (wordCount === 0) return '3 min read';
+    const minutes = Math.max(1, Math.ceil(wordCount / 200));
+    return `${minutes} min read`;
+  } catch {
+    return '3 min read';
+  }
+}
+
 export const BlogListView: React.FC<BlogListViewProps> = ({
   initialCategorySlug = null,
   onOpenArticle,
@@ -132,7 +164,7 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
             <p className="text-xs font-medium uppercase tracking-[0.22em] text-[#D4AF37]">
               BLOG &amp; UPDATES
             </p>
-            <h1 className="mt-3 font-display text-4xl font-semibold tracking-tight text-[#F4F6FA] sm:text-5xl">
+            <h1 className="mt-3 font-display text-4xl font-semibold tracking-tight text-[#F4F6FA] sm:text-5xl [text-wrap:balance]">
               {activeCategoryObj
                 ? activeCategoryObj.name
                 : settings?.blog_title || 'White Horse Productions Blog'}
@@ -140,7 +172,7 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
             <p className="mt-4 max-w-2xl text-sm leading-relaxed text-[#A3B1C6] sm:text-base">
               {activeCategoryObj?.description ||
                 settings?.blog_description ||
-                'Production stories, stage architecture insights, and event management dispatches from our Bengaluru and international teams.'}
+                'Articles, company news, announcements, and event planning updates from our Bengaluru and international production teams.'}
             </p>
           </div>
 
@@ -156,7 +188,8 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
                   setPage(1);
                 }
               }}
-              placeholder="Search production stories..."
+              placeholder="Search articles, news & updates..."
+              aria-label="Search blog articles"
               className="h-11 w-full rounded-lg border border-[#1d2b48] bg-[#0b1120] pr-10 pl-10 text-sm text-[#F4F6FA] placeholder-[#6C7C96] transition-colors focus:border-[#D4AF37] focus:outline-none"
             />
             {searchInput && (
@@ -187,7 +220,7 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
                 : 'border-transparent text-[#A3B1C6] hover:text-[#F4F6FA]'
             }`}
           >
-            All Dispatches
+            All Articles
           </button>
           {categories
             .filter((c) => (c.post_count ?? 0) > 0 || c.slug === activeCategory)
@@ -236,8 +269,8 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
             </h2>
             <p className="mt-2 text-sm text-[#A3B1C6]">
               {searchQuery || activeCategory
-                ? 'Try clearing your search or category filter to view all published dispatches.'
-                : 'Published production stories will appear here shortly.'}
+                ? 'Try clearing your search or category filter to view all published articles.'
+                : 'Published news, announcements, and articles will appear here shortly.'}
             </p>
             {(searchQuery || activeCategory) && (
               <button
@@ -255,35 +288,50 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
           </div>
         ) : (
           <>
-            {/* Featured Lead Story */}
+            {/* Featured Lead Article */}
             {featuredPost && (
               <article
+                tabIndex={0}
                 onClick={() => onOpenArticle(featuredPost.slug)}
-                className="group mt-10 grid cursor-pointer overflow-hidden rounded-2xl border border-[#1b2844] bg-[#0b1120] transition-all duration-300 hover:border-[#D4AF37]/50 lg:grid-cols-12"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onOpenArticle(featuredPost.slug);
+                  }
+                }}
+                className="group mt-10 grid cursor-pointer overflow-hidden rounded-2xl border border-[#1b2844] bg-[#0b1120] transition-all duration-300 hover:border-[#D4AF37]/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] lg:grid-cols-12"
               >
-                <div className="relative aspect-[16/10] overflow-hidden bg-[#060911] lg:col-span-7 lg:aspect-auto lg:min-h-[380px]">
+                <div className="relative aspect-[16/10] overflow-hidden bg-[#060911] lg:col-span-6 lg:aspect-auto lg:min-h-[340px]">
                   <ResilientImage
                     src={
-                      featuredPost.featured_image?.url || '/assets/brochure/akamai_summit.jpg'
+                      featuredPost.featured_image?.url || '/assets/brochure/covers/cover_2.jpg'
                     }
                     alt={featuredPost.featured_image?.alt_text || featuredPost.title}
                     className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
                   />
-                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#060911]/70 via-transparent to-transparent lg:bg-gradient-to-r lg:from-transparent lg:to-[#0b1120]/40" />
+                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#060911]/60 via-transparent to-transparent lg:bg-gradient-to-r lg:from-transparent lg:to-[#0b1120]/35" />
                 </div>
-                <div className="flex flex-col justify-between p-7 sm:p-10 lg:col-span-5">
+                <div className="flex flex-col justify-between p-7 sm:p-10 lg:col-span-6">
                   <div>
                     <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#D4AF37]">
                       <span className="font-medium uppercase tracking-[0.16em]">
-                        {featuredPost.categories[0]?.name || 'Featured Dispatch'}
+                        {featuredPost.categories[0]?.name || 'Latest Update'}
                       </span>
-                      <span className="text-[#6C7C96]">·</span>
+                      <span aria-hidden="true" className="text-[#6C7C96]">
+                        ·
+                      </span>
                       <time
                         dateTime={featuredPost.published_at || featuredPost.created_at}
                         className="font-mono text-[#A3B1C6] tabular-nums"
                       >
                         {formatDate(featuredPost.published_at || featuredPost.created_at)}
                       </time>
+                      <span aria-hidden="true" className="text-[#6C7C96]">
+                        ·
+                      </span>
+                      <span className="font-mono text-[#6C7C96] tabular-nums">
+                        {estimateReadTime(featuredPost.content_json)}
+                      </span>
                     </div>
                     <h2 className="mt-4 font-display text-3xl font-semibold leading-tight text-[#F4F6FA] transition-colors group-hover:text-[#E7C65A] sm:text-4xl">
                       {featuredPost.title}
@@ -295,25 +343,32 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
                   <div className="mt-8 flex items-center justify-between border-t border-[#1b2844] pt-5">
                     <span className="text-xs text-[#6C7C96]">By {featuredPost.author}</span>
                     <span className="inline-flex items-center gap-2 text-xs font-semibold text-[#E7C65A] transition-transform group-hover:translate-x-1">
-                      Read Dispatch <ArrowRight className="h-3.5 w-3.5" />
+                      Read Article <ArrowRight className="h-3.5 w-3.5" />
                     </span>
                   </div>
                 </div>
               </article>
             )}
 
-            {/* 3-Column Editorial Grid */}
+            {/* 3-Column Editorial Article Cards */}
             {gridPosts.length > 0 && (
               <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
                 {gridPosts.map((post) => (
                   <article
                     key={post.id}
+                    tabIndex={0}
                     onClick={() => onOpenArticle(post.slug)}
-                    className="group flex cursor-pointer flex-col overflow-hidden rounded-xl border border-[#1b2844] bg-[#0b1120] transition-all duration-300 hover:-translate-y-0.5 hover:border-[#D4AF37]/45"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onOpenArticle(post.slug);
+                      }
+                    }}
+                    className="group flex cursor-pointer flex-col overflow-hidden rounded-xl border border-[#1b2844] bg-[#0b1120] transition-all duration-300 hover:-translate-y-0.5 hover:border-[#D4AF37]/45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37]"
                   >
                     <div className="relative aspect-[16/10] overflow-hidden bg-[#060911]">
                       <ResilientImage
-                        src={post.featured_image?.url || '/assets/brochure/oppo_gratitude_meet.jpg'}
+                        src={post.featured_image?.url || '/assets/brochure/covers/cover_6.jpg'}
                         alt={post.featured_image?.alt_text || post.title}
                         className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
                         loading="lazy"
@@ -321,17 +376,25 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
                     </div>
                     <div className="flex flex-1 flex-col justify-between p-6">
                       <div>
-                        <div className="flex items-center gap-2 text-xs">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
                           <span className="font-medium text-[#D4AF37]">
                             {post.categories[0]?.name || 'Blog'}
                           </span>
-                          <span className="text-[#6C7C96]">·</span>
+                          <span aria-hidden="true" className="text-[#6C7C96]">
+                            ·
+                          </span>
                           <time
                             dateTime={post.published_at || post.created_at}
                             className="font-mono text-[#6C7C96] tabular-nums"
                           >
                             {formatDate(post.published_at || post.created_at)}
                           </time>
+                          <span aria-hidden="true" className="text-[#6C7C96]">
+                            ·
+                          </span>
+                          <span className="font-mono text-[#6C7C96] tabular-nums">
+                            {estimateReadTime(post.content_json)}
+                          </span>
                         </div>
                         <h3 className="mt-3 font-display text-2xl font-semibold leading-snug text-[#F4F6FA] transition-colors group-hover:text-[#E7C65A]">
                           {post.title}
@@ -343,7 +406,8 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
                       <div className="mt-6 flex items-center justify-between border-t border-[#1b2844]/80 pt-4 text-xs">
                         <span className="text-[#6C7C96]">{post.author}</span>
                         <span className="inline-flex items-center gap-1.5 font-medium text-[#E7C65A]">
-                          Read <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                          Read Article{' '}
+                          <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
                         </span>
                       </div>
                     </div>

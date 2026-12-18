@@ -31,40 +31,29 @@ export async function ensureInitialEditorialSeed(db: CmsD1Database): Promise<voi
     const now = '2026-12-10T09:30:00.000Z';
     const secondPublished = '2026-12-02T11:00:00.000Z';
 
-    // Register existing brochure photographs as verified editorial media records
+    // Register editorial publication cover assets for Blog announcements and guides
     const mediaRows = [
       {
-        id: 'media-seed-akamai',
-        filename: 'akamai_summit.jpg',
-        storage_key: 'assets/brochure/akamai_summit.jpg',
+        id: 'media-seed-mice-update',
+        filename: 'cover_2.jpg',
+        storage_key: 'assets/brochure/covers/cover_2.jpg',
         mime_type: 'image/jpeg',
-        file_size: 245000,
+        file_size: 215000,
         width: 1600,
         height: 900,
-        alt_text: '90-degree wrap-around LED keynote stage at the Akamai Digital India Leadership Summit in Bengaluru',
-        caption: 'Corner wrap-around LED architecture engineered for the Akamai Digital India Leadership Summit.',
+        alt_text: 'International MICE corporate retreat & destination briefing by White Horse Productions',
+        caption: 'Expanded 2027 International MICE network across Asia, the Middle East, and Europe.',
       },
       {
-        id: 'media-seed-oppo',
-        filename: 'oppo_gratitude_meet.jpg',
-        storage_key: 'assets/brochure/oppo_gratitude_meet.jpg',
+        id: 'media-seed-logistics-guide',
+        filename: 'cover_6.jpg',
+        storage_key: 'assets/brochure/covers/cover_6.jpg',
         mime_type: 'image/jpeg',
-        file_size: 218000,
+        file_size: 205000,
         width: 1600,
         height: 900,
-        alt_text: 'OPPO Partner Gratitude Meet gala stage with overhead beam trusses in Karnataka',
-        caption: 'Intelligent overhead truss lighting and digital lectern staging for OPPO Karnataka.',
-      },
-      {
-        id: 'media-seed-karnataka',
-        filename: 'karnataka_tourism_summit.jpg',
-        storage_key: 'assets/brochure/karnataka_tourism_summit.jpg',
-        mime_type: 'image/jpeg',
-        file_size: 230000,
-        width: 1600,
-        height: 900,
-        alt_text: 'Ministerial delegation and cultural heritage showcase at the Karnataka International Travel Expo',
-        caption: 'Official ceremonial stage and VIP protocol hospitality during the Karnataka Travel Expo.',
+        alt_text: 'Executive event hospitality, delegate kits, and turnkey production planning update',
+        caption: 'Venue coordination, VIP fleet scheduling, and corporate hamper dispatch workflow.',
       },
     ];
 
@@ -97,31 +86,23 @@ export async function ensureInitialEditorialSeed(db: CmsD1Database): Promise<voi
           content: [
             {
               type: 'text',
-              text: 'Designing an executive summit stage inside a traditional hotel ballroom presents an immediate architectural tension: how to surround more than six hundred delegates with panoramic visual storytelling without obstructing sightlines or sacrificing acoustic warmth.',
+              text: 'Ahead of the 2027 corporate planning calendar, White Horse Productions is expanding our dedicated International MICE (Meetings, Incentives, Conferences, and Exhibitions) coordination desk in Bengaluru to support multi-country leadership summits.',
             },
           ],
         },
         {
           type: 'heading',
           attrs: {level: 2},
-          content: [{type: 'text', text: 'Engineering the 90-Degree Wrap-Around Canvas'}],
+          content: [{type: 'text', text: 'Eight Priority Corridors for 2027'}],
         },
         {
           type: 'paragraph',
           content: [
             {
               type: 'text',
-              text: 'For the Akamai Digital India Leadership Summit in Bengaluru, our production architecture team anchored the room on a diagonal axis. By bridging two fine-pitch LED walls across a seamless 90-degree mitered corner, keynote speakers stepped directly inside a living Indian skyline projection rather than standing in front of a flat screen.',
+              text: 'Enterprise teams organizing incentive offsites and regional dealer meets can now book consolidated hotel blocks, diplomatic clearances, AV equipment sourcing, and on-ground transport across Singapore, Dubai, Sri Lanka, Thailand, Europe, the United Kingdom, Malaysia, and Bhutan.',
             },
           ],
-        },
-        {
-          type: 'image',
-          attrs: {
-            src: '/assets/brochure/akamai_summit.jpg',
-            alt: '90-degree wrap-around LED keynote stage at the Akamai Digital India Leadership Summit',
-            caption: 'Brushed-gold step risers and recessed perimeter illumination framed the corner keynote deck.',
-          },
         },
         {
           type: 'blockquote',
@@ -131,7 +112,7 @@ export async function ensureInitialEditorialSeed(db: CmsD1Database): Promise<voi
               content: [
                 {
                   type: 'text',
-                  text: 'Every millimeter of stage trim, cable concealment, and delegate circulation was mapped before load-in so the ballroom felt effortless on morning arrival.',
+                  text: 'Having one studio accountable from flight arrival schedules in Bengaluru to ballroom staging overseas eliminates cross-vendor delays.',
                 },
               ],
             },
@@ -140,7 +121,7 @@ export async function ensureInitialEditorialSeed(db: CmsD1Database): Promise<voi
         {
           type: 'heading',
           attrs: {level: 2},
-          content: [{type: 'text', text: 'From Registration Desk to Closing Gala'}],
+          content: [{type: 'text', text: 'Booking Windows & Consultation Timelines'}],
         },
         {
           type: 'bulletList',
@@ -150,7 +131,12 @@ export async function ensureInitialEditorialSeed(db: CmsD1Database): Promise<voi
               content: [
                 {
                   type: 'paragraph',
-                  content: [{type: 'text', text: 'High-speed QR registration desks and backlit LED wayfinding totems across pre-function foyers.'}],
+                  content: [
+                    {
+                      type: 'text',
+                      text: 'Regional offsites (100–400 delegates): recommended 8 to 12 weeks prior to departure.',
+                    },
+                  ],
                 },
               ],
             },
@@ -159,16 +145,12 @@ export async function ensureInitialEditorialSeed(db: CmsD1Database): Promise<voi
               content: [
                 {
                   type: 'paragraph',
-                  content: [{type: 'text', text: 'Chauffeur-driven VIP ground transport coordinated synchronously with airport arrivals.'}],
-                },
-              ],
-            },
-            {
-              type: 'listItem',
-              content: [
-                {
-                  type: 'paragraph',
-                  content: [{type: 'text', text: 'Bespoke corporate gifting hampers presented during the evening awards plenary.'}],
+                  content: [
+                    {
+                      type: 'text',
+                      text: 'Multi-day convention & gala programs: venue locks and custom stage fabrication open 14 to 20 weeks in advance.',
+                    },
+                  ],
                 },
               ],
             },
@@ -185,38 +167,68 @@ export async function ensureInitialEditorialSeed(db: CmsD1Database): Promise<voi
           content: [
             {
               type: 'text',
-              text: 'Multi-city brand roadshows and state tourism expos demand tight harmonization between artistic direction, ministerial protocol, and reliable technical rigging across venues.',
+              text: 'Whether preparing a national executive conference or an intimate VIP dinner, the smoothest show days are won weeks earlier in venue auditing, chauffeur dispatch timing, and delegate kit assembly.',
             },
           ],
         },
         {
           type: 'heading',
           attrs: {level: 2},
-          content: [{type: 'text', text: 'Protocol Precision & Stagecraft in Karnataka'}],
+          content: [{type: 'text', text: 'Three Operational Updates for 2027'}],
         },
         {
-          type: 'paragraph',
+          type: 'bulletList',
           content: [
             {
-              type: 'text',
-              text: 'Across Karnataka Tourism Ministerial Summits and OPPO Channel Partner Galas, White Horse Productions paired traditional cultural showcases—from Yakshagana and Kathakali ensembles to classical percussionists—with precision lighting queues and custom exhibition pavilions.',
+              type: 'listItem',
+              content: [
+                {
+                  type: 'paragraph',
+                  content: [
+                    {
+                      type: 'text',
+                      text: 'Unified Registration & Airport Fleet Tracking: Synced QR check-ins tied directly to hotel room drops and VIP car assignments.',
+                    },
+                  ],
+                },
+              ],
+            },
+            {
+              type: 'listItem',
+              content: [
+                {
+                  type: 'paragraph',
+                  content: [
+                    {
+                      type: 'text',
+                      text: 'Sustainable Delegate Gifting Options: New bamboo, cork, copperware, and woven jute hampers available for 7-to-15-day custom turnaround.',
+                    },
+                  ],
+                },
+              ],
+            },
+            {
+              type: 'listItem',
+              content: [
+                {
+                  type: 'paragraph',
+                  content: [
+                    {
+                      type: 'text',
+                      text: 'Acoustic & Sightline Pre-Audits: Mandatory pre-rig ballrooms checks conducted prior to stage CAD lock.',
+                    },
+                  ],
+                },
+              ],
             },
           ],
         },
         {
-          type: 'image',
-          attrs: {
-            src: '/assets/brochure/karnataka_tourism_summit.jpg',
-            alt: 'Ministerial delegation at Karnataka Tourism Summit',
-            caption: 'Ceremonial welcome and international buyer hospitality in Bengaluru.',
-          },
-        },
-        {
           type: 'paragraph',
           content: [
             {
               type: 'text',
-              text: 'Whether orchestrating a diplomatic pavilion or an international MICE leadership offsite across Singapore, Dubai, Sri Lanka, or Europe, our five-stage workflow keeps creative concepting and on-ground execution under one roof.',
+              text: 'Contact our Cunningham Road production desk to schedule a preliminary venue walkthrough or request our updated 2027 capabilities dossier.',
             },
           ],
         },
@@ -232,21 +244,21 @@ export async function ensureInitialEditorialSeed(db: CmsD1Database): Promise<voi
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
-        'post-seed-akamai-stage-architecture',
-        'Architectural LED Staging for the Akamai Digital India Leadership Summit',
-        'architectural-led-staging-akamai-digital-india-summit',
-        'Inside the 90-degree corner wrap-around LED stage, warm gold edge lighting, and turnkey delegate flow built in Bengaluru.',
+        'post-seed-global-mice-expansion-2027',
+        '2027 International MICE Desk & Global Venue Network Announcement',
+        '2027-international-mice-desk-global-venue-network',
+        'White Horse Productions expands dedicated corporate retreat and international conference operations across Singapore, Dubai, Europe, UK, and Southeast Asia.',
         JSON.stringify(article1Doc),
-        'media-seed-akamai',
-        JSON.stringify(['media-seed-akamai', 'media-seed-oppo']),
+        'media-seed-mice-update',
+        JSON.stringify(['media-seed-mice-update', 'media-seed-logistics-guide']),
         'published',
         'White Horse Productions',
-        'Architectural LED Staging: Akamai Digital India Summit — White Horse Productions',
-        'How White Horse Productions engineered a 90-degree wrap-around LED keynote stage and full delegate hospitality in Bengaluru.',
+        '2027 International MICE Desk Announcement — White Horse Productions',
+        'Expanded international corporate conference, retreat, and MICE logistics coverage across eight global corridors.',
         '',
-        'Architectural LED Staging for Akamai Digital India Summit',
-        'Inside our corner wrap-around LED stage design and executive conference production in Bengaluru.',
-        'media-seed-akamai',
+        '2027 International MICE Desk & Global Venue Network Announcement',
+        'Expanded global venue sourcing and turnkey corporate retreat coordination from Bengaluru.',
+        'media-seed-mice-update',
         1,
         now,
         now,
@@ -263,21 +275,21 @@ export async function ensureInitialEditorialSeed(db: CmsD1Database): Promise<voi
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
-        'post-seed-karnataka-protocol-gala',
-        'Blending Cultural Heritage & High-Tech Galas Across Karnataka',
-        'blending-cultural-heritage-and-high-tech-galas-karnataka',
-        'From ministerial tourism summits to OPPO channel partner award nights, a look at orchestrating protocol, folk performance, and grand rigging.',
+        'post-seed-executive-event-logistics-guide',
+        'Executive Event Planning Updates: Venue Audits, Fleet Timing & Sustainable Gifting',
+        'executive-event-planning-venue-audits-fleet-gifting',
+        'Operational updates from our Bengaluru production team covering synchronized VIP transfers, ballroom pre-rig checks, and eco-friendly corporate hampers.',
         JSON.stringify(article2Doc),
-        'media-seed-karnataka',
-        JSON.stringify(['media-seed-karnataka', 'media-seed-oppo']),
+        'media-seed-logistics-guide',
+        JSON.stringify(['media-seed-logistics-guide', 'media-seed-mice-update']),
         'published',
         'White Horse Productions',
-        'Cultural Heritage & Gala Production in Karnataka — White Horse Productions',
-        'Behind the scenes of Karnataka government summits and flagship corporate partner galas crafted by White Horse Productions.',
+        'Executive Event Planning & Logistics Updates — White Horse Productions',
+        'Key pre-event planning workflows covering VIP airport fleets, acoustic venue audits, and corporate gifting fulfillment.',
         '',
-        'Blending Cultural Heritage & High-Tech Galas Across Karnataka',
-        'Orchestrating ministerial protocol, heritage performers, and intelligent lighting rigs across Karnataka.',
-        'media-seed-karnataka',
+        'Executive Event Planning Updates: Venue Audits & Sustainable Gifting',
+        'Key pre-event workflows from our Bengaluru event management and logistics desk.',
+        'media-seed-logistics-guide',
         1,
         secondPublished,
         secondPublished,
@@ -287,19 +299,19 @@ export async function ensureInitialEditorialSeed(db: CmsD1Database): Promise<voi
 
     await db
       .prepare('INSERT OR IGNORE INTO post_categories (post_id, category_id) VALUES (?, ?)')
-      .bind('post-seed-akamai-stage-architecture', 'cat-corporate-events')
+      .bind('post-seed-global-mice-expansion-2027', 'cat-international-mice')
       .run();
     await db
       .prepare('INSERT OR IGNORE INTO post_categories (post_id, category_id) VALUES (?, ?)')
-      .bind('post-seed-akamai-stage-architecture', 'cat-event-production')
+      .bind('post-seed-global-mice-expansion-2027', 'cat-industry-insights')
       .run();
     await db
       .prepare('INSERT OR IGNORE INTO post_categories (post_id, category_id) VALUES (?, ?)')
-      .bind('post-seed-karnataka-protocol-gala', 'cat-government-events')
+      .bind('post-seed-executive-event-logistics-guide', 'cat-corporate-events')
       .run();
     await db
       .prepare('INSERT OR IGNORE INTO post_categories (post_id, category_id) VALUES (?, ?)')
-      .bind('post-seed-karnataka-protocol-gala', 'cat-brand-activations')
+      .bind('post-seed-executive-event-logistics-guide', 'cat-event-production')
       .run();
 
     await db

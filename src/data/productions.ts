@@ -84,6 +84,15 @@ export const PORTFOLIO_PROJECTS: PortfolioProject[] = [
       'Integrated registration desk, LED standees, and VIP speaker hospitality',
     ],
     clientName: 'Akamai Technologies',
+    gallery: [
+      '/assets/brochure/akamai_summit.jpg',
+      '/assets/brochure/credai_conclave.jpg',
+      '/assets/brochure/oppo_luminous_launch.jpg',
+    ],
+    videoHighlight: {
+      duration: '01:45',
+      label: '90° Wrap LED Stage Reel',
+    },
   },
   {
     id: 'oppo-partners-gratitude-meet',
@@ -111,6 +120,15 @@ export const PORTFOLIO_PROJECTS: PortfolioProject[] = [
       'End-to-end delegate registration, hospitality, and corporate gifting',
     ],
     clientName: 'OPPO Karnataka',
+    gallery: [
+      '/assets/brochure/oppo_gratitude_meet.jpg',
+      '/assets/brochure/oppo_luminous_launch.jpg',
+      '/assets/brochure/concert_light_array.jpg',
+    ],
+    videoHighlight: {
+      duration: '02:10',
+      label: 'Gala & Aerial Beam Highlight',
+    },
   },
   {
     id: 'vivo-v25-pro-celebrity-unveil',
@@ -138,6 +156,11 @@ export const PORTFOLIO_PROJECTS: PortfolioProject[] = [
       'Synchronized main-stage reveal and trophy presentation choreography',
     ],
     clientName: 'Vivo Mobile India',
+    gallery: [
+      '/assets/brochure/vivo_v25_unveil.jpg',
+      '/assets/brochure/oppo_luminous_launch.jpg',
+      '/assets/brochure/oppo_gratitude_meet.jpg',
+    ],
   },
   {
     id: 'credai-conclave-series',
@@ -164,6 +187,11 @@ export const PORTFOLIO_PROJECTS: PortfolioProject[] = [
       'Full airport transfer, chauffeur fleet, and badge registration support',
     ],
     clientName: 'CREDAI Conclave Partners',
+    gallery: [
+      '/assets/brochure/credai_conclave.jpg',
+      '/assets/brochure/akamai_summit.jpg',
+      '/assets/brochure/karnataka_tourism_summit.jpg',
+    ],
   },
   {
     id: 'incredible-india-karnataka-tourism',
@@ -190,6 +218,11 @@ export const PORTFOLIO_PROJECTS: PortfolioProject[] = [
       'Multi-act cultural stage featuring Dollu Kunitha and classical ensembles',
     ],
     clientName: 'Karnataka Tourism & Ministry of Tourism',
+    gallery: [
+      '/assets/brochure/karnataka_tourism_summit.jpg',
+      '/assets/brochure/credai_conclave.jpg',
+      '/assets/brochure/akamai_summit.jpg',
+    ],
   },
   {
     id: 'live-festival-pyro-concert',
@@ -216,6 +249,16 @@ export const PORTFOLIO_PROJECTS: PortfolioProject[] = [
       'Artist greenroom hospitality, talent logistics, and safety perimeter',
     ],
     clientName: 'Festival & Corporate Entertainment Clients',
+    gallery: [
+      '/assets/brochure/live_confetti_concert.jpg',
+      '/assets/brochure/festival_pyro_finale.jpg',
+      '/assets/brochure/concert_light_array.jpg',
+    ],
+    videoHighlight: {
+      duration: '02:35',
+      label: 'Live Pyro & Confetti Showreel',
+      poster: '/assets/brochure/festival_pyro_finale.jpg',
+    },
   },
 ];
 

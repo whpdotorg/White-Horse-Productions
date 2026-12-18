@@ -337,7 +337,7 @@ export const BlogArticleView: React.FC<BlogArticleViewProps> = ({
         <section className="mx-auto mt-16 max-w-6xl px-6">
           <div className="flex items-center justify-between border-t border-[#1b2844] pt-10">
             <h2 className="font-display text-2xl font-semibold text-[#F4F6FA] sm:text-3xl">
-              Related Dispatches
+              Related Articles
             </h2>
             <button
               type="button"
@@ -356,7 +356,7 @@ export const BlogArticleView: React.FC<BlogArticleViewProps> = ({
               >
                 <div className="aspect-[16/10] overflow-hidden bg-[#060911]">
                   <ResilientImage
-                    src={rel.featured_image?.url || '/assets/brochure/akamai_summit.jpg'}
+                    src={rel.featured_image?.url || '/assets/brochure/covers/cover_2.jpg'}
                     alt={rel.featured_image?.alt_text || rel.title}
                     className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                     loading="lazy"
