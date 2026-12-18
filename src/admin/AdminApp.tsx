@@ -1,6 +1,7 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {
   Archive,
+  Briefcase,
   CheckCircle2,
   Edit3,
   ExternalLink,
@@ -26,10 +27,20 @@ import {AdminAuthGate} from './AdminAuthGate.tsx';
 import {adminApi, clearMemoryAdminToken} from './adminApi.ts';
 import {CategoriesView} from './CategoriesView.tsx';
 import {MediaLibraryView} from './MediaLibraryView.tsx';
+import {PortfolioEditor} from './PortfolioEditor.tsx';
+import {PortfolioManagerView} from './PortfolioManagerView.tsx';
 import {PostEditor} from './PostEditor.tsx';
 import {SettingsView} from './SettingsView.tsx';
 
-type AdminSection = 'dashboard' | 'posts' | 'editor' | 'categories' | 'media' | 'settings';
+type AdminSection =
+  | 'dashboard'
+  | 'posts'
+  | 'editor'
+  | 'portfolio'
+  | 'portfolio-editor'
+  | 'categories'
+  | 'media'
+  | 'settings';
 
 interface AdminAppProps {
   onExitToPublic: () => void;
@@ -55,10 +66,11 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
 
   const [section, setSection] = useState<AdminSection>('dashboard');
   const [editingPostId, setEditingPostId] = useState<string | null>(null);
+  const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
   const [editorDirty, setEditorDirty] = useState(false);
   const [pendingNav, setPendingNav] = useState<{
     section: AdminSection;
-    postId?: string | null;
+    targetId?: string | null;
   } | null>(null);
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -141,20 +153,30 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
     if (section === 'posts') loadPostsList();
   }, [session?.authenticated, section, loadDashboard, loadPostsList]);
 
-  const navigateSection = (target: AdminSection, postId: string | null = null) => {
+  const navigateSection = (target: AdminSection, targetId: string | null = null) => {
     setMobileMenuOpen(false);
-    if (section === 'editor' && editorDirty && (target !== 'editor' || postId !== editingPostId)) {
-      setPendingNav({section: target, postId});
+    const inEditor = section === 'editor' || section === 'portfolio-editor';
+    const currentId = section === 'editor' ? editingPostId : editingProjectId;
+    if (inEditor && editorDirty && (target !== section || targetId !== currentId)) {
+      setPendingNav({section: target, targetId});
       return;
     }
-    setEditingPostId(postId);
+    if (target === 'portfolio-editor') {
+      setEditingProjectId(targetId);
+    } else {
+      setEditingPostId(targetId);
+    }
     setSection(target);
   };
 
   const handleConfirmPendingNav = () => {
     if (!pendingNav) return;
     setEditorDirty(false);
-    setEditingPostId(pendingNav.postId ?? null);
+    if (pendingNav.section === 'portfolio-editor') {
+      setEditingProjectId(pendingNav.targetId ?? null);
+    } else {
+      setEditingPostId(pendingNav.targetId ?? null);
+    }
     setSection(pendingNav.section);
     setPendingNav(null);
   };
@@ -236,6 +258,7 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
     {id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard className="h-4 w-4" />},
     {id: 'posts', label: 'All Posts', icon: <FileText className="h-4 w-4" />},
     {id: 'editor', label: 'Add New Post', icon: <FilePlus2 className="h-4 w-4" />},
+    {id: 'portfolio', label: 'Portfolio Projects', icon: <Briefcase className="h-4 w-4" />},
     {id: 'categories', label: 'Categories', icon: <FolderKanban className="h-4 w-4" />},
     {id: 'media', label: 'Media Library', icon: <ImageIcon className="h-4 w-4" />},
     {id: 'settings', label: 'Settings', icon: <SettingsIcon className="h-4 w-4" />},
@@ -258,7 +281,9 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
             const active =
               item.id === 'editor'
                 ? section === 'editor' && !editingPostId
-                : section === item.id;
+                : item.id === 'portfolio'
+                  ? section === 'portfolio' || section === 'portfolio-editor'
+                  : section === item.id;
             return (
               <button
                 key={item.id}
@@ -395,7 +420,7 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
                 </div>
 
                 {/* Stat Cards */}
-                <div className="grid gap-5 sm:grid-cols-3">
+                <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
                   <div className="rounded-2xl border border-[#1b2844] bg-[#0b1120] p-6">
                     <p className="text-xs font-medium text-[#A3B1C6]">Total Articles</p>
                     <p className="mt-2 font-display text-4xl font-semibold text-[#F4F6FA] tabular-nums">
@@ -424,6 +449,16 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
                     </p>
                     <p className="mt-2 font-mono text-[11px] text-[#6C7C96] tabular-nums">
                       {stats?.archivedArticles ?? 0} archived
+                    </p>
+                  </div>
+
+                  <div className="rounded-2xl border border-[#1b2844] bg-[#0b1120] p-6">
+                    <p className="text-xs font-medium text-[#A3B1C6]">Portfolio Projects</p>
+                    <p className="mt-2 font-display text-4xl font-semibold text-[#E7C65A] tabular-nums">
+                      {stats?.publishedProjects ?? '—'}
+                    </p>
+                    <p className="mt-2 font-mono text-[11px] text-[#6C7C96] tabular-nums">
+                      {stats?.featuredProjects ?? 0} featured · {stats?.totalProjects ?? 0} total
                     </p>
                   </div>
                 </div>
@@ -681,6 +716,29 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
                   setSection('posts');
                 }}
                 onBack={() => navigateSection('posts')}
+                onNotify={notify}
+                onDirtyChange={setEditorDirty}
+              />
+            )}
+
+            {/* PORTFOLIO PROJECTS */}
+            {section === 'portfolio' && (
+              <PortfolioManagerView
+                onEditProject={(id) => navigateSection('portfolio-editor', id)}
+                onNotify={notify}
+              />
+            )}
+
+            {/* PORTFOLIO EDITOR */}
+            {section === 'portfolio-editor' && (
+              <PortfolioEditor
+                projectId={editingProjectId}
+                onSaved={(saved) => setEditingProjectId(saved.id)}
+                onDeleted={() => {
+                  setEditingProjectId(null);
+                  setSection('portfolio');
+                }}
+                onBack={() => navigateSection('portfolio')}
                 onNotify={notify}
                 onDirtyChange={setEditorDirty}
               />

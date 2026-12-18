@@ -11,11 +11,23 @@ function isEdgeCacheablePublicGet(url: URL, method: string): boolean {
   ) {
     return false;
   }
+  const p = url.pathname;
   return (
-    url.pathname.startsWith('/api/public/') ||
-    url.pathname === '/sitemap.xml' ||
-    url.pathname === '/blog' ||
-    url.pathname.startsWith('/blog/')
+    p.startsWith('/api/public/') ||
+    p === '/sitemap.xml' ||
+    p === '/robots.txt' ||
+    p === '/' ||
+    p === '/about' ||
+    p === '/services' ||
+    p.startsWith('/services/') ||
+    p === '/portfolio' ||
+    p.startsWith('/portfolio/') ||
+    p === '/blog' ||
+    p.startsWith('/blog/') ||
+    p === '/contact' ||
+    p === '/gifting' ||
+    p === '/downloads' ||
+    p === '/booking'
   );
 }
 
@@ -161,14 +173,17 @@ async function handleLegacyStudioEndpoints(request: Request): Promise<Response |
 
     const name = cleanStr(body.name, 120);
     const email = cleanStr(body.email, 160);
+    const phone = cleanStr(body.phone, 40);
     const company = cleanStr(body.company, 160);
-    const inquiryType = cleanStr(body.inquiryType, 80);
-    const eventDate = cleanStr(body.eventDate, 40);
-    const message = cleanStr(body.message, 2000);
+    const inquiryType = cleanStr(body.inquiryType, 100);
+    const eventDate = cleanStr(body.eventDate, 80);
+    const eventLocation = cleanStr(body.eventLocation, 140);
+    const audienceSize = cleanStr(body.audienceSize, 80);
+    const message = cleanStr(body.message, 2500);
 
     if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !message) {
       return jsonOut(
-        {error: 'Please enter your name, a valid email address, and project details.'},
+        {error: 'Please enter your name, a valid email address, and project requirements.'},
         400,
       );
     }
@@ -180,12 +195,36 @@ async function handleLegacyStudioEndpoints(request: Request): Promise<Response |
       reference,
       name,
       email,
+      phone: phone || 'Not provided',
       company: company || 'Independent / Private',
-      inquiryType: inquiryType || 'General Production Inquiry',
+      inquiryType: inquiryType || 'Corporate Events',
       eventDate: eventDate || 'Flexible Timeline',
+      eventLocation: eventLocation || 'Bengaluru / To Be Confirmed',
+      audienceSize: audienceSize || 'To Be Confirmed',
       message,
       createdAt,
     };
+
+    const textBody = [
+      `Dear ${name},`,
+      '',
+      `Thank you for contacting White Horse Productions (${reference}).`,
+      '',
+      `ENQUIRY DETAILS`,
+      `Organization: ${inquiry.company}`,
+      `Phone: ${inquiry.phone}`,
+      `Event Type: ${inquiry.inquiryType}`,
+      `Target Date: ${inquiry.eventDate}`,
+      `Event Location: ${inquiry.eventLocation}`,
+      `Approximate Audience Size: ${inquiry.audienceSize}`,
+      '',
+      `Requirements:`,
+      `"${message}"`,
+      '',
+      `Warm regards,`,
+      `White Horse Productions`,
+      `+91 93431 11115 · whitehorseproductions@gmail.com`,
+    ].join('\n');
 
     return jsonOut(
       {
@@ -195,10 +234,10 @@ async function handleLegacyStudioEndpoints(request: Request): Promise<Response |
           reference,
           to: email,
           from: 'White Horse Productions <whitehorseproductions@gmail.com>',
-          subject: `Automated Confirmation: Inquiry Received (${reference})`,
+          subject: `Enquiry Confirmation — ${inquiry.inquiryType} (${reference})`,
           sentAt: createdAt,
-          slaWindow: 'Automated dispatch completed · Producer reply within 4 business hours',
-          textBody: `Dear ${name},\n\nThank you for contacting White Horse Productions (${reference}).\n\nSubmitted Note:\n"${message}"`,
+          slaWindow: 'Enquiry logged · Bengaluru production desk reply within 1 business day',
+          textBody,
         },
       },
       201,
@@ -252,13 +291,25 @@ export default {
       return new Response('Static ASSETS binding not configured.', {status: 500});
     }
 
+    const p = url.pathname.replace(/\/+$/, '') || '/';
     const isHtmlNavigation =
       method === 'GET' &&
-      (url.pathname === '/blog' ||
-        url.pathname.startsWith('/blog/') ||
-        url.pathname === '/admin' ||
-        url.pathname.startsWith('/admin/') ||
-        url.pathname === '/login' ||
+      (p === '/' ||
+        p === '/home' ||
+        p === '/about' ||
+        p === '/services' ||
+        p.startsWith('/services/') ||
+        p === '/portfolio' ||
+        p.startsWith('/portfolio/') ||
+        p === '/blog' ||
+        p.startsWith('/blog/') ||
+        p === '/contact' ||
+        p === '/gifting' ||
+        p === '/downloads' ||
+        p === '/booking' ||
+        p === '/admin' ||
+        p.startsWith('/admin/') ||
+        p === '/login' ||
         url.hostname.startsWith('admin.'));
 
     if (isHtmlNavigation) {

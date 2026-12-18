@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import type {PostRecord} from '../../worker/types.ts';
 import type {PageRoute} from '../types.ts';
+import {applyClientMeta} from '../utils/seoClient.ts';
 import {ResilientImage} from './ResilientImage.tsx';
 import {TipTapRenderer} from './TipTapRenderer.tsx';
 
@@ -67,7 +68,15 @@ export const BlogArticleView: React.FC<BlogArticleViewProps> = ({
         setPost(data.post);
         setIsPreview(Boolean(data.isPreview));
         setRelatedPosts(data.relatedPosts || []);
-        document.title = data.post.seo_title || `${data.post.title} — White Horse Productions`;
+        applyClientMeta({
+          title: data.post.seo_title || `${data.post.title} — White Horse Productions`,
+          description: data.post.seo_description || data.post.excerpt || data.post.title,
+          canonicalPath: `/blog/${data.post.slug}`,
+          ogImage:
+            data.post.og_image?.url ||
+            data.post.featured_image?.url ||
+            '/assets/brochure/covers/cover_2.jpg',
+        });
       })
       .catch(() => {
         if (!active) return;
@@ -131,13 +140,16 @@ export const BlogArticleView: React.FC<BlogArticleViewProps> = ({
         <p className="mt-4 text-sm text-[#A3B1C6]">
           This article may have been unpublished, archived, or its preview link may have expired.
         </p>
-        <button
-          type="button"
-          onClick={() => onBackToBlog(null)}
+        <a
+          href="/blog"
+          onClick={(e) => {
+            e.preventDefault();
+            onBackToBlog(null);
+          }}
           className="mt-8 inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#D4AF37] px-6 text-sm font-semibold text-[#060911] transition-colors hover:bg-[#E7C65A]"
         >
           <ArrowLeft className="h-4 w-4" /> Return to Blog
-        </button>
+        </a>
       </section>
     );
   }
@@ -157,31 +169,40 @@ export const BlogArticleView: React.FC<BlogArticleViewProps> = ({
       {/* Header & Breadcrumbs */}
       <header className="mx-auto max-w-4xl px-6 pt-10 sm:pt-14">
         <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-xs text-[#6C7C96]">
-          <button
-            type="button"
-            onClick={() => onNavigate('home')}
+          <a
+            href="/"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate('home');
+            }}
             className="transition-colors hover:text-[#E7C65A]"
           >
             Home
-          </button>
+          </a>
           <span>/</span>
-          <button
-            type="button"
-            onClick={() => onBackToBlog(null)}
+          <a
+            href="/blog"
+            onClick={(e) => {
+              e.preventDefault();
+              onBackToBlog(null);
+            }}
             className="transition-colors hover:text-[#E7C65A]"
           >
             Blog
-          </button>
+          </a>
           {post.categories[0] && (
             <>
               <span>/</span>
-              <button
-                type="button"
-                onClick={() => onBackToBlog(post.categories[0].slug)}
+              <a
+                href={`/blog/category/${encodeURIComponent(post.categories[0].slug)}`}
+                onClick={(e) => {
+                  e.preventDefault();
+                  onBackToBlog(post.categories[0].slug);
+                }}
                 className="text-[#D4AF37] transition-colors hover:text-[#E7C65A]"
               >
                 {post.categories[0].name}
-              </button>
+              </a>
             </>
           )}
         </nav>
@@ -308,7 +329,7 @@ export const BlogArticleView: React.FC<BlogArticleViewProps> = ({
         </section>
       )}
 
-      {/* Studio Consultation CTA */}
+      {/* Studio Enquiry CTA */}
       <section className="mx-auto mt-14 max-w-4xl px-6">
         <div className="testimonial-glow flex flex-col items-start justify-between gap-6 rounded-2xl p-8 sm:flex-row sm:items-center">
           <div>
@@ -316,19 +337,35 @@ export const BlogArticleView: React.FC<BlogArticleViewProps> = ({
               Crafting Beyond Imagination
             </p>
             <h3 className="mt-2 font-display text-2xl font-semibold text-[#F4F6FA]">
-              Planning an upcoming summit, launch, or destination gala?
+              Planning an upcoming summit, institutional program, or launch?
             </h3>
             <p className="mt-1.5 text-sm text-[#A3B1C6]">
-              Reserve a consultation window with our Bengaluru production desk.
+              Connect with our Bengaluru production desk to discuss venue logistics, staging, and
+              schedules.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => onNavigate('booking')}
-            className="min-h-[44px] shrink-0 rounded-lg bg-[#D4AF37] px-6 text-sm font-semibold text-[#060911] transition-colors hover:bg-[#E7C65A] whitespace-nowrap"
-          >
-            Reserve Date
-          </button>
+          <div className="flex flex-wrap gap-3 shrink-0">
+            <a
+              href="/contact"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('contact');
+              }}
+              className="inline-flex min-h-[44px] items-center rounded-lg bg-[#D4AF37] px-6 text-sm font-semibold text-[#060911] transition-colors hover:bg-[#E7C65A] whitespace-nowrap"
+            >
+              Send an Enquiry
+            </a>
+            <a
+              href="/booking"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('booking');
+              }}
+              className="inline-flex min-h-[44px] items-center rounded-lg border border-[#243456] bg-[#0b1120] px-5 text-sm font-medium text-[#F4F6FA] transition-colors hover:border-[#D4AF37]/50 hover:text-[#E7C65A] whitespace-nowrap"
+            >
+              Reserve Date
+            </a>
+          </div>
         </div>
       </section>
 
@@ -339,40 +376,52 @@ export const BlogArticleView: React.FC<BlogArticleViewProps> = ({
             <h2 className="font-display text-2xl font-semibold text-[#F4F6FA] sm:text-3xl">
               Related Articles
             </h2>
-            <button
-              type="button"
-              onClick={() => onBackToBlog(null)}
+            <a
+              href="/blog"
+              onClick={(e) => {
+                e.preventDefault();
+                onBackToBlog(null);
+              }}
               className="inline-flex items-center gap-1.5 text-xs font-medium text-[#E7C65A] hover:underline"
             >
               View All <ArrowRight className="h-3.5 w-3.5" />
-            </button>
+            </a>
           </div>
           <div className="mt-6 grid gap-6 md:grid-cols-3">
             {relatedPosts.map((rel) => (
               <article
                 key={rel.id}
-                onClick={() => onOpenArticle(rel.slug)}
-                className="group flex cursor-pointer flex-col overflow-hidden rounded-xl border border-[#1b2844] bg-[#0b1120] transition-colors hover:border-[#D4AF37]/45"
+                className="group flex flex-col overflow-hidden rounded-xl border border-[#1b2844] bg-[#0b1120] transition-colors hover:border-[#D4AF37]/45"
               >
-                <div className="aspect-[16/10] overflow-hidden bg-[#060911]">
-                  <ResilientImage
-                    src={rel.featured_image?.url || '/assets/brochure/covers/cover_2.jpg'}
-                    alt={rel.featured_image?.alt_text || rel.title}
-                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                    loading="lazy"
-                  />
-                </div>
-                <div className="p-5">
-                  <time
-                    dateTime={rel.published_at || rel.created_at}
-                    className="font-mono text-xs text-[#6C7C96] tabular-nums"
-                  >
-                    {formatDate(rel.published_at || rel.created_at)}
-                  </time>
-                  <h3 className="mt-2 font-display text-xl font-semibold text-[#F4F6FA] group-hover:text-[#E7C65A]">
-                    {rel.title}
-                  </h3>
-                </div>
+                <a
+                  href={`/blog/${encodeURIComponent(rel.slug)}`}
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+                    e.preventDefault();
+                    onOpenArticle(rel.slug);
+                  }}
+                  className="flex h-full flex-col"
+                >
+                  <div className="aspect-[16/10] overflow-hidden bg-[#060911]">
+                    <ResilientImage
+                      src={rel.featured_image?.url || '/assets/brochure/covers/cover_2.jpg'}
+                      alt={rel.featured_image?.alt_text || rel.title}
+                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                      loading="lazy"
+                    />
+                  </div>
+                  <div className="p-5">
+                    <time
+                      dateTime={rel.published_at || rel.created_at}
+                      className="font-mono text-xs text-[#6C7C96] tabular-nums"
+                    >
+                      {formatDate(rel.published_at || rel.created_at)}
+                    </time>
+                    <h3 className="mt-2 font-display text-xl font-semibold text-[#F4F6FA] group-hover:text-[#E7C65A]">
+                      {rel.title}
+                    </h3>
+                  </div>
+                </a>
               </article>
             ))}
           </div>

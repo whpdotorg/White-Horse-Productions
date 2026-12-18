@@ -1,12 +1,15 @@
-import React, {useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import {ArrowUpRight, Images, Play} from 'lucide-react';
+import type {PortfolioProjectRecord} from '../../worker/types.ts';
 import {PORTFOLIO_PROJECTS} from '../data/productions.ts';
 import type {BookingPrefill, PortfolioCategory, PortfolioProject} from '../types.ts';
+import {mapCmsProjectToView} from '../utils/portfolioMapper.ts';
 import {PortfolioModal} from './PortfolioModal.tsx';
 import {ResilientImage} from './ResilientImage.tsx';
 
 interface PortfolioViewProps {
   onBookSimilar: (prefill: BookingPrefill) => void;
+  onOpenProject: (slug: string) => void;
 }
 
 const EVENT_CATEGORIES: Exclude<PortfolioCategory, 'All'>[] = [
@@ -18,34 +21,49 @@ const EVENT_CATEGORIES: Exclude<PortfolioCategory, 'All'>[] = [
 
 const FILTER_TABS: PortfolioCategory[] = ['All', ...EVENT_CATEGORIES];
 
-export const PortfolioView: React.FC<PortfolioViewProps> = ({onBookSimilar}) => {
+export const PortfolioView: React.FC<PortfolioViewProps> = ({onBookSimilar, onOpenProject}) => {
   const [selectedCategory, setSelectedCategory] = useState<PortfolioCategory>('All');
+  const [projects, setProjects] = useState<PortfolioProject[]>(PORTFOLIO_PROJECTS);
   const [modalState, setModalState] = useState<{
     project: PortfolioProject;
     initialIndex: number;
   } | null>(null);
 
+  useEffect(() => {
+    let active = true;
+    fetch('/api/public/portfolio')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: {projects?: PortfolioProjectRecord[]} | null) => {
+        if (!active || !data?.projects?.length) return;
+        setProjects(data.projects.map(mapCmsProjectToView));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const categoryCounts = useMemo(() => {
     const counts: Record<PortfolioCategory, number> = {
-      All: PORTFOLIO_PROJECTS.length,
+      All: projects.length,
       'Corporate & MICE': 0,
       'Brand Launches': 0,
       'Concerts & Live Shows': 0,
       'Cultural & Heritage': 0,
     };
-    for (const p of PORTFOLIO_PROJECTS) {
+    for (const p of projects) {
       counts[p.category] = (counts[p.category] || 0) + 1;
     }
     return counts;
-  }, []);
+  }, [projects]);
 
   const videoReels = useMemo(() => {
-    return PORTFOLIO_PROJECTS.filter(
+    return projects.filter(
       (p) =>
         Boolean(p.videoHighlight) &&
         (selectedCategory === 'All' || p.category === selectedCategory),
     );
-  }, [selectedCategory]);
+  }, [projects, selectedCategory]);
 
   const groupedCategories = useMemo(() => {
     const visibleCategories =
@@ -53,10 +71,10 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({onBookSimilar}) => 
     return visibleCategories
       .map((category) => ({
         category,
-        projects: PORTFOLIO_PROJECTS.filter((p) => p.category === category),
+        projects: projects.filter((p) => p.category === category),
       }))
       .filter((group) => group.projects.length > 0);
-  }, [selectedCategory]);
+  }, [projects, selectedCategory]);
 
   const openProjectGallery = (project: PortfolioProject, initialIndex = 0) => {
     setModalState({project, initialIndex});
@@ -68,21 +86,22 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({onBookSimilar}) => 
       <div className="flex flex-col gap-6 border-b border-[#1b2844] pb-10 lg:flex-row lg:items-end lg:justify-between">
         <div className="max-w-3xl">
           <p className="text-xs font-medium uppercase tracking-[0.22em] text-[#D4AF37]">
-            Completed Productions · Galleries &amp; Showreels
+            Completed Productions · Galleries &amp; Case Studies
           </p>
           <h1 className="mt-3 font-display text-4xl font-semibold text-[#F4F6FA] sm:text-5xl [text-wrap:balance]">
             Production Portfolio
           </h1>
           <p className="mt-4 text-base leading-relaxed text-[#A3B1C6]">
-            Explore completed stages, flagship brand reveals, live concert rigging, and cultural
-            pavilions organized by event category. Select any photo gallery or stage reel to
-            inspect multi-angle visuals and production specifications.
+            Explore completed government conclaves, corporate stages, flagship brand reveals, live
+            concert rigging, and cultural pavilions organized by event category. Open any project
+            dossier or inspect its multi-angle visual gallery.
           </p>
         </div>
 
         <p className="font-mono text-xs text-[#A3B1C6] tabular-nums shrink-0">
-          {PORTFOLIO_PROJECTS.length} Completed Events ·{' '}
-          {PORTFOLIO_PROJECTS.filter((p) => p.videoHighlight).length} Video Showreels
+          {projects.length} Completed Event{projects.length === 1 ? '' : 's'} ·{' '}
+          {projects.filter((p) => p.videoHighlight).length} Stage Reel
+          {projects.filter((p) => p.videoHighlight).length === 1 ? '' : 's'}
         </p>
       </div>
 
@@ -157,7 +176,6 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({onBookSimilar}) => 
                     />
                     <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#060911]/90 via-[#060911]/35 to-transparent" />
 
-                    {/* Center Play Affordance */}
                     <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                       <span className="inline-flex h-12 w-12 items-center justify-center rounded-full border border-[#D4AF37]/60 bg-[#060911]/75 text-[#E7C65A] backdrop-blur-sm transition-transform duration-200 group-hover:scale-110 group-hover:bg-[#D4AF37] group-hover:text-[#060911]">
                         <Play className="ml-0.5 h-5 w-5 fill-current" />
@@ -187,19 +205,20 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({onBookSimilar}) => 
 
       {/* Visual Galleries Grouped by Event Category */}
       <div className="mt-14 space-y-16">
-        {groupedCategories.map(({category, projects}) => (
+        {groupedCategories.map(({category, projects: categoryProjects}) => (
           <section key={category} aria-label={`${category} completed events`}>
             <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-[#1b2844] pb-4">
               <h2 className="font-display text-2xl font-semibold text-[#F4F6FA] sm:text-3xl">
                 {category}
               </h2>
               <span className="font-mono text-xs text-[#6C7C96] tabular-nums">
-                {projects.length} Project{projects.length === 1 ? '' : 's'}
+                {categoryProjects.length} Project{categoryProjects.length === 1 ? '' : 's'}
               </span>
             </div>
 
             <div className="mt-7 grid gap-7 md:grid-cols-2">
-              {projects.map((project) => {
+              {categoryProjects.map((project) => {
+                const pSlug = project.slug || project.id;
                 const gallery =
                   project.gallery && project.gallery.length > 0
                     ? project.gallery
@@ -207,14 +226,18 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({onBookSimilar}) => 
 
                 return (
                   <article
-                    key={project.id}
+                    key={pSlug}
                     className="group flex flex-col overflow-hidden rounded-2xl border border-[#1b2844] bg-[#0b1120] transition-colors duration-200 hover:border-[#D4AF37]/45"
                   >
-                    {/* Hero Photograph Frame */}
-                    <button
-                      type="button"
-                      onClick={() => openProjectGallery(project, 0)}
-                      className="relative aspect-[16/10] w-full overflow-hidden bg-[#060911] text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37]"
+                    {/* Hero Link to Individual Project Page */}
+                    <a
+                      href={`/portfolio/${pSlug}`}
+                      onClick={(e) => {
+                        if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+                        e.preventDefault();
+                        onOpenProject(pSlug);
+                      }}
+                      className="relative block aspect-[16/10] w-full overflow-hidden bg-[#060911] text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37]"
                     >
                       <ResilientImage
                         src={project.image}
@@ -236,14 +259,14 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({onBookSimilar}) => 
                         </div>
                         <ArrowUpRight className="h-5 w-5 shrink-0 text-[#E7C65A] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                       </div>
-                    </button>
+                    </a>
 
                     {/* Multi-Angle Gallery Strip & Visual Spec Bar */}
                     <div className="flex flex-1 flex-col justify-between gap-4 p-5">
                       <div className="grid grid-cols-3 gap-2.5">
                         {gallery.slice(0, 3).map((thumbUrl, thumbIndex) => (
                           <button
-                            key={`${project.id}-thumb-${thumbIndex}`}
+                            key={`${pSlug}-thumb-${thumbIndex}`}
                             type="button"
                             onClick={() => openProjectGallery(project, thumbIndex)}
                             aria-label={`Open ${project.title} gallery photo ${thumbIndex + 1}`}
@@ -262,16 +285,30 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({onBookSimilar}) => 
                         <span className="font-mono text-[#A3B1C6]">
                           {project.clientName}
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => openProjectGallery(project, 0)}
-                          className="inline-flex items-center gap-1.5 font-medium text-[#E7C65A] transition-colors hover:text-[#F4F6FA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37]"
-                        >
-                          <Images className="h-3.5 w-3.5" />
-                          <span className="tabular-nums">
-                            View Gallery ({gallery.length})
-                          </span>
-                        </button>
+                        <div className="flex items-center gap-4">
+                          <button
+                            type="button"
+                            onClick={() => openProjectGallery(project, 0)}
+                            className="inline-flex items-center gap-1.5 font-medium text-[#CBD5E1] transition-colors hover:text-[#E7C65A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37]"
+                          >
+                            <Images className="h-3.5 w-3.5" />
+                            <span className="tabular-nums">
+                              Gallery ({gallery.length})
+                            </span>
+                          </button>
+                          <a
+                            href={`/portfolio/${pSlug}`}
+                            onClick={(e) => {
+                              if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+                              e.preventDefault();
+                              onOpenProject(pSlug);
+                            }}
+                            className="inline-flex items-center gap-1 font-medium text-[#E7C65A] transition-colors hover:text-[#F4F6FA]"
+                          >
+                            Case Study
+                            <ArrowUpRight className="h-3.5 w-3.5" />
+                          </a>
+                        </div>
                       </div>
                     </div>
                   </article>
@@ -287,6 +324,7 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({onBookSimilar}) => 
         initialImageIndex={modalState?.initialIndex ?? 0}
         onClose={() => setModalState(null)}
         onBookSimilar={onBookSimilar}
+        onOpenProject={onOpenProject}
       />
     </div>
   );

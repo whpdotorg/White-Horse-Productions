@@ -1,21 +1,31 @@
+import {getServiceBySlug} from '../src/data/services.ts';
 import {
+  checkPortfolioSlugAvailability,
   checkSlugAvailability,
   createCategory,
+  createPortfolioPreviewToken,
+  createPortfolioProject,
   createPost,
   createPreviewToken,
   deleteCategory,
   deleteMedia,
+  deletePortfolioProject,
   deletePost,
+  getAdminPortfolioProjectById,
   getAdminPostById,
   getBlogSettings,
   getCategoryBySlug,
   getDashboardStats,
+  getPublicPortfolioProjectBySlug,
   getPublicPostBySlug,
+  listAdminPortfolioProjects,
   listAdminPosts,
   listAuditLogs,
   listCategories,
+  listIndexableSitemapPortfolioProjects,
   listIndexableSitemapPosts,
   listMedia,
+  listPublicPortfolioProjects,
   listPublicPosts,
   mapMediaRow,
   recordAuditLog,
@@ -23,6 +33,7 @@ import {
   updateBlogSettings,
   updateCategory,
   updateMediaMetadata,
+  updatePortfolioProject,
   updatePost,
 } from './cmsService.ts';
 import {
@@ -35,7 +46,15 @@ import {
   verifyPassword,
 } from './security.ts';
 import {ensureInitialEditorialSeed} from './seed.ts';
-import {buildArticleMeta, buildBlogIndexMeta, buildSitemapXml, injectMetaIntoHtml} from './seo.ts';
+import {
+  buildArticleMeta,
+  buildBlogIndexMeta,
+  buildPortfolioProjectMeta,
+  buildServiceDetailMeta,
+  buildSitemapXml,
+  buildStaticPageMeta,
+  injectMetaIntoHtml,
+} from './seo.ts';
 import type {AdminSessionInfo, CmsEnv} from './types.ts';
 
 const PUBLIC_CACHE_HEADERS = {
@@ -108,6 +127,7 @@ export async function handleCmsApiRequest(
         const origin = getSiteUrl(env, url);
         await Promise.allSettled([
           edgeCache.delete(new Request(`${origin}/api/public/posts`)),
+          edgeCache.delete(new Request(`${origin}/api/public/portfolio`)),
           edgeCache.delete(new Request(`${origin}/api/public/categories`)),
           edgeCache.delete(new Request(`${origin}/api/public/sitemap.xml`)),
           edgeCache.delete(new Request(`${origin}/sitemap.xml`)),
@@ -118,14 +138,37 @@ export async function handleCmsApiRequest(
     }
   };
 
-  /* ==================== SITEMAP ==================== */
+  /* ==================== ROBOTS & SITEMAP ==================== */
+  if (path === '/robots.txt' && method === 'GET') {
+    const siteUrl = getSiteUrl(env, url);
+    const robotsTxt = [
+      'User-agent: *',
+      'Allow: /',
+      'Disallow: /admin',
+      'Disallow: /admin/',
+      'Disallow: /login',
+      'Disallow: /api/admin/',
+      '',
+      `Sitemap: ${siteUrl}/sitemap.xml`,
+      '',
+    ].join('\n');
+    return new Response(robotsTxt, {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/plain; charset=utf-8',
+        ...PUBLIC_CACHE_HEADERS,
+      },
+    });
+  }
+
   if ((path === '/sitemap.xml' || path === '/api/public/sitemap.xml') && method === 'GET') {
     const siteUrl = getSiteUrl(env, url);
-    const [posts, categories] = await Promise.all([
+    const [posts, categories, projects] = await Promise.all([
       listIndexableSitemapPosts(env.DB),
       listCategories(env.DB, true),
+      listIndexableSitemapPortfolioProjects(env.DB),
     ]);
-    const xml = buildSitemapXml(siteUrl, posts, categories);
+    const xml = buildSitemapXml(siteUrl, posts, categories, projects);
     return new Response(xml, {
       status: 200,
       headers: {
@@ -219,6 +262,33 @@ export async function handleCmsApiRequest(
     const page = Number(url.searchParams.get('page') ?? 1);
     const listing = await listPublicPosts(env.DB, {page, categorySlug: slug});
     return jsonResponse({category, ...listing}, 200, PUBLIC_CACHE_HEADERS);
+  }
+
+  /* ==================== PUBLIC PORTFOLIO API ==================== */
+  if (path === '/api/public/portfolio' && method === 'GET') {
+    const category = url.searchParams.get('category') ?? undefined;
+    const featuredOnly = url.searchParams.get('featured') === '1';
+    const projects = await listPublicPortfolioProjects(env.DB, {category, featuredOnly});
+    return jsonResponse({projects}, 200, PUBLIC_CACHE_HEADERS);
+  }
+
+  if (path.startsWith('/api/public/portfolio/') && method === 'GET') {
+    const slug = decodeURIComponent(path.slice('/api/public/portfolio/'.length)).replace(
+      /\/+$/,
+      '',
+    );
+    if (!slug) {
+      return jsonResponse({error: 'Project slug is required.'}, 400);
+    }
+    const previewToken = url.searchParams.get('preview');
+    const result = await getPublicPortfolioProjectBySlug(env.DB, slug, previewToken);
+    if (!result) {
+      return jsonResponse({error: 'Portfolio project not found.'}, 404, PRIVATE_NO_STORE_HEADERS);
+    }
+    const headers: Record<string, string> = result.isPreview
+      ? {...PRIVATE_NO_STORE_HEADERS, 'X-Robots-Tag': 'noindex, nofollow'}
+      : PUBLIC_CACHE_HEADERS;
+    return jsonResponse(result, 200, headers);
   }
 
   /* ==================== ADMIN AUTH ROUTES ==================== */
@@ -692,6 +762,97 @@ export async function handleCmsApiRequest(
       return jsonResponse({settings}, 200, PRIVATE_NO_STORE_HEADERS);
     }
 
+    // Portfolio CRUD
+    if (path === '/api/admin/portfolio/check-slug' && method === 'GET') {
+      const rawSlug = url.searchParams.get('slug') ?? '';
+      const excludeId = url.searchParams.get('excludeId') ?? undefined;
+      const result = await checkPortfolioSlugAvailability(env.DB, rawSlug, excludeId);
+      return jsonResponse(result, 200, PRIVATE_NO_STORE_HEADERS);
+    }
+
+    if (path === '/api/admin/portfolio' && method === 'GET') {
+      const projects = await listAdminPortfolioProjects(env.DB, {
+        status: url.searchParams.get('status') ?? undefined,
+        category: url.searchParams.get('category') ?? undefined,
+        search: url.searchParams.get('search') ?? undefined,
+      });
+      return jsonResponse({projects}, 200, PRIVATE_NO_STORE_HEADERS);
+    }
+
+    if (path === '/api/admin/portfolio' && method === 'POST') {
+      const body = await parseJsonBody<Record<string, unknown>>(request);
+      if (!body) {
+        return jsonResponse({error: 'Invalid JSON request body.'}, 400, PRIVATE_NO_STORE_HEADERS);
+      }
+      const created = await createPortfolioProject(
+        env.DB,
+        body as unknown as Parameters<typeof createPortfolioProject>[1],
+        admin,
+      );
+      if (!created.ok) {
+        return jsonResponse({error: created.error}, created.status, PRIVATE_NO_STORE_HEADERS);
+      }
+      await invalidateCache();
+      return jsonResponse({project: created.project}, 201, PRIVATE_NO_STORE_HEADERS);
+    }
+
+    const portfolioPreviewMatch = path.match(/^\/api\/admin\/portfolio\/([^/]+)\/preview-token$/);
+    if (portfolioPreviewMatch && method === 'POST') {
+      const projectId = decodeURIComponent(portfolioPreviewMatch[1]);
+      const res = await createPortfolioPreviewToken(env.DB, projectId, admin);
+      if (!res.ok) {
+        return jsonResponse({error: res.error}, res.status, PRIVATE_NO_STORE_HEADERS);
+      }
+      const siteUrl = getSiteUrl(env, url);
+      return jsonResponse(
+        {
+          token: res.token,
+          expiresAt: res.expiresAt,
+          previewUrl: `${siteUrl}/portfolio/${res.slug}?preview=${encodeURIComponent(res.token)}`,
+          relativePreviewUrl: `/portfolio/${res.slug}?preview=${encodeURIComponent(res.token)}`,
+        },
+        200,
+        PRIVATE_NO_STORE_HEADERS,
+      );
+    }
+
+    const singlePortfolioMatch = path.match(/^\/api\/admin\/portfolio\/([^/]+)$/);
+    if (singlePortfolioMatch) {
+      const projectId = decodeURIComponent(singlePortfolioMatch[1]);
+      if (method === 'GET') {
+        const project = await getAdminPortfolioProjectById(env.DB, projectId);
+        if (!project) {
+          return jsonResponse({error: 'Portfolio project not found.'}, 404, PRIVATE_NO_STORE_HEADERS);
+        }
+        return jsonResponse({project}, 200, PRIVATE_NO_STORE_HEADERS);
+      }
+      if (method === 'PUT') {
+        const body = await parseJsonBody<Record<string, unknown>>(request);
+        if (!body) {
+          return jsonResponse({error: 'Invalid JSON request body.'}, 400, PRIVATE_NO_STORE_HEADERS);
+        }
+        const updated = await updatePortfolioProject(
+          env.DB,
+          projectId,
+          body as unknown as Parameters<typeof updatePortfolioProject>[2],
+          admin,
+        );
+        if (!updated.ok) {
+          return jsonResponse({error: updated.error}, updated.status, PRIVATE_NO_STORE_HEADERS);
+        }
+        await invalidateCache();
+        return jsonResponse({project: updated.project}, 200, PRIVATE_NO_STORE_HEADERS);
+      }
+      if (method === 'DELETE') {
+        const del = await deletePortfolioProject(env.DB, projectId, admin);
+        if (!del.ok) {
+          return jsonResponse({error: del.error}, del.status, PRIVATE_NO_STORE_HEADERS);
+        }
+        await invalidateCache();
+        return jsonResponse({deleted: true}, 200, PRIVATE_NO_STORE_HEADERS);
+      }
+    }
+
     // Audit Logs
     if (path === '/api/admin/audit-logs' && method === 'GET') {
       const logs = await listAuditLogs(env.DB, Number(url.searchParams.get('limit') ?? 100));
@@ -729,6 +890,78 @@ export async function resolveDynamicSeoHtml(
       robots: 'noindex, nofollow',
     });
     return {html, status: 200, headers: PRIVATE_NO_STORE_HEADERS};
+  }
+
+  // Top-level static public routes
+  const staticRouteMap: Record<
+    string,
+    'home' | 'about' | 'services' | 'portfolio' | 'contact' | 'gifting' | 'downloads' | 'booking'
+  > = {
+    '/': 'home',
+    '/home': 'home',
+    '/about': 'about',
+    '/services': 'services',
+    '/portfolio': 'portfolio',
+    '/contact': 'contact',
+    '/gifting': 'gifting',
+    '/downloads': 'downloads',
+    '/booking': 'booking',
+  };
+
+  if (staticRouteMap[path]) {
+    const meta = buildStaticPageMeta(siteUrl, staticRouteMap[path]);
+    return {
+      html: injectMetaIntoHtml(baseHtml, meta),
+      status: 200,
+      headers: PUBLIC_CACHE_HEADERS,
+    };
+  }
+
+  // /services/:slug
+  if (path.startsWith('/services/')) {
+    const slug = decodeURIComponent(path.slice('/services/'.length));
+    const service = getServiceBySlug(slug);
+    if (!service) {
+      const html = injectMetaIntoHtml(baseHtml, {
+        title: 'Service Not Found — White Horse Productions',
+        description: 'The requested production service page could not be found.',
+        canonicalUrl: `${siteUrl}/services/${slug}`,
+        ogType: 'website',
+        robots: 'noindex, nofollow',
+      });
+      return {html, status: 404, headers: PRIVATE_NO_STORE_HEADERS};
+    }
+    const meta = buildServiceDetailMeta(siteUrl, service);
+    return {
+      html: injectMetaIntoHtml(baseHtml, meta),
+      status: 200,
+      headers: PUBLIC_CACHE_HEADERS,
+    };
+  }
+
+  // /portfolio/:slug
+  if (path.startsWith('/portfolio/')) {
+    const slug = decodeURIComponent(path.slice('/portfolio/'.length));
+    const previewToken = requestUrl.searchParams.get('preview');
+    const result = await getPublicPortfolioProjectBySlug(env.DB, slug, previewToken);
+    if (!result) {
+      const html = injectMetaIntoHtml(baseHtml, {
+        title: 'Project Not Found — White Horse Productions',
+        description: 'The requested portfolio project could not be found.',
+        canonicalUrl: `${siteUrl}/portfolio/${slug}`,
+        ogType: 'website',
+        robots: 'noindex, nofollow',
+      });
+      return {html, status: 404, headers: PRIVATE_NO_STORE_HEADERS};
+    }
+    const meta = buildPortfolioProjectMeta(siteUrl, result.project, result.isPreview);
+    return {
+      html: injectMetaIntoHtml(baseHtml, meta),
+      status: 200,
+      headers: result.isPreview
+        ? {...PRIVATE_NO_STORE_HEADERS, 'X-Robots-Tag': 'noindex, nofollow'}
+        : PUBLIC_CACHE_HEADERS,
+    };
   }
 
   // /blog

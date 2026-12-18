@@ -1,5 +1,5 @@
 import React, {useEffect, useState} from 'react';
-import {ArrowRight, ChevronLeft, ChevronRight, Film, X} from 'lucide-react';
+import {ArrowRight, ArrowUpRight, ChevronLeft, ChevronRight, Film, X} from 'lucide-react';
 import type {BookingPrefill, PortfolioProject} from '../types.ts';
 import {ResilientImage} from './ResilientImage.tsx';
 
@@ -8,6 +8,7 @@ interface PortfolioModalProps {
   initialImageIndex?: number;
   onClose: () => void;
   onBookSimilar: (prefill: BookingPrefill) => void;
+  onOpenProject?: (slug: string) => void;
 }
 
 export const PortfolioModal: React.FC<PortfolioModalProps> = ({
@@ -15,6 +16,7 @@ export const PortfolioModal: React.FC<PortfolioModalProps> = ({
   initialImageIndex = 0,
   onClose,
   onBookSimilar,
+  onOpenProject,
 }) => {
   const galleryImages = project
     ? project.gallery && project.gallery.length > 0
@@ -48,6 +50,7 @@ export const PortfolioModal: React.FC<PortfolioModalProps> = ({
   if (!project) return null;
 
   const currentImage = galleryImages[activeImageIndex] || project.image;
+  const projectSlug = project.slug || project.id;
 
   const mapCategoryToTier = (cat: PortfolioProject['category']) => {
     switch (cat) {
@@ -186,19 +189,21 @@ export const PortfolioModal: React.FC<PortfolioModalProps> = ({
         )}
 
         <div className="p-6 sm:p-8">
-          <div className="grid gap-4 border-b border-[#1b2844] pb-6 sm:grid-cols-3">
-            {project.metrics.map((metric) => (
-              <div
-                key={metric.label}
-                className="rounded-xl border border-[#1b2844] bg-[#070b15] px-4 py-3.5"
-              >
-                <p className="font-mono text-xl font-medium text-[#E7C65A] tabular-nums">
-                  {metric.value}
-                </p>
-                <p className="mt-1 text-xs text-[#A3B1C6]">{metric.label}</p>
-              </div>
-            ))}
-          </div>
+          {project.metrics.length > 0 && (
+            <div className="grid gap-4 border-b border-[#1b2844] pb-6 sm:grid-cols-3">
+              {project.metrics.map((metric) => (
+                <div
+                  key={metric.label}
+                  className="rounded-xl border border-[#1b2844] bg-[#070b15] px-4 py-3.5"
+                >
+                  <p className="font-mono text-xl font-medium text-[#E7C65A] tabular-nums">
+                    {metric.value}
+                  </p>
+                  <p className="mt-1 text-xs text-[#A3B1C6]">{metric.label}</p>
+                </div>
+              ))}
+            </div>
+          )}
 
           <div className="mt-6 grid gap-8 md:grid-cols-2">
             <div>
@@ -211,19 +216,21 @@ export const PortfolioModal: React.FC<PortfolioModalProps> = ({
             </div>
           </div>
 
-          <div className="mt-6 rounded-xl border border-[#1b2844] bg-[#070b15] p-5">
-            <h3 className="text-sm font-semibold text-[#F4F6FA]">
-              Stage, Lighting &amp; Logistics Scope
-            </h3>
-            <ul className="mt-3 space-y-2 text-sm text-[#CBD5E1]">
-              {project.technicalSpecs.map((spec) => (
-                <li key={spec} className="flex items-start gap-2.5">
-                  <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#D4AF37]" />
-                  <span>{spec}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
+          {project.technicalSpecs.length > 0 && (
+            <div className="mt-6 rounded-xl border border-[#1b2844] bg-[#070b15] p-5">
+              <h3 className="text-sm font-semibold text-[#F4F6FA]">
+                Stage, Lighting &amp; Logistics Scope
+              </h3>
+              <ul className="mt-3 space-y-2 text-sm text-[#CBD5E1]">
+                {project.technicalSpecs.map((spec) => (
+                  <li key={spec} className="flex items-start gap-2.5">
+                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#D4AF37]" />
+                    <span>{spec}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           <div className="mt-7 flex flex-wrap items-center justify-between gap-4 border-t border-[#1b2844] pt-6">
             <div className="text-xs text-[#A3B1C6]">
@@ -233,21 +240,38 @@ export const PortfolioModal: React.FC<PortfolioModalProps> = ({
               <span className="tabular-nums">{project.guests}</span>
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onBookSimilar({
-                  eventType: mapCategoryToTier(project.category),
-                  venuePreference: project.location,
-                  notes: `Inspired by "${project.title}" (${project.guests}).`,
-                });
-              }}
-              className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-[#D4AF37] px-5 py-2.5 text-xs font-semibold text-[#060911] transition-colors hover:bg-[#E7C65A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] whitespace-nowrap shrink-0"
-            >
-              Book Similar Production
-              <ArrowRight className="h-4 w-4" />
-            </button>
+            <div className="flex flex-wrap items-center gap-3">
+              {onOpenProject && (
+                <a
+                  href={`/portfolio/${projectSlug}`}
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+                    e.preventDefault();
+                    onClose();
+                    onOpenProject(projectSlug);
+                  }}
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border border-[#243456] bg-[#0b1120] px-4 py-2.5 text-xs font-medium text-[#F4F6FA] transition-colors hover:border-[#D4AF37]/50 hover:text-[#E7C65A] whitespace-nowrap shrink-0"
+                >
+                  Open Case Study
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onBookSimilar({
+                    eventType: mapCategoryToTier(project.category),
+                    venuePreference: project.location,
+                    notes: `Inspired by "${project.title}" (${project.guests}).`,
+                  });
+                }}
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-[#D4AF37] px-5 py-2.5 text-xs font-semibold text-[#060911] transition-colors hover:bg-[#E7C65A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] whitespace-nowrap shrink-0"
+              >
+                Book Similar Production
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
           </div>
         </div>
       </div>

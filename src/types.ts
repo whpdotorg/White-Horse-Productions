@@ -1,4 +1,13 @@
-export type PageRoute = 'home' | 'portfolio' | 'gifting' | 'downloads' | 'blog' | 'booking' | 'contact';
+export type PageRoute =
+  | 'home'
+  | 'about'
+  | 'services'
+  | 'portfolio'
+  | 'blog'
+  | 'contact'
+  | 'gifting'
+  | 'downloads'
+  | 'booking';
 
 export type PortfolioCategory =
   | 'All'
@@ -49,6 +58,7 @@ export interface ReportBook {
 
 export interface PortfolioProject {
   id: string;
+  slug?: string;
   title: string;
   category: Exclude<PortfolioCategory, 'All'>;
   location: string;
@@ -58,6 +68,7 @@ export interface PortfolioProject {
   summary: string;
   challenge: string;
   execution: string;
+  servicesExecuted?: string[];
   metrics: {
     label: string;
     value: string;
@@ -116,4 +127,10 @@ export interface BookingPrefill {
   eventType?: string;
   venuePreference?: string;
   notes?: string;
+}
+
+export interface ContactPrefill {
+  inquiryType?: string;
+  eventLocation?: string;
+  message?: string;
 }

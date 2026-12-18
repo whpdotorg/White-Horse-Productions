@@ -1,66 +1,108 @@
-import React, {useState} from 'react';
-import {ArrowRight, ArrowUpRight, Calendar, FileText} from 'lucide-react';
+import React, {useEffect, useState} from 'react';
 import {
-  COMPANY_INFO,
-  MICE_DESTINATIONS,
-  PORTFOLIO_PROJECTS,
-  PROCESS_STEPS,
-} from '../data/productions.ts';
-import type {BookingPrefill, PageRoute, PortfolioProject} from '../types.ts';
-import {PortfolioModal} from './PortfolioModal.tsx';
+  ArrowRight,
+  ArrowUpRight,
+  CheckCircle2,
+  Mail,
+  MapPin,
+  MessageCircle,
+  Phone,
+} from 'lucide-react';
+import type {PortfolioProjectRecord} from '../../worker/types.ts';
+import {COMPANY_INFO, PORTFOLIO_PROJECTS} from '../data/productions.ts';
+import {SERVICES_CATALOG} from '../data/services.ts';
+import type {ContactPrefill, PageRoute, PortfolioProject} from '../types.ts';
+import {mapCmsProjectToView} from '../utils/portfolioMapper.ts';
 import {ResilientImage} from './ResilientImage.tsx';
 import {TestimonialsSection} from './TestimonialsSection.tsx';
 
 interface HomeViewProps {
   onNavigate: (page: PageRoute) => void;
-  onBookSimilar: (prefill: BookingPrefill) => void;
+  onOpenService: (slug: string) => void;
+  onOpenProject: (slug: string) => void;
+  onEnquire: (prefill: ContactPrefill) => void;
 }
 
-const CAPABILITIES = [
+const STUDIO_PILLARS = [
+  {value: 'Bengaluru HQ', label: 'Cunningham Road Production Studio'},
+  {value: 'Government & B2B', label: 'Institutional, Corporate & Live Formats'},
+  {value: '5-Stage Process', label: 'Discover to Execute & Elevate'},
+  {value: '8+ MICE Regions', label: 'Domestic & International Operations'},
+];
+
+const WHY_WHP = [
   {
     number: '01.',
-    title: 'Corporate Events, MICE & Stage Production',
+    title: 'Single-Point Accountability',
     description:
-      'Leadership summits, dealer meets, custom LED corner stages, exhibition stalls, registration desks, and global MICE itineraries from ideation to on-ground execution.',
-    span: 'md:col-span-2',
+      'Concept planning, architectural stage design, audio-visual engineering, venue contracting, and ground transport operate under one dedicated Bengaluru production desk.',
   },
   {
     number: '02.',
-    title: 'Venue Sourcing & Ground Transport',
+    title: 'Disciplined Five-Stage Execution',
     description:
-      '5-star hotels, heritage resorts, luxury coaches, VIP airport transfers, chauffeur-driven fleets, and real-time route coordination.',
-    span: 'md:col-span-1',
+      'Every engagement follows our Discover, Design, Organize, Execute, and Review workflow—with CAD sightline checks, vendor rehearsals, and show-calling precision.',
   },
   {
     number: '03.',
-    title: 'Artist Management & Live Shows',
+    title: 'In-House Venue, Fleet & Logistics Coordination',
     description:
-      'Celebrities, live bands, comedians, DJs, cultural ensembles, concert trussing, and synchronized CO2 and confetti SFX.',
-    span: 'md:col-span-1',
+      'From 5-star hotel room blocks and heritage resorts to chauffeur-driven VIP fleets, airport transfers, and pre-event warehousing, guest transitions remain seamless.',
   },
   {
     number: '04.',
-    title: 'Logistics, Corporate Gifting & Interactive Activations',
+    title: 'Institutional & Corporate Protocol Readiness',
     description:
-      'End-to-end warehousing and scheduling paired with 360° photo booths, LED entrance arches, champagne walls, and bespoke corporate hampers.',
-    span: 'md:col-span-2',
+      'Proven execution for ministries, tourism boards, industry associations, and multinational enterprises requiring dignified protocol and brand consistency.',
   },
 ];
 
-const HERO_METRICS = [
-  {value: 'Bengaluru', label: 'Headquarters · Cunningham Road'},
-  {value: '8+ Regions', label: 'International MICE Expertise'},
-  {value: '5 Stages', label: 'Discover to Execute & Elevate'},
-  {value: 'End-to-End', label: 'Venues, Transport, Talent & Gifting'},
+const CLIENTS_AND_ASSOCIATIONS = [
+  'Ministry of Tourism · Incredible India',
+  'Karnataka Tourism',
+  'Akamai Technologies',
+  'CREDAI',
+  'Habib Bank AG Zürich',
+  'OPPO Karnataka',
+  'Vivo Mobile India',
+  'Dell',
+  'IBM',
+  'Jubilant FoodWorks',
+  'Golden Chariot Luxury Train',
+  'Timberland',
+  'Stellar Innovations Pvt. Ltd.',
+  'Surya Priya Constructions',
 ];
 
-export const HomeView: React.FC<HomeViewProps> = ({onNavigate, onBookSimilar}) => {
-  const [selectedProject, setSelectedProject] = useState<PortfolioProject | null>(null);
-  const featuredProjects = PORTFOLIO_PROJECTS.filter((p) => p.featured);
+export const HomeView: React.FC<HomeViewProps> = ({
+  onNavigate,
+  onOpenService,
+  onOpenProject,
+  onEnquire,
+}) => {
+  const [featuredProjects, setFeaturedProjects] = useState<PortfolioProject[]>(() =>
+    PORTFOLIO_PROJECTS.filter((p) => p.featured).slice(0, 3),
+  );
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/public/portfolio?featured=1')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: {projects?: PortfolioProjectRecord[]} | null) => {
+        if (!active || !data?.projects?.length) return;
+        setFeaturedProjects(data.projects.slice(0, 3).map(mapCmsProjectToView));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const highlightedServices = SERVICES_CATALOG.slice(0, 6);
 
   return (
     <div className="page-transition-enter">
-      {/* Hero Split Section */}
+      {/* 1. Hero Section */}
       <section className="relative overflow-hidden border-b border-[#1b2844]">
         <div
           aria-hidden="true"
@@ -69,52 +111,56 @@ export const HomeView: React.FC<HomeViewProps> = ({onNavigate, onBookSimilar}) =
 
         <div className="mx-auto max-w-7xl px-6 pt-12 pb-16 lg:px-10 lg:pt-16 lg:pb-20">
           <div className="grid items-stretch gap-10 lg:grid-cols-12">
-            {/* Left Column: Typographic Hierarchy */}
             <div className="flex flex-col justify-between py-2 lg:col-span-6">
               <div>
-                <p className="text-xs font-medium tracking-widest text-[#D4AF37]">
+                <p className="text-xs font-medium uppercase tracking-[0.22em] text-[#D4AF37]">
                   Bengaluru, India &nbsp;·&nbsp; Connect · Engage · Evolve
                 </p>
-                <h1 className="mt-4 font-display text-[clamp(2.4rem,4.3vw,3.9rem)] font-semibold leading-[1.06] tracking-tight text-[#F4F6FA] [text-wrap:balance]">
-                  {COMPANY_INFO.tagline}
+                <h1 className="mt-4 font-display text-[clamp(2.3rem,4.1vw,3.75rem)] font-semibold leading-[1.07] tracking-tight text-[#F4F6FA] [text-wrap:balance]">
+                  Turnkey Event Management &amp; Stage Production for Government &amp; Corporate Leaders
                 </h1>
-                <p className="mt-6 max-w-xl text-base leading-relaxed text-[#A3B1C6]">
-                  White Horse Productions is a premier event management company from Bengaluru.
-                  We blend innovation with flawless execution to curate corporate summits,
-                  international MICE retreats, flagship brand launches, live concerts, and
-                  luxury celebrations.
+                <p className="mt-5 max-w-xl text-base leading-relaxed text-[#A3B1C6]">
+                  White Horse Productions designs and executes institutional summits, international
+                  MICE conferences, architectural LED stages, flagship brand launches, and live
+                  concert productions. {COMPANY_INFO.tagline}
                 </p>
               </div>
 
-              <div className="mt-10 flex flex-wrap items-center gap-4">
-                <button
-                  type="button"
-                  onClick={() => onNavigate('booking')}
-                  className="inline-flex min-h-[46px] items-center gap-2.5 rounded-lg bg-[#D4AF37] px-6 py-3 text-sm font-semibold text-[#060911] transition-all duration-200 hover:bg-[#E7C65A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] whitespace-nowrap shrink-0"
+              <div className="mt-9 flex flex-wrap items-center gap-4">
+                <a
+                  href="/contact"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onEnquire({inquiryType: 'Corporate Events & Conferences'});
+                  }}
+                  className="inline-flex min-h-[46px] items-center gap-2 rounded-lg bg-[#D4AF37] px-6 py-3 text-sm font-semibold text-[#060911] transition-colors hover:bg-[#E7C65A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] whitespace-nowrap shrink-0"
                 >
-                  <Calendar className="h-4 w-4" />
-                  Book a Consultation
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('portfolio')}
+                  Send an Enquiry
+                  <ArrowRight className="h-4 w-4" />
+                </a>
+                <a
+                  href="/portfolio"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('portfolio');
+                  }}
                   className="inline-flex min-h-[46px] items-center gap-2 rounded-lg border border-[#243456] bg-[#0b1120] px-6 py-3 text-sm font-medium text-[#F4F6FA] transition-colors hover:border-[#D4AF37]/60 hover:text-[#E7C65A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] whitespace-nowrap shrink-0"
                 >
-                  Explore Portfolio
-                  <ArrowRight className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('downloads')}
-                  className="inline-flex min-h-[46px] items-center gap-2 px-3 py-3 text-xs font-medium text-[#A3B1C6] transition-colors hover:text-[#E7C65A] whitespace-nowrap shrink-0"
+                  Explore Projects
+                </a>
+                <a
+                  href="/services"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('services');
+                  }}
+                  className="inline-flex min-h-[46px] items-center px-2 text-xs font-medium text-[#A3B1C6] transition-colors hover:text-[#E7C65A] whitespace-nowrap shrink-0"
                 >
-                  <FileText className="h-4 w-4 text-[#D4AF37]" />
-                  Report Books &amp; Brochure
-                </button>
+                  View Services
+                </a>
               </div>
             </div>
 
-            {/* Right Column: Matching-Height Brochure Stage Frame */}
             <div className="relative overflow-hidden rounded-2xl border border-[#1d2b48] bg-[#0b1120] lg:col-span-6">
               <ResilientImage
                 src="/assets/brochure/akamai_summit.jpg"
@@ -126,7 +172,7 @@ export const HomeView: React.FC<HomeViewProps> = ({onNavigate, onBookSimilar}) =
               <div className="absolute right-6 bottom-5 left-6 flex flex-wrap items-end justify-between gap-3">
                 <div>
                   <p className="text-xs font-medium text-[#D4AF37]">
-                    Stage Design to Actual Execution &nbsp;·&nbsp; Bengaluru
+                    Stage Architecture &amp; Plenary Production &nbsp;·&nbsp; Bengaluru
                   </p>
                   <p className="mt-0.5 font-display text-2xl font-semibold text-[#F4F6FA]">
                     Akamai Digital India Leadership Summit
@@ -139,14 +185,14 @@ export const HomeView: React.FC<HomeViewProps> = ({onNavigate, onBookSimilar}) =
             </div>
           </div>
 
-          {/* Full-Width 4-Column KPI Strip Below Hero Split */}
+          {/* 4-Column Factual Studio Strip */}
           <div className="mt-12 grid grid-cols-2 gap-4 border-t border-[#1b2844] pt-8 lg:grid-cols-4">
-            {HERO_METRICS.map((item) => (
+            {STUDIO_PILLARS.map((item) => (
               <div
                 key={item.label}
                 className="rounded-xl border border-[#1b2844]/90 bg-[#0b1120]/80 px-5 py-4"
               >
-                <p className="font-mono text-xl font-medium text-[#E7C65A] tabular-nums sm:text-2xl">
+                <p className="font-mono text-lg font-medium text-[#E7C65A] sm:text-xl">
                   {item.value}
                 </p>
                 <p className="mt-1 text-xs text-[#A3B1C6]">{item.label}</p>
@@ -156,155 +202,238 @@ export const HomeView: React.FC<HomeViewProps> = ({onNavigate, onBookSimilar}) =
         </div>
       </section>
 
-      {/* Capabilities Asymmetric Bento ("We Do It All") */}
-      <section className="mx-auto max-w-7xl px-6 py-20 lg:px-10">
+      {/* 2. About Introduction */}
+      <section className="mx-auto max-w-7xl px-6 py-16 lg:px-10 lg:py-20">
+        <div className="grid items-center gap-10 lg:grid-cols-12">
+          <div className="lg:col-span-7">
+            <p className="text-xs font-medium uppercase tracking-[0.22em] text-[#D4AF37]">
+              About White Horse Productions
+            </p>
+            <h2 className="mt-2 font-display text-3xl font-semibold text-[#F4F6FA] sm:text-4xl [text-wrap:balance]">
+              Built for Precision Execution Across Public, Corporate &amp; Large-Scale Stages
+            </h2>
+            <p className="mt-4 text-sm leading-relaxed text-[#A3B1C6] sm:text-base">
+              Based at Cunningham Road in Bengaluru, White Horse Productions serves ministries,
+              tourism boards, enterprise leadership teams, and consumer brands across India and
+              international MICE corridors. We manage spatial design, audio-visual production,
+              artist curation, venue contracting, and ground fleets under single-point accountability.
+            </p>
+            <div className="mt-7 flex flex-wrap items-center gap-5">
+              <a
+                href="/about"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('about');
+                }}
+                className="inline-flex items-center gap-2 text-sm font-semibold text-[#E7C65A] transition-colors hover:text-[#F4F6FA]"
+              >
+                About White Horse Productions <ArrowRight className="h-4 w-4" />
+              </a>
+              <a
+                href="/downloads"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('downloads');
+                }}
+                className="inline-flex items-center gap-2 text-xs font-medium text-[#A3B1C6] transition-colors hover:text-[#E7C65A]"
+              >
+                Download Company Brochure &amp; Report Books
+              </a>
+            </div>
+          </div>
+
+          <div className="overflow-hidden rounded-2xl border border-[#1b2844] bg-[#0b1120] lg:col-span-5">
+            <ResilientImage
+              src="/assets/brochure/credai_conclave.jpg"
+              alt="CREDAI industry conclave ballroom staging by White Horse Productions"
+              className="aspect-[16/10] w-full object-cover"
+              loading="lazy"
+            />
+          </div>
+        </div>
+      </section>
+
+      <div className="gold-hairline mx-auto max-w-7xl opacity-35" />
+
+      {/* 3. Services Overview */}
+      <section className="mx-auto max-w-7xl px-6 py-16 lg:px-10 lg:py-20">
         <div className="flex flex-wrap items-end justify-between gap-6">
           <div className="max-w-2xl">
-            <p className="text-xs font-medium tracking-widest text-[#D4AF37]">
-              We Do It All &nbsp;·&nbsp; From Ideation to Flawless Execution
+            <p className="text-xs font-medium uppercase tracking-[0.22em] text-[#D4AF37]">
+              Services Overview
             </p>
             <h2 className="mt-2 font-display text-3xl font-semibold text-[#F4F6FA] sm:text-4xl [text-wrap:balance]">
               Comprehensive Event Solutions Under One Roof
             </h2>
           </div>
-          <p className="max-w-md text-sm leading-relaxed text-[#A3B1C6]">
-            Our vision is to make every event a story that inspires and endures—combining
-            proven expertise, creative excellence, and seamless on-ground precision.
-          </p>
+
+          <a
+            href="/services"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate('services');
+            }}
+            className="inline-flex min-h-[40px] items-center gap-2 text-sm font-medium text-[#E7C65A] transition-colors hover:text-[#F4F6FA] whitespace-nowrap shrink-0"
+          >
+            View All 10 Services
+            <ArrowRight className="h-4 w-4" />
+          </a>
         </div>
 
-        <div className="mt-10 grid gap-5 md:grid-cols-3">
-          {CAPABILITIES.map((cap) => (
-            <div
-              key={cap.number}
-              className={`rounded-2xl border border-[#1b2844] bg-[#0b1120] p-7 transition-colors hover:border-[#2a3f6b] ${cap.span}`}
+        <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+          {highlightedServices.map((service) => (
+            <a
+              key={service.slug}
+              href={`/services/${service.slug}`}
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+                e.preventDefault();
+                onOpenService(service.slug);
+              }}
+              className="group flex flex-col overflow-hidden rounded-2xl border border-[#1b2844] bg-[#0b1120] transition-colors hover:border-[#D4AF37]/45"
             >
-              <span className="font-mono text-sm font-medium text-[#D4AF37] tabular-nums">
-                {cap.number}
-              </span>
-              <h3 className="mt-3 font-display text-2xl font-semibold text-[#F4F6FA]">
-                {cap.title}
-              </h3>
-              <p className="mt-2.5 max-w-xl text-sm leading-relaxed text-[#A3B1C6]">
-                {cap.description}
-              </p>
-              {cap.number === '04.' && (
-                <button
-                  type="button"
-                  onClick={() => onNavigate('gifting')}
-                  className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-[#E7C65A] transition-colors hover:text-[#F4F6FA]"
-                >
-                  Explore Corporate Gifting Page
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
+              <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#060911]">
+                <ResilientImage
+                  src={service.image}
+                  alt={service.title}
+                  className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                  loading="lazy"
+                />
+              </div>
+              <div className="flex flex-1 flex-col justify-between p-6">
+                <div>
+                  <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-[#D4AF37]">
+                    {service.categoryGroup}
+                  </p>
+                  <h3 className="mt-2 font-display text-2xl font-semibold text-[#F4F6FA] transition-colors group-hover:text-[#E7C65A]">
+                    {service.title}
+                  </h3>
+                  <p className="mt-2 text-sm leading-relaxed text-[#A3B1C6]">{service.summary}</p>
+                </div>
+                <span className="mt-5 inline-flex items-center gap-1.5 text-xs font-medium text-[#E7C65A]">
+                  Explore Scope <ArrowUpRight className="h-3.5 w-3.5" />
+                </span>
+              </div>
+            </a>
           ))}
         </div>
       </section>
 
       <div className="gold-hairline mx-auto max-w-7xl opacity-35" />
 
-      {/* Featured Portfolio Preview */}
-      <section className="mx-auto max-w-7xl px-6 py-20 lg:px-10">
+      {/* 4. Selected Projects */}
+      <section className="mx-auto max-w-7xl px-6 py-16 lg:px-10 lg:py-20">
         <div className="flex flex-wrap items-end justify-between gap-6">
           <div className="max-w-2xl">
-            <p className="text-xs font-medium tracking-widest text-[#D4AF37]">
-              Event Portfolio
+            <p className="text-xs font-medium uppercase tracking-[0.22em] text-[#D4AF37]">
+              Selected Work
             </p>
             <h2 className="mt-2 font-display text-3xl font-semibold text-[#F4F6FA] sm:text-4xl [text-wrap:balance]">
               Executed Stages, Brand Launches &amp; Live Productions
             </h2>
           </div>
 
-          <button
-            type="button"
-            onClick={() => onNavigate('portfolio')}
+          <a
+            href="/portfolio"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate('portfolio');
+            }}
             className="inline-flex min-h-[40px] items-center gap-2 text-sm font-medium text-[#E7C65A] transition-colors hover:text-[#F4F6FA] whitespace-nowrap shrink-0"
           >
-            View All 6 Brochure Case Studies
+            View Full Portfolio
             <ArrowRight className="h-4 w-4" />
-          </button>
+          </a>
         </div>
 
         <div className="mt-10 grid gap-6 md:grid-cols-3">
-          {featuredProjects.map((project) => (
-            <article
-              key={project.id}
-              className="group flex flex-col overflow-hidden rounded-2xl border border-[#1b2844] bg-[#0b1120] transition-all duration-200 hover:border-[#D4AF37]/45"
-            >
-              <button
-                type="button"
-                onClick={() => setSelectedProject(project)}
-                className="flex h-full flex-col text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37]"
+          {featuredProjects.map((project) => {
+            const pSlug = project.slug || project.id;
+            return (
+              <article
+                key={pSlug}
+                className="group flex flex-col overflow-hidden rounded-2xl border border-[#1b2844] bg-[#0b1120] transition-all duration-200 hover:border-[#D4AF37]/45"
               >
-                <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#060911]">
-                  <ResilientImage
-                    src={project.image}
-                    alt={project.title}
-                    fallbackTitle={project.title}
-                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                  />
-                </div>
+                <a
+                  href={`/portfolio/${pSlug}`}
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+                    e.preventDefault();
+                    onOpenProject(pSlug);
+                  }}
+                  className="flex h-full flex-col text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37]"
+                >
+                  <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#060911]">
+                    <ResilientImage
+                      src={project.image}
+                      alt={project.title}
+                      fallbackTitle={project.title}
+                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                      loading="lazy"
+                    />
+                  </div>
 
-                <div className="flex flex-1 flex-col justify-between p-6">
-                  <div>
-                    <p className="text-xs text-[#D4AF37]">
-                      {project.category} &nbsp;·&nbsp; {project.location}
-                    </p>
-                    <div className="mt-2 flex items-start justify-between gap-3">
-                      <h3 className="font-display text-2xl font-semibold text-[#F4F6FA] transition-colors group-hover:text-[#E7C65A]">
-                        {project.title}
-                      </h3>
-                      <ArrowUpRight className="mt-1 h-4 w-4 shrink-0 text-[#6C7C96] group-hover:text-[#E7C65A]" />
+                  <div className="flex flex-1 flex-col justify-between p-6">
+                    <div>
+                      <p className="text-xs text-[#D4AF37]">
+                        {project.category} &nbsp;·&nbsp; {project.location}
+                      </p>
+                      <div className="mt-2 flex items-start justify-between gap-3">
+                        <h3 className="font-display text-2xl font-semibold text-[#F4F6FA] transition-colors group-hover:text-[#E7C65A]">
+                          {project.title}
+                        </h3>
+                        <ArrowUpRight className="mt-1 h-4 w-4 shrink-0 text-[#6C7C96] group-hover:text-[#E7C65A]" />
+                      </div>
+                      <p className="mt-2.5 line-clamp-3 text-sm leading-relaxed text-[#A3B1C6]">
+                        {project.summary}
+                      </p>
                     </div>
-                    <p className="mt-2.5 text-sm leading-relaxed text-[#A3B1C6]">
-                      {project.summary}
-                    </p>
-                  </div>
 
-                  <div className="mt-5 flex items-center justify-between border-t border-[#1b2844]/80 pt-4 text-xs">
-                    <span className="font-mono text-[#CBD5E1] tabular-nums">
-                      {project.clientName}
-                    </span>
-                    <span className="font-medium text-[#E7C65A]">Open Dossier</span>
+                    <div className="mt-5 flex items-center justify-between border-t border-[#1b2844]/80 pt-4 text-xs">
+                      <span className="font-mono text-[#CBD5E1] tabular-nums">
+                        {project.clientName}
+                      </span>
+                      <span className="font-medium text-[#E7C65A]">Case Study</span>
+                    </div>
                   </div>
-                </div>
-              </button>
-            </article>
-          ))}
+                </a>
+              </article>
+            );
+          })}
         </div>
       </section>
 
       <div className="gold-hairline mx-auto max-w-7xl opacity-35" />
 
-      {/* The Process & International MICE Destinations */}
-      <section className="mx-auto max-w-7xl px-6 py-20 lg:px-10">
+      {/* 5. Why White Horse Productions & Clients */}
+      <section className="mx-auto max-w-7xl px-6 py-16 lg:px-10 lg:py-20">
         <div className="grid gap-12 lg:grid-cols-12">
           <div className="lg:col-span-7">
-            <p className="text-xs font-medium tracking-widest text-[#D4AF37]">
-              The Process
+            <p className="text-xs font-medium uppercase tracking-[0.22em] text-[#D4AF37]">
+              Why White Horse Productions
             </p>
             <h2 className="mt-2 font-display text-3xl font-semibold text-[#F4F6FA] sm:text-4xl [text-wrap:balance]">
-              From Vision to Flawless Execution
+              Operational Discipline Built for High-Stakes Programs
             </h2>
-            <div className="mt-8 space-y-4">
-              {PROCESS_STEPS.map((item) => (
+
+            <div className="mt-8 grid gap-4 sm:grid-cols-2">
+              {WHY_WHP.map((item) => (
                 <div
-                  key={item.step}
-                  className="flex items-start gap-4 rounded-xl border border-[#1b2844] bg-[#0b1120] p-5"
+                  key={item.number}
+                  className="rounded-xl border border-[#1b2844] bg-[#0b1120] p-5"
                 >
-                  <span className="font-mono text-sm font-medium text-[#D4AF37] tabular-nums">
-                    {item.step}
-                  </span>
-                  <div>
-                    <h3 className="font-display text-xl font-semibold text-[#F4F6FA]">
-                      {item.title}
-                    </h3>
-                    <p className="mt-1 text-sm leading-relaxed text-[#A3B1C6]">
-                      {item.description}
-                    </p>
+                  <div className="flex items-center gap-2 text-[#D4AF37]">
+                    <CheckCircle2 className="h-4 w-4 shrink-0" />
+                    <span className="font-mono text-xs font-medium tabular-nums">
+                      {item.number}
+                    </span>
                   </div>
+                  <h3 className="mt-3 font-display text-xl font-semibold text-[#F4F6FA]">
+                    {item.title}
+                  </h3>
+                  <p className="mt-2 text-xs leading-relaxed text-[#A3B1C6]">
+                    {item.description}
+                  </p>
                 </div>
               ))}
             </div>
@@ -312,30 +441,24 @@ export const HomeView: React.FC<HomeViewProps> = ({onNavigate, onBookSimilar}) =
 
           <div className="lg:col-span-5">
             <div className="rounded-2xl border border-[#1b2844] bg-[#0b1120] p-7">
-              <p className="text-xs font-medium tracking-widest text-[#D4AF37]">
-                International MICE &amp; Destination Expertise
+              <p className="text-xs font-medium uppercase tracking-[0.22em] text-[#D4AF37]">
+                Clients &amp; Associations
               </p>
               <h2 className="mt-2 font-display text-3xl font-semibold text-[#F4F6FA]">
-                Redefining Global Experiences
+                Trusted Across Sectors
               </h2>
               <p className="mt-3 text-sm leading-relaxed text-[#A3B1C6]">
-                From exclusive incentive trips and leadership offsites to global conferences and
-                exhibitions, we manage end-to-end travel, venues, and itineraries across eight
-                international regions.
+                Organizations, ministries, and enterprises for which White Horse Productions has
+                delivered stages, pavilions, launches, and summits:
               </p>
 
-              <div className="mt-6 grid grid-cols-2 gap-3">
-                {MICE_DESTINATIONS.map((dest) => (
+              <div className="mt-6 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {CLIENTS_AND_ASSOCIATIONS.map((client) => (
                   <div
-                    key={dest.name}
-                    className="rounded-xl border border-[#1d2b48] bg-[#070b15] p-3.5"
+                    key={client}
+                    className="flex items-center rounded-lg border border-[#1d2b48] bg-[#070b15] px-3.5 py-2.5 text-xs font-medium text-[#CBD5E1]"
                   >
-                    <p className="font-display text-lg font-semibold text-[#E7C65A]">
-                      {dest.name}
-                    </p>
-                    <p className="mt-0.5 text-xs leading-snug text-[#A3B1C6]">
-                      {dest.focus}
-                    </p>
+                    {client}
                   </div>
                 ))}
               </div>
@@ -346,56 +469,73 @@ export const HomeView: React.FC<HomeViewProps> = ({onNavigate, onBookSimilar}) =
 
       <div className="gold-hairline mx-auto max-w-7xl opacity-35" />
 
-      {/* Glowing Testimonials */}
+      {/* 6. Client Testimonials */}
       <TestimonialsSection compact />
 
-      {/* Closing Conversion Band */}
-      <section className="mx-auto max-w-7xl px-6 pb-24 lg:px-10">
-        <div className="relative overflow-hidden rounded-2xl border border-[#D4AF37]/30 bg-gradient-to-br from-[#0f182e] via-[#0a1020] to-[#060911] p-8 sm:p-12 lg:p-14">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -right-24 -bottom-24 h-80 w-80 rounded-full bg-[#D4AF37]/10 blur-3xl"
-          />
-          <div className="relative flex flex-wrap items-center justify-between gap-8">
-            <div className="max-w-2xl">
-              <p className="text-xs font-medium tracking-widest text-[#D4AF37]">
-                Bengaluru &amp; International MICE Bookings
+      {/* 7. Contact Enquiry Section */}
+      <section className="mx-auto max-w-7xl px-6 pb-20 lg:px-10">
+        <div className="relative overflow-hidden rounded-2xl border border-[#D4AF37]/30 bg-gradient-to-br from-[#0f182e] via-[#0a1020] to-[#060911] p-8 sm:p-12">
+          <div className="grid items-center gap-8 lg:grid-cols-12">
+            <div className="lg:col-span-7">
+              <p className="text-xs font-medium uppercase tracking-[0.22em] text-[#D4AF37]">
+                Bengaluru &amp; International Production Desk
               </p>
               <h2 className="mt-2 font-display text-3xl font-semibold text-[#F4F6FA] sm:text-4xl [text-wrap:balance]">
-                Let&apos;s Craft Your Next Event Beyond Imagination
+                Discuss Your Next Summit, Institutional Event, or Brand Production
               </h2>
               <p className="mt-3 text-sm leading-relaxed text-[#A3B1C6]">
-                Reserve an event date with our Cunningham Road production desk and receive an
-                immediate automated email confirmation and consultation schedule.
+                Share your program schedule, venue city, and estimated audience size with our
+                Cunningham Road team for a structured proposal.
               </p>
+              <div className="mt-6 flex flex-wrap gap-4 text-xs text-[#CBD5E1]">
+                <span className="inline-flex items-center gap-2">
+                  <MapPin className="h-4 w-4 text-[#D4AF37]" />
+                  {COMPANY_INFO.address}
+                </span>
+              </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-4">
-              <button
-                type="button"
-                onClick={() => onNavigate('booking')}
-                className="inline-flex min-h-[46px] items-center gap-2 rounded-lg bg-[#D4AF37] px-6 py-3 text-sm font-semibold text-[#060911] transition-colors hover:bg-[#E7C65A] whitespace-nowrap shrink-0"
-              >
-                Open Booking System
-                <ArrowRight className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate('contact')}
-                className="inline-flex min-h-[46px] items-center rounded-lg border border-[#243456] bg-[#0b1120] px-6 py-3 text-sm font-medium text-[#F4F6FA] transition-colors hover:border-[#D4AF37]/50 hover:text-[#E7C65A] whitespace-nowrap shrink-0"
-              >
-                Contact Studio Desk
-              </button>
+            <div className="flex flex-col gap-3 lg:col-span-5 lg:items-end">
+              <div className="flex flex-wrap gap-3">
+                <a
+                  href="/contact"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('contact');
+                  }}
+                  className="inline-flex min-h-[46px] items-center gap-2 rounded-lg bg-[#D4AF37] px-6 py-3 text-sm font-semibold text-[#060911] transition-colors hover:bg-[#E7C65A] whitespace-nowrap shrink-0"
+                >
+                  Send an Enquiry
+                  <ArrowRight className="h-4 w-4" />
+                </a>
+                <a
+                  href="https://wa.me/919343111115"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[46px] items-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-950/30 px-5 py-3 text-sm font-medium text-emerald-300 transition-colors hover:border-emerald-400 hover:text-emerald-200 whitespace-nowrap shrink-0"
+                >
+                  <MessageCircle className="h-4 w-4" />
+                  WhatsApp Desk
+                </a>
+              </div>
+              <div className="flex flex-wrap gap-5 pt-2 text-xs text-[#A3B1C6]">
+                <a
+                  href="tel:+919343111115"
+                  className="inline-flex items-center gap-1.5 font-mono text-[#E7C65A] hover:underline tabular-nums"
+                >
+                  <Phone className="h-3.5 w-3.5" /> {COMPANY_INFO.phone}
+                </a>
+                <a
+                  href={`mailto:${COMPANY_INFO.email}`}
+                  className="inline-flex items-center gap-1.5 hover:text-[#F4F6FA]"
+                >
+                  <Mail className="h-3.5 w-3.5 text-[#D4AF37]" /> {COMPANY_INFO.email}
+                </a>
+              </div>
             </div>
           </div>
         </div>
       </section>
-
-      <PortfolioModal
-        project={selectedProject}
-        onClose={() => setSelectedProject(null)}
-        onBookSimilar={onBookSimilar}
-      />
     </div>
   );
 };

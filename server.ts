@@ -32,9 +32,12 @@ interface ContactRecord {
   reference: string;
   name: string;
   email: string;
+  phone: string;
   company: string;
   inquiryType: string;
   eventDate: string;
+  eventLocation: string;
+  audienceSize: string;
   message: string;
   createdAt: string;
 }
@@ -190,6 +193,7 @@ async function createServer() {
     const reqPath = req.path;
     if (
       reqPath === '/sitemap.xml' ||
+      reqPath === '/robots.txt' ||
       reqPath.startsWith('/api/public/') ||
       reqPath.startsWith('/api/admin/')
     ) {
@@ -380,14 +384,17 @@ async function createServer() {
   app.post('/api/contact', (req, res) => {
     const name = sanitizeText(req.body?.name, 120);
     const email = sanitizeText(req.body?.email, 160);
+    const phone = sanitizeText(req.body?.phone, 40);
     const company = sanitizeText(req.body?.company, 160);
-    const inquiryType = sanitizeText(req.body?.inquiryType, 80);
-    const eventDate = sanitizeText(req.body?.eventDate, 40);
-    const message = sanitizeText(req.body?.message, 2000);
+    const inquiryType = sanitizeText(req.body?.inquiryType, 100);
+    const eventDate = sanitizeText(req.body?.eventDate, 80);
+    const eventLocation = sanitizeText(req.body?.eventLocation, 140);
+    const audienceSize = sanitizeText(req.body?.audienceSize, 80);
+    const message = sanitizeText(req.body?.message, 2500);
 
     if (!name || !isValidEmail(email) || !message) {
       res.status(400).json({
-        error: 'Please enter your name, a valid email address, and project details.',
+        error: 'Please enter your name, a valid email address, and project requirements.',
       });
       return;
     }
@@ -403,9 +410,12 @@ async function createServer() {
       reference,
       name,
       email,
+      phone: phone || 'Not provided',
       company: company || 'Independent / Private',
-      inquiryType: inquiryType || 'General Production Inquiry',
+      inquiryType: inquiryType || 'Corporate Events',
       eventDate: eventDate || 'Flexible Timeline',
+      eventLocation: eventLocation || 'Bengaluru / To Be Confirmed',
+      audienceSize: audienceSize || 'To Be Confirmed',
       message,
       createdAt,
     };
@@ -413,22 +423,25 @@ async function createServer() {
     store.contacts.push(inquiry);
     saveStore(store);
 
-    const messageId = `<${reference.toLowerCase()}.${Date.now()}@mail.whitehorseproductions.in>`;
+    const messageId = `<${reference.toLowerCase()}.${Date.now()}@mail.whitehorseproductions.org>`;
     const textBody = [
       `Dear ${name},`,
       '',
-      `Thank you for contacting White Horse Productions. This automated confirmation verifies that our Bengaluru studio desk has received your inquiry.`,
+      `Thank you for contacting White Horse Productions. Our Bengaluru studio desk has received your enquiry.`,
       '',
-      `INQUIRY RECORD`,
-      `Inquiry Reference: ${reference}`,
-      `Category: ${inquiry.inquiryType}`,
+      `ENQUIRY SUMMARY`,
+      `Reference: ${reference}`,
       `Organization: ${inquiry.company}`,
-      `Target Window: ${inquiry.eventDate}`,
+      `Phone: ${inquiry.phone}`,
+      `Event Type: ${inquiry.inquiryType}`,
+      `Event Date: ${inquiry.eventDate}`,
+      `Event Location: ${inquiry.eventLocation}`,
+      `Approximate Audience Size: ${inquiry.audienceSize}`,
       '',
-      `Submitted Note:`,
+      `Requirements:`,
       `"${message}"`,
       '',
-      `A dedicated producer from our Cunningham Road studio will respond within 4 business hours with venue options and a creative consultation schedule.`,
+      `Our Cunningham Road team will follow up within 1 business day to discuss venue options and production scope.`,
       '',
       `Warm regards,`,
       `White Horse Productions`,
@@ -443,9 +456,9 @@ async function createServer() {
         reference,
         to: email,
         from: 'White Horse Productions <whitehorseproductions@gmail.com>',
-        subject: `Automated Confirmation: Inquiry Received (${reference})`,
+        subject: `Enquiry Confirmation — ${inquiry.inquiryType} (${reference})`,
         sentAt: createdAt,
-        slaWindow: 'Automated dispatch completed · Producer reply within 4 business hours',
+        slaWindow: 'Enquiry logged · Bengaluru production desk reply within 1 business day',
         textBody,
       },
     });
@@ -455,13 +468,25 @@ async function createServer() {
 
   const shouldInjectSeo = (reqPath: string, hostHeader?: string): boolean => {
     const host = (hostHeader || '').toLowerCase();
+    const clean = reqPath.replace(/\/+$/, '') || '/';
     return (
       host.startsWith('admin.') ||
-      reqPath === '/blog' ||
-      reqPath.startsWith('/blog/') ||
-      reqPath === '/admin' ||
-      reqPath.startsWith('/admin/') ||
-      reqPath === '/login'
+      clean === '/' ||
+      clean === '/home' ||
+      clean === '/about' ||
+      clean === '/services' ||
+      clean.startsWith('/services/') ||
+      clean === '/portfolio' ||
+      clean.startsWith('/portfolio/') ||
+      clean === '/blog' ||
+      clean.startsWith('/blog/') ||
+      clean === '/contact' ||
+      clean === '/gifting' ||
+      clean === '/downloads' ||
+      clean === '/booking' ||
+      clean === '/admin' ||
+      clean.startsWith('/admin/') ||
+      clean === '/login'
     );
   };
 

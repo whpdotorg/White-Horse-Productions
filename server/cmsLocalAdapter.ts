@@ -30,6 +30,40 @@ export class LocalSqliteD1Adapter implements CmsD1Database {
     this.db.exec('PRAGMA journal_mode = WAL;');
     this.db.exec('PRAGMA foreign_keys = ON;');
 
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS _local_migrations (
+        name TEXT PRIMARY KEY,
+        applied_at TEXT NOT NULL
+      );
+    `);
+
+    const applySqlFile = (name: string, sql: string) => {
+      const already = this.db
+        .prepare('SELECT name FROM _local_migrations WHERE name = ?')
+        .get(name) as {name?: string} | undefined;
+      if (already?.name) return;
+
+      // Legacy DB upgrade safety: if upgrading an existing local DB that predates _local_migrations,
+      // skip ALTER TABLE ADD COLUMN if the column is already present.
+      let effectiveSql = sql;
+      if (name === '0003_portfolio_cms.sql') {
+        const cols = this.db.prepare('PRAGMA table_info(posts)').all() as Array<{name?: string}>;
+        if (cols.some((c) => c.name === 'is_featured')) {
+          effectiveSql = effectiveSql.replace(
+            /ALTER\s+TABLE\s+posts\s+ADD\s+COLUMN\s+is_featured[^;]*;/i,
+            '',
+          );
+        }
+      }
+
+      if (effectiveSql.trim()) {
+        this.db.exec(effectiveSql);
+      }
+      this.db
+        .prepare('INSERT OR IGNORE INTO _local_migrations (name, applied_at) VALUES (?, ?)')
+        .run(name, new Date().toISOString());
+    };
+
     if (fs.existsSync(migrationSqlPath)) {
       const stat = fs.statSync(migrationSqlPath);
       if (stat.isDirectory()) {
@@ -39,11 +73,11 @@ export class LocalSqliteD1Adapter implements CmsD1Database {
           .sort();
         for (const file of files) {
           const sql = fs.readFileSync(path.join(migrationSqlPath, file), 'utf-8');
-          this.db.exec(sql);
+          applySqlFile(file, sql);
         }
       } else {
         const migrationSql = fs.readFileSync(migrationSqlPath, 'utf-8');
-        this.db.exec(migrationSql);
+        applySqlFile(path.basename(migrationSqlPath), migrationSql);
       }
     }
   }

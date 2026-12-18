@@ -71,7 +71,45 @@ export interface PostRecord {
   og_image_id: string | null;
   og_image: MediaRecord | null;
   allow_indexing: boolean;
+  is_featured: boolean;
   published_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PortfolioMetric {
+  label: string;
+  value: string;
+}
+
+export interface PortfolioProjectRecord {
+  id: string;
+  title: string;
+  slug: string;
+  category: string;
+  client_name: string;
+  location: string;
+  event_date: string;
+  guests: string;
+  summary: string;
+  challenge: string;
+  execution: string;
+  services_executed: string[];
+  metrics: PortfolioMetric[];
+  technical_specs: string[];
+  featured_image_id: string | null;
+  featured_image: MediaRecord | null;
+  gallery_ids: string[];
+  gallery: PostGalleryItem[];
+  video_label: string;
+  video_duration: string;
+  video_poster_id: string | null;
+  video_poster: MediaRecord | null;
+  status: PostStatus;
+  is_featured: boolean;
+  sort_order: number;
+  seo_title: string;
+  seo_description: string;
   created_at: string;
   updated_at: string;
 }
@@ -108,6 +146,9 @@ export interface DashboardStats {
   archivedArticles: number;
   totalCategories: number;
   totalMedia: number;
+  totalProjects: number;
+  publishedProjects: number;
+  featuredProjects: number;
   recentlyEdited: PostRecord[];
   recentlyPublished: PostRecord[];
 }

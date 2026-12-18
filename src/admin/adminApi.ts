@@ -5,6 +5,8 @@ import type {
   CategoryRecord,
   DashboardStats,
   MediaRecord,
+  PortfolioMetric,
+  PortfolioProjectRecord,
   PostRecord,
   PostStatus,
   TipTapDoc,
@@ -84,7 +86,34 @@ export interface UpsertPostPayload {
   og_description: string;
   og_image_id: string | null;
   allow_indexing: boolean;
+  is_featured?: boolean;
   published_at: string | null;
+}
+
+export interface UpsertPortfolioPayload {
+  title: string;
+  slug?: string;
+  category: string;
+  client_name: string;
+  location: string;
+  event_date: string;
+  guests: string;
+  summary: string;
+  challenge: string;
+  execution: string;
+  services_executed: string[];
+  metrics: PortfolioMetric[];
+  technical_specs: string[];
+  featured_image_id: string | null;
+  gallery_ids: string[];
+  video_label: string;
+  video_duration: string;
+  video_poster_id: string | null;
+  status: PostStatus;
+  is_featured: boolean;
+  sort_order: number;
+  seo_title: string;
+  seo_description: string;
 }
 
 export const adminApi = {
@@ -279,5 +308,64 @@ export const adminApi = {
 
   listAuditLogs(limit = 100) {
     return adminFetch<{logs: AuditLogRecord[]}>(`/api/admin/audit-logs?limit=${limit}`);
+  },
+
+  listPortfolio(params: {status?: string; category?: string; search?: string} = {}) {
+    const qs = new URLSearchParams();
+    if (params.status) qs.set('status', params.status);
+    if (params.category) qs.set('category', params.category);
+    if (params.search) qs.set('search', params.search);
+    return adminFetch<{projects: PortfolioProjectRecord[]}>(
+      `/api/admin/portfolio?${qs.toString()}`,
+    );
+  },
+
+  getPortfolioProject(id: string) {
+    return adminFetch<{project: PortfolioProjectRecord}>(
+      `/api/admin/portfolio/${encodeURIComponent(id)}`,
+    );
+  },
+
+  checkPortfolioSlug(slug: string, excludeId?: string) {
+    const qs = new URLSearchParams({slug});
+    if (excludeId) qs.set('excludeId', excludeId);
+    return adminFetch<{available: boolean; normalizedSlug: string}>(
+      `/api/admin/portfolio/check-slug?${qs.toString()}`,
+    );
+  },
+
+  createPortfolioProject(payload: UpsertPortfolioPayload) {
+    return adminFetch<{project: PortfolioProjectRecord}>('/api/admin/portfolio', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updatePortfolioProject(id: string, payload: Partial<UpsertPortfolioPayload>) {
+    return adminFetch<{project: PortfolioProjectRecord}>(
+      `/api/admin/portfolio/${encodeURIComponent(id)}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      },
+    );
+  },
+
+  createPortfolioPreviewToken(id: string) {
+    return adminFetch<{
+      token: string;
+      expiresAt: string;
+      previewUrl: string;
+      relativePreviewUrl: string;
+    }>(`/api/admin/portfolio/${encodeURIComponent(id)}/preview-token`, {
+      method: 'POST',
+    });
+  },
+
+  deletePortfolioProject(id: string) {
+    return adminFetch<{deleted: boolean}>(
+      `/api/admin/portfolio/${encodeURIComponent(id)}`,
+      {method: 'DELETE'},
+    );
   },
 };

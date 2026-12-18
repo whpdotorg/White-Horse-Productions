@@ -16,6 +16,8 @@ import type {
   CmsEnv,
   DashboardStats,
   MediaRecord,
+  PortfolioMetric,
+  PortfolioProjectRecord,
   PostGalleryItem,
   PostRecord,
   PostStatus,
@@ -52,7 +54,37 @@ interface RawPostRow {
   og_description: string;
   og_image_id: string | null;
   allow_indexing: number;
+  is_featured?: number;
   published_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+interface RawPortfolioRow {
+  id: string;
+  title: string;
+  slug: string;
+  category: string;
+  client_name: string;
+  location: string;
+  event_date: string;
+  guests: string;
+  summary: string;
+  challenge: string;
+  execution: string;
+  services_executed_json: string;
+  metrics_json: string;
+  technical_specs_json: string;
+  featured_image_id: string | null;
+  gallery_json: string;
+  video_label: string;
+  video_duration: string;
+  video_poster_id: string | null;
+  status: PostStatus;
+  is_featured: number;
+  sort_order: number;
+  seo_title: string;
+  seo_description: string;
   created_at: string;
   updated_at: string;
 }
@@ -178,7 +210,106 @@ async function hydratePosts(db: CmsD1Database, rawPosts: RawPostRow[]): Promise<
       og_image_id: row.og_image_id || null,
       og_image: row.og_image_id ? mediaMap.get(row.og_image_id) ?? null : null,
       allow_indexing: row.allow_indexing === 1,
+      is_featured: Number(row.is_featured ?? 0) === 1,
       published_at: row.published_at || null,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+    };
+  });
+}
+
+function parseMetricsArray(raw: string | null | undefined): PortfolioMetric[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (m): m is {label: unknown; value: unknown} =>
+          Boolean(m && typeof m === 'object' && typeof m.label === 'string' && typeof m.value === 'string'),
+      )
+      .map((m) => ({
+        label: String(m.label).trim().slice(0, 80),
+        value: String(m.value).trim().slice(0, 80),
+      }))
+      .filter((m) => m.label && m.value);
+  } catch {
+    return [];
+  }
+}
+
+async function hydratePortfolioProjects(
+  db: CmsD1Database,
+  rawRows: RawPortfolioRow[],
+): Promise<PortfolioProjectRecord[]> {
+  if (rawRows.length === 0) return [];
+
+  const mediaIdSet = new Set<string>();
+  const galleryIdsByProj = new Map<string, string[]>();
+
+  for (const row of rawRows) {
+    if (row.featured_image_id) mediaIdSet.add(row.featured_image_id);
+    if (row.video_poster_id) mediaIdSet.add(row.video_poster_id);
+    const gIds = parseJsonArrayStrings(row.gallery_json);
+    galleryIdsByProj.set(row.id, gIds);
+    for (const gid of gIds) mediaIdSet.add(gid);
+  }
+
+  const mediaMap = new Map<string, MediaRecord>();
+  if (mediaIdSet.size > 0) {
+    const ids = Array.from(mediaIdSet);
+    const ph = ids.map(() => '?').join(',');
+    const res = await db
+      .prepare(`SELECT * FROM media WHERE id IN (${ph})`)
+      .bind(...ids)
+      .all<RawMediaRow>();
+    for (const m of res.results) {
+      mediaMap.set(m.id, mapMediaRow(m));
+    }
+  }
+
+  return rawRows.map((row) => {
+    const gIds = galleryIdsByProj.get(row.id) ?? [];
+    const gallery: PostGalleryItem[] = gIds
+      .map((gid) => mediaMap.get(gid))
+      .filter((m): m is MediaRecord => Boolean(m))
+      .map((m) => ({
+        mediaId: m.id,
+        url: m.url,
+        alt_text: m.alt_text,
+        caption: m.caption,
+        width: m.width,
+        height: m.height,
+      }));
+
+    return {
+      id: row.id,
+      title: row.title,
+      slug: row.slug,
+      category: row.category,
+      client_name: row.client_name || '',
+      location: row.location || '',
+      event_date: row.event_date || '',
+      guests: row.guests || '',
+      summary: row.summary || '',
+      challenge: row.challenge || '',
+      execution: row.execution || '',
+      services_executed: parseJsonArrayStrings(row.services_executed_json),
+      metrics: parseMetricsArray(row.metrics_json),
+      technical_specs: parseJsonArrayStrings(row.technical_specs_json),
+      featured_image_id: row.featured_image_id || null,
+      featured_image: row.featured_image_id ? mediaMap.get(row.featured_image_id) ?? null : null,
+      gallery_ids: gIds,
+      gallery,
+      video_label: row.video_label || '',
+      video_duration: row.video_duration || '',
+      video_poster_id: row.video_poster_id || null,
+      video_poster: row.video_poster_id ? mediaMap.get(row.video_poster_id) ?? null : null,
+      status: row.status,
+      is_featured: Number(row.is_featured ?? 0) === 1,
+      sort_order: Number(row.sort_order ?? 0),
+      seo_title: row.seo_title || '',
+      seo_description: row.seo_description || '',
       created_at: row.created_at,
       updated_at: row.updated_at,
     };
@@ -309,7 +440,7 @@ export async function listPublicPosts(
   const rows = await db
     .prepare(
       `SELECT p.* FROM posts p WHERE ${whereSql}
-       ORDER BY COALESCE(p.published_at, p.created_at) DESC
+       ORDER BY p.is_featured DESC, COALESCE(p.published_at, p.created_at) DESC
        LIMIT ? OFFSET ?`,
     )
     .bind(...binds, limit, offset)
@@ -560,6 +691,7 @@ export interface UpsertPostInput {
   og_description?: string;
   og_image_id?: string | null;
   allow_indexing?: boolean;
+  is_featured?: boolean;
   published_at?: string | null;
 }
 
@@ -676,8 +808,8 @@ export async function createPost(
       `INSERT INTO posts (
         id, title, slug, excerpt, content_json, featured_image_id, gallery_json,
         status, author, seo_title, seo_description, canonical_url, og_title, og_description,
-        og_image_id, allow_indexing, published_at, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        og_image_id, allow_indexing, is_featured, published_at, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .bind(
       id,
@@ -696,6 +828,7 @@ export async function createPost(
       typeof input.og_description === 'string' ? input.og_description.trim().slice(0, 320) : '',
       validOgImage,
       input.allow_indexing === false ? 0 : 1,
+      input.is_featured === true ? 1 : 0,
       publishedAt,
       now,
       now,
@@ -805,7 +938,7 @@ export async function updatePost(
         featured_image_id = ?, gallery_json = ?, status = ?, author = ?,
         seo_title = ?, seo_description = ?, canonical_url = ?,
         og_title = ?, og_description = ?, og_image_id = ?,
-        allow_indexing = ?, published_at = ?, updated_at = ?
+        allow_indexing = ?, is_featured = ?, published_at = ?, updated_at = ?
        WHERE id = ?`,
     )
     .bind(
@@ -834,6 +967,13 @@ export async function updatePost(
           ? 1
           : 0
         : existing.allow_indexing
+          ? 1
+          : 0,
+      typeof input.is_featured === 'boolean'
+        ? input.is_featured
+          ? 1
+          : 0
+        : existing.is_featured
           ? 1
           : 0,
       publishedAt,
@@ -953,6 +1093,15 @@ export async function getDashboardStats(db: CmsD1Database): Promise<DashboardSta
   const mediaCount = await db
     .prepare('SELECT COUNT(*) as total FROM media')
     .first<{total: number}>();
+  const projectCounts = await db
+    .prepare(
+      `SELECT
+        COUNT(*) as total,
+        SUM(CASE WHEN status = 'published' THEN 1 ELSE 0 END) as published,
+        SUM(CASE WHEN is_featured = 1 AND status = 'published' THEN 1 ELSE 0 END) as featured
+       FROM portfolio_projects`,
+    )
+    .first<{total: number; published: number; featured: number}>();
 
   const recentEditedRows = await db
     .prepare('SELECT * FROM posts ORDER BY updated_at DESC LIMIT 5')
@@ -977,6 +1126,9 @@ export async function getDashboardStats(db: CmsD1Database): Promise<DashboardSta
     archivedArticles: Number(counts?.archived ?? 0),
     totalCategories: Number(catCount?.total ?? 0),
     totalMedia: Number(mediaCount?.total ?? 0),
+    totalProjects: Number(projectCounts?.total ?? 0),
+    publishedProjects: Number(projectCounts?.published ?? 0),
+    featuredProjects: Number(projectCounts?.featured ?? 0),
     recentlyEdited,
     recentlyPublished,
   };
@@ -1241,6 +1393,24 @@ export async function deleteMedia(
       .run();
   }
 
+  await env.DB.prepare('UPDATE portfolio_projects SET featured_image_id = NULL WHERE featured_image_id = ?')
+    .bind(id)
+    .run();
+  await env.DB.prepare('UPDATE portfolio_projects SET video_poster_id = NULL WHERE video_poster_id = ?')
+    .bind(id)
+    .run();
+  const projectsWithGallery = await env.DB.prepare(
+    `SELECT id, gallery_json FROM portfolio_projects WHERE gallery_json LIKE ?`,
+  )
+    .bind(`%${id}%`)
+    .all<{id: string; gallery_json: string}>();
+  for (const row of projectsWithGallery.results) {
+    const filtered = parseJsonArrayStrings(row.gallery_json).filter((gid) => gid !== id);
+    await env.DB.prepare('UPDATE portfolio_projects SET gallery_json = ? WHERE id = ?')
+      .bind(JSON.stringify(filtered), row.id)
+      .run();
+  }
+
   await env.DB.prepare('DELETE FROM media WHERE id = ?').bind(id).run();
 
   if (!existing.storage_key.startsWith('assets/')) {
@@ -1274,5 +1444,525 @@ export async function listIndexableSitemapPosts(
        ORDER BY COALESCE(published_at, created_at) DESC`,
     )
     .all<{slug: string; updated_at: string; published_at: string | null}>();
+  return res.results;
+}
+
+/* ---------- Portfolio Projects CMS ---------- */
+
+export interface UpsertPortfolioProjectInput {
+  title: string;
+  slug?: string;
+  category?: string;
+  client_name?: string;
+  location?: string;
+  event_date?: string;
+  guests?: string;
+  summary?: string;
+  challenge?: string;
+  execution?: string;
+  services_executed?: string[];
+  metrics?: PortfolioMetric[];
+  technical_specs?: string[];
+  featured_image_id?: string | null;
+  gallery_ids?: string[];
+  video_label?: string;
+  video_duration?: string;
+  video_poster_id?: string | null;
+  status?: PostStatus;
+  is_featured?: boolean;
+  sort_order?: number;
+  seo_title?: string;
+  seo_description?: string;
+}
+
+export async function checkPortfolioSlugAvailability(
+  db: CmsD1Database,
+  rawSlug: string,
+  excludeProjectId?: string,
+): Promise<{available: boolean; normalizedSlug: string}> {
+  const normalizedSlug = slugify(rawSlug);
+  if (!normalizedSlug) {
+    return {available: false, normalizedSlug: ''};
+  }
+  const existing = excludeProjectId
+    ? await db
+        .prepare('SELECT id FROM portfolio_projects WHERE slug = ? AND id != ? LIMIT 1')
+        .bind(normalizedSlug, excludeProjectId)
+        .first<{id: string}>()
+    : await db
+        .prepare('SELECT id FROM portfolio_projects WHERE slug = ? LIMIT 1')
+        .bind(normalizedSlug)
+        .first<{id: string}>();
+
+  return {
+    available: !existing,
+    normalizedSlug,
+  };
+}
+
+async function resolveUniquePortfolioSlug(db: CmsD1Database, baseTitle: string): Promise<string> {
+  const base = slugify(baseTitle) || `project-${Date.now().toString(36)}`;
+  let candidate = base;
+  let suffix = 2;
+  while (true) {
+    const check = await checkPortfolioSlugAvailability(db, candidate);
+    if (check.available) return candidate;
+    candidate = `${base}-${suffix}`;
+    suffix += 1;
+  }
+}
+
+export async function listPublicPortfolioProjects(
+  db: CmsD1Database,
+  opts: {category?: string; featuredOnly?: boolean} = {},
+): Promise<PortfolioProjectRecord[]> {
+  const whereParts = [`status = 'published'`];
+  const binds: unknown[] = [];
+
+  if (opts.category && opts.category !== 'All') {
+    whereParts.push('category = ?');
+    binds.push(opts.category.trim());
+  }
+  if (opts.featuredOnly) {
+    whereParts.push('is_featured = 1');
+  }
+
+  const rows = await db
+    .prepare(
+      `SELECT * FROM portfolio_projects
+       WHERE ${whereParts.join(' AND ')}
+       ORDER BY is_featured DESC, sort_order ASC, updated_at DESC`,
+    )
+    .bind(...binds)
+    .all<RawPortfolioRow>();
+
+  return hydratePortfolioProjects(db, rows.results);
+}
+
+export async function getPublicPortfolioProjectBySlug(
+  db: CmsD1Database,
+  slug: string,
+  previewToken?: string | null,
+): Promise<{
+  project: PortfolioProjectRecord;
+  isPreview: boolean;
+  relatedProjects: PortfolioProjectRecord[];
+} | null> {
+  const cleanSlug = slug.trim().toLowerCase();
+  const row = await db
+    .prepare('SELECT * FROM portfolio_projects WHERE slug = ? LIMIT 1')
+    .bind(cleanSlug)
+    .first<RawPortfolioRow>();
+  if (!row) return null;
+
+  let isPreview = false;
+  if (row.status !== 'published') {
+    if (!previewToken) return null;
+    const tokenHash = await sha256Hex(previewToken.trim());
+    const stored = await db
+      .prepare('SELECT value FROM settings WHERE key = ? LIMIT 1')
+      .bind(`portfolio_preview_${tokenHash}`)
+      .first<{value: string}>();
+    if (!stored?.value) return null;
+    try {
+      const parsed = JSON.parse(stored.value) as {projectId?: string; expiresAt?: string};
+      if (
+        parsed.projectId !== row.id ||
+        !parsed.expiresAt ||
+        parsed.expiresAt <= new Date().toISOString()
+      ) {
+        return null;
+      }
+    } catch {
+      return null;
+    }
+    isPreview = true;
+  } else if (previewToken) {
+    const tokenHash = await sha256Hex(previewToken.trim());
+    const stored = await db
+      .prepare('SELECT value FROM settings WHERE key = ? LIMIT 1')
+      .bind(`portfolio_preview_${tokenHash}`)
+      .first<{value: string}>();
+    if (stored?.value) isPreview = true;
+  }
+
+  const [project] = await hydratePortfolioProjects(db, [row]);
+  if (!project) return null;
+
+  const relatedRowsRes = await db
+    .prepare(
+      `SELECT * FROM portfolio_projects
+       WHERE status = 'published' AND id != ?
+       ORDER BY CASE WHEN category = ? THEN 0 ELSE 1 END, is_featured DESC, sort_order ASC
+       LIMIT 3`,
+    )
+    .bind(project.id, project.category)
+    .all<RawPortfolioRow>();
+  const relatedProjects = await hydratePortfolioProjects(db, relatedRowsRes.results);
+  return {project, isPreview, relatedProjects};
+}
+
+export async function listAdminPortfolioProjects(
+  db: CmsD1Database,
+  opts: {status?: string; category?: string; search?: string} = {},
+): Promise<PortfolioProjectRecord[]> {
+  const whereParts = ['1=1'];
+  const binds: unknown[] = [];
+
+  if (opts.status && ['draft', 'published', 'archived'].includes(opts.status)) {
+    whereParts.push('status = ?');
+    binds.push(opts.status);
+  }
+  if (opts.category && opts.category !== 'All') {
+    whereParts.push('category = ?');
+    binds.push(opts.category);
+  }
+  if (opts.search && opts.search.trim()) {
+    const q = `%${opts.search.trim()}%`;
+    whereParts.push('(title LIKE ? OR client_name LIKE ? OR location LIKE ? OR slug LIKE ?)');
+    binds.push(q, q, q, q);
+  }
+
+  const rows = await db
+    .prepare(
+      `SELECT * FROM portfolio_projects
+       WHERE ${whereParts.join(' AND ')}
+       ORDER BY is_featured DESC, sort_order ASC, updated_at DESC`,
+    )
+    .bind(...binds)
+    .all<RawPortfolioRow>();
+
+  return hydratePortfolioProjects(db, rows.results);
+}
+
+export async function getAdminPortfolioProjectById(
+  db: CmsD1Database,
+  id: string,
+): Promise<PortfolioProjectRecord | null> {
+  const row = await db
+    .prepare('SELECT * FROM portfolio_projects WHERE id = ? LIMIT 1')
+    .bind(id)
+    .first<RawPortfolioRow>();
+  if (!row) return null;
+  const [project] = await hydratePortfolioProjects(db, [row]);
+  return project ?? null;
+}
+
+export async function createPortfolioProject(
+  db: CmsD1Database,
+  input: UpsertPortfolioProjectInput,
+  administrator: string,
+): Promise<{ok: true; project: PortfolioProjectRecord} | {ok: false; status: number; error: string}> {
+  const title = typeof input.title === 'string' ? input.title.trim().slice(0, 220) : '';
+  if (!title) {
+    return {ok: false, status: 400, error: 'Project title is required.'};
+  }
+
+  let finalSlug = '';
+  if (input.slug && input.slug.trim()) {
+    const check = await checkPortfolioSlugAvailability(db, input.slug);
+    if (!check.normalizedSlug) {
+      return {ok: false, status: 400, error: 'URL slug must contain letters or numbers.'};
+    }
+    if (!check.available) {
+      return {
+        ok: false,
+        status: 409,
+        error: `The URL slug "${check.normalizedSlug}" is already assigned to another project.`,
+      };
+    }
+    finalSlug = check.normalizedSlug;
+  } else {
+    finalSlug = await resolveUniquePortfolioSlug(db, title);
+  }
+
+  const validFeatured = input.featured_image_id
+    ? (await validateMediaIds(db, [input.featured_image_id]))[0] ?? null
+    : null;
+  const validPoster = input.video_poster_id
+    ? (await validateMediaIds(db, [input.video_poster_id]))[0] ?? null
+    : null;
+  const validGallery = await validateMediaIds(
+    db,
+    Array.isArray(input.gallery_ids) ? input.gallery_ids : [],
+  );
+
+  const servicesExecuted = Array.isArray(input.services_executed)
+    ? input.services_executed
+        .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+        .map((s) => s.trim().slice(0, 120))
+    : [];
+  const technicalSpecs = Array.isArray(input.technical_specs)
+    ? input.technical_specs
+        .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+        .map((s) => s.trim().slice(0, 280))
+    : [];
+  const metrics: PortfolioMetric[] = Array.isArray(input.metrics)
+    ? input.metrics
+        .filter(
+          (m): m is PortfolioMetric =>
+            Boolean(m && typeof m.label === 'string' && typeof m.value === 'string'),
+        )
+        .map((m) => ({
+          label: m.label.trim().slice(0, 80),
+          value: m.value.trim().slice(0, 80),
+        }))
+        .filter((m) => m.label && m.value)
+    : [];
+
+  const status: PostStatus =
+    input.status === 'published' || input.status === 'archived' ? input.status : 'draft';
+  const id = generateId('proj');
+  const now = new Date().toISOString();
+
+  await db
+    .prepare(
+      `INSERT INTO portfolio_projects (
+        id, title, slug, category, client_name, location, event_date, guests,
+        summary, challenge, execution, services_executed_json, metrics_json, technical_specs_json,
+        featured_image_id, gallery_json, video_label, video_duration, video_poster_id,
+        status, is_featured, sort_order, seo_title, seo_description, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .bind(
+      id,
+      title,
+      finalSlug,
+      typeof input.category === 'string' && input.category.trim()
+        ? input.category.trim().slice(0, 80)
+        : 'Corporate & MICE',
+      typeof input.client_name === 'string' ? input.client_name.trim().slice(0, 160) : '',
+      typeof input.location === 'string' ? input.location.trim().slice(0, 140) : '',
+      typeof input.event_date === 'string' ? input.event_date.trim().slice(0, 100) : '',
+      typeof input.guests === 'string' ? input.guests.trim().slice(0, 100) : '',
+      typeof input.summary === 'string' ? input.summary.trim().slice(0, 500) : '',
+      typeof input.challenge === 'string' ? input.challenge.trim().slice(0, 1200) : '',
+      typeof input.execution === 'string' ? input.execution.trim().slice(0, 1200) : '',
+      JSON.stringify(servicesExecuted),
+      JSON.stringify(metrics),
+      JSON.stringify(technicalSpecs),
+      validFeatured,
+      JSON.stringify(validGallery),
+      typeof input.video_label === 'string' ? input.video_label.trim().slice(0, 120) : '',
+      typeof input.video_duration === 'string' ? input.video_duration.trim().slice(0, 20) : '',
+      validPoster,
+      status,
+      input.is_featured === true ? 1 : 0,
+      Number.isFinite(input.sort_order) ? Math.round(Number(input.sort_order)) : 0,
+      typeof input.seo_title === 'string' ? input.seo_title.trim().slice(0, 160) : '',
+      typeof input.seo_description === 'string' ? input.seo_description.trim().slice(0, 320) : '',
+      now,
+      now,
+    )
+    .run();
+
+  await recordAuditLog(db, administrator, `portfolio.create_${status}`, 'portfolio', id, title);
+  const created = await getAdminPortfolioProjectById(db, id);
+  if (!created) return {ok: false, status: 500, error: 'Failed to retrieve created project.'};
+  return {ok: true, project: created};
+}
+
+export async function updatePortfolioProject(
+  db: CmsD1Database,
+  id: string,
+  input: Partial<UpsertPortfolioProjectInput>,
+  administrator: string,
+): Promise<{ok: true; project: PortfolioProjectRecord} | {ok: false; status: number; error: string}> {
+  const existing = await getAdminPortfolioProjectById(db, id);
+  if (!existing) {
+    return {ok: false, status: 404, error: 'Portfolio project not found.'};
+  }
+
+  const title =
+    typeof input.title === 'string' ? input.title.trim().slice(0, 220) : existing.title;
+  if (!title) return {ok: false, status: 400, error: 'Project title cannot be empty.'};
+
+  let finalSlug = existing.slug;
+  if (typeof input.slug === 'string') {
+    const check = await checkPortfolioSlugAvailability(db, input.slug, id);
+    if (!check.normalizedSlug) {
+      return {ok: false, status: 400, error: 'URL slug must contain letters or numbers.'};
+    }
+    if (!check.available) {
+      return {
+        ok: false,
+        status: 409,
+        error: `The URL slug "${check.normalizedSlug}" is already assigned to another project.`,
+      };
+    }
+    finalSlug = check.normalizedSlug;
+  }
+
+  const validFeatured =
+    input.featured_image_id === undefined
+      ? existing.featured_image_id
+      : input.featured_image_id
+        ? (await validateMediaIds(db, [input.featured_image_id]))[0] ?? null
+        : null;
+  const validPoster =
+    input.video_poster_id === undefined
+      ? existing.video_poster_id
+      : input.video_poster_id
+        ? (await validateMediaIds(db, [input.video_poster_id]))[0] ?? null
+        : null;
+  const validGallery =
+    input.gallery_ids === undefined
+      ? existing.gallery_ids
+      : await validateMediaIds(db, Array.isArray(input.gallery_ids) ? input.gallery_ids : []);
+
+  const servicesExecuted =
+    input.services_executed !== undefined
+      ? input.services_executed
+          .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+          .map((s) => s.trim().slice(0, 120))
+      : existing.services_executed;
+  const technicalSpecs =
+    input.technical_specs !== undefined
+      ? input.technical_specs
+          .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+          .map((s) => s.trim().slice(0, 280))
+      : existing.technical_specs;
+  const metrics =
+    input.metrics !== undefined
+      ? input.metrics
+          .filter(
+            (m): m is PortfolioMetric =>
+              Boolean(m && typeof m.label === 'string' && typeof m.value === 'string'),
+          )
+          .map((m) => ({
+            label: m.label.trim().slice(0, 80),
+            value: m.value.trim().slice(0, 80),
+          }))
+          .filter((m) => m.label && m.value)
+      : existing.metrics;
+
+  const status: PostStatus =
+    input.status === 'draft' || input.status === 'published' || input.status === 'archived'
+      ? input.status
+      : existing.status;
+
+  const now = new Date().toISOString();
+  await db
+    .prepare(
+      `UPDATE portfolio_projects SET
+        title = ?, slug = ?, category = ?, client_name = ?, location = ?, event_date = ?, guests = ?,
+        summary = ?, challenge = ?, execution = ?, services_executed_json = ?, metrics_json = ?, technical_specs_json = ?,
+        featured_image_id = ?, gallery_json = ?, video_label = ?, video_duration = ?, video_poster_id = ?,
+        status = ?, is_featured = ?, sort_order = ?, seo_title = ?, seo_description = ?, updated_at = ?
+       WHERE id = ?`,
+    )
+    .bind(
+      title,
+      finalSlug,
+      typeof input.category === 'string' && input.category.trim()
+        ? input.category.trim().slice(0, 80)
+        : existing.category,
+      typeof input.client_name === 'string'
+        ? input.client_name.trim().slice(0, 160)
+        : existing.client_name,
+      typeof input.location === 'string' ? input.location.trim().slice(0, 140) : existing.location,
+      typeof input.event_date === 'string'
+        ? input.event_date.trim().slice(0, 100)
+        : existing.event_date,
+      typeof input.guests === 'string' ? input.guests.trim().slice(0, 100) : existing.guests,
+      typeof input.summary === 'string' ? input.summary.trim().slice(0, 500) : existing.summary,
+      typeof input.challenge === 'string'
+        ? input.challenge.trim().slice(0, 1200)
+        : existing.challenge,
+      typeof input.execution === 'string'
+        ? input.execution.trim().slice(0, 1200)
+        : existing.execution,
+      JSON.stringify(servicesExecuted),
+      JSON.stringify(metrics),
+      JSON.stringify(technicalSpecs),
+      validFeatured,
+      JSON.stringify(validGallery),
+      typeof input.video_label === 'string'
+        ? input.video_label.trim().slice(0, 120)
+        : existing.video_label,
+      typeof input.video_duration === 'string'
+        ? input.video_duration.trim().slice(0, 20)
+        : existing.video_duration,
+      validPoster,
+      status,
+      typeof input.is_featured === 'boolean'
+        ? input.is_featured
+          ? 1
+          : 0
+        : existing.is_featured
+          ? 1
+          : 0,
+      Number.isFinite(input.sort_order) ? Math.round(Number(input.sort_order)) : existing.sort_order,
+      typeof input.seo_title === 'string' ? input.seo_title.trim().slice(0, 160) : existing.seo_title,
+      typeof input.seo_description === 'string'
+        ? input.seo_description.trim().slice(0, 320)
+        : existing.seo_description,
+      now,
+      id,
+    )
+    .run();
+
+  await recordAuditLog(db, administrator, 'portfolio.update', 'portfolio', id, `${title} (${status})`);
+  const updated = await getAdminPortfolioProjectById(db, id);
+  if (!updated) return {ok: false, status: 500, error: 'Failed to reload portfolio project.'};
+  return {ok: true, project: updated};
+}
+
+export async function createPortfolioPreviewToken(
+  db: CmsD1Database,
+  projectId: string,
+  administrator: string,
+): Promise<
+  {ok: true; token: string; expiresAt: string; slug: string} | {ok: false; status: number; error: string}
+> {
+  const project = await getAdminPortfolioProjectById(db, projectId);
+  if (!project) {
+    return {ok: false, status: 404, error: 'Portfolio project not found.'};
+  }
+  const rawToken = generateRandomToken(24);
+  const tokenHash = await sha256Hex(rawToken);
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + 2 * 60 * 60 * 1000).toISOString();
+
+  await db
+    .prepare(
+      `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    )
+    .bind(
+      `portfolio_preview_${tokenHash}`,
+      JSON.stringify({projectId: project.id, expiresAt}),
+      now.toISOString(),
+    )
+    .run();
+
+  await recordAuditLog(db, administrator, 'portfolio.preview_token', 'portfolio', projectId, project.slug);
+  return {ok: true, token: rawToken, expiresAt, slug: project.slug};
+}
+
+export async function deletePortfolioProject(
+  db: CmsD1Database,
+  id: string,
+  administrator: string,
+): Promise<{ok: true} | {ok: false; status: number; error: string}> {
+  const existing = await getAdminPortfolioProjectById(db, id);
+  if (!existing) {
+    return {ok: false, status: 404, error: 'Portfolio project not found.'};
+  }
+  await db.prepare('DELETE FROM portfolio_projects WHERE id = ?').bind(id).run();
+  await recordAuditLog(db, administrator, 'portfolio.delete', 'portfolio', id, existing.title);
+  return {ok: true};
+}
+
+export async function listIndexableSitemapPortfolioProjects(
+  db: CmsD1Database,
+): Promise<Array<{slug: string; updated_at: string}>> {
+  const res = await db
+    .prepare(
+      `SELECT slug, updated_at FROM portfolio_projects
+       WHERE status = 'published'
+       ORDER BY is_featured DESC, sort_order ASC, updated_at DESC`,
+    )
+    .all<{slug: string; updated_at: string}>();
   return res.results;
 }

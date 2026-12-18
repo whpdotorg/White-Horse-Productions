@@ -99,6 +99,7 @@ export const PostEditor: React.FC<PostEditorProps> = ({
   const [ogDescription, setOgDescription] = useState('');
   const [ogImage, setOgImage] = useState<MediaRecord | null>(null);
   const [allowIndexing, setAllowIndexing] = useState(true);
+  const [isFeatured, setIsFeatured] = useState(false);
 
   const [mediaPickerTarget, setMediaPickerTarget] = useState<MediaPickerTarget>(null);
   const [confirmAction, setConfirmAction] = useState<'unpublish' | 'archive' | 'delete' | null>(null);
@@ -171,6 +172,7 @@ export const PostEditor: React.FC<PostEditorProps> = ({
           setOgDescription(p.og_description || '');
           setOgImage(p.og_image);
           setAllowIndexing(p.allow_indexing);
+          setIsFeatured(Boolean(p.is_featured));
           clearDirty();
         } else {
           setCurrentPostId(null);
@@ -194,6 +196,7 @@ export const PostEditor: React.FC<PostEditorProps> = ({
           setOgDescription('');
           setOgImage(null);
           setAllowIndexing(true);
+          setIsFeatured(false);
           clearDirty();
         }
       } catch (err) {
@@ -257,6 +260,7 @@ export const PostEditor: React.FC<PostEditorProps> = ({
       og_description: ogDescription.trim(),
       og_image_id: ogImage?.id ?? null,
       allow_indexing: allowIndexing,
+      is_featured: isFeatured,
       published_at: isoPub,
     };
   };
@@ -770,6 +774,19 @@ export const PostEditor: React.FC<PostEditorProps> = ({
                 className="mt-1.5 h-10 w-full rounded-lg border border-[#1d2b48] bg-[#060911] px-3 font-mono text-xs text-[#F4F6FA] focus:border-[#D4AF37] focus:outline-none"
               />
             </div>
+
+            <label className="flex cursor-pointer items-center gap-2.5 pt-1 text-xs text-[#CBD5E1]">
+              <input
+                type="checkbox"
+                checked={isFeatured}
+                onChange={(e) => {
+                  setIsFeatured(e.target.checked);
+                  markDirty();
+                }}
+                className="h-4 w-4 accent-[#D4AF37]"
+              />
+              <span>Feature as Lead Blog Article</span>
+            </label>
           </div>
 
           {/* SEO & Open Graph Panel */}
