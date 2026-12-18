@@ -1,0 +1,1278 @@
+import {
+  extractPlainTextFromTipTap,
+  generateId,
+  generateRandomToken,
+  normalizeMediaUrl,
+  sanitizeCanonicalUrl,
+  sanitizeTipTapDoc,
+  sha256Hex,
+  slugify,
+} from './security.ts';
+import type {
+  AuditLogRecord,
+  BlogSettings,
+  CategoryRecord,
+  CmsD1Database,
+  CmsEnv,
+  DashboardStats,
+  MediaRecord,
+  PostGalleryItem,
+  PostRecord,
+  PostStatus,
+  TipTapDoc,
+} from './types.ts';
+
+interface RawMediaRow {
+  id: string;
+  filename: string;
+  storage_key: string;
+  mime_type: string;
+  file_size: number;
+  width: number | null;
+  height: number | null;
+  alt_text: string;
+  caption: string;
+  created_at: string;
+}
+
+interface RawPostRow {
+  id: string;
+  title: string;
+  slug: string;
+  excerpt: string;
+  content_json: string;
+  featured_image_id: string | null;
+  gallery_json: string;
+  status: PostStatus;
+  author: string;
+  seo_title: string;
+  seo_description: string;
+  canonical_url: string;
+  og_title: string;
+  og_description: string;
+  og_image_id: string | null;
+  allow_indexing: number;
+  published_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+interface RawCategoryRow {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  created_at: string;
+  post_count?: number;
+}
+
+export function mapMediaRow(row: RawMediaRow): MediaRecord {
+  return {
+    ...row,
+    width: row.width ?? null,
+    height: row.height ?? null,
+    alt_text: row.alt_text || '',
+    caption: row.caption || '',
+    url: normalizeMediaUrl(row.storage_key),
+  };
+}
+
+function parseJsonArrayStrings(raw: string | null | undefined): string[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((x): x is string => typeof x === 'string' && x.length > 0)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+async function hydratePosts(db: CmsD1Database, rawPosts: RawPostRow[]): Promise<PostRecord[]> {
+  if (rawPosts.length === 0) return [];
+
+  const postIds = rawPosts.map((p) => p.id);
+  const mediaIdSet = new Set<string>();
+  const galleryIdsByPost = new Map<string, string[]>();
+
+  for (const p of rawPosts) {
+    if (p.featured_image_id) mediaIdSet.add(p.featured_image_id);
+    if (p.og_image_id) mediaIdSet.add(p.og_image_id);
+    const gIds = parseJsonArrayStrings(p.gallery_json);
+    galleryIdsByPost.set(p.id, gIds);
+    for (const gid of gIds) mediaIdSet.add(gid);
+  }
+
+  const mediaMap = new Map<string, MediaRecord>();
+  if (mediaIdSet.size > 0) {
+    const ids = Array.from(mediaIdSet);
+    const placeholders = ids.map(() => '?').join(',');
+    const mediaRes = await db
+      .prepare(`SELECT * FROM media WHERE id IN (${placeholders})`)
+      .bind(...ids)
+      .all<RawMediaRow>();
+    for (const row of mediaRes.results) {
+      mediaMap.set(row.id, mapMediaRow(row));
+    }
+  }
+
+  const categoriesByPost = new Map<string, CategoryRecord[]>();
+  const postPlaceholders = postIds.map(() => '?').join(',');
+  const catRes = await db
+    .prepare(
+      `SELECT pc.post_id, c.id, c.name, c.slug, c.description, c.created_at
+       FROM post_categories pc
+       INNER JOIN categories c ON c.id = pc.category_id
+       WHERE pc.post_id IN (${postPlaceholders})
+       ORDER BY c.name ASC`,
+    )
+    .bind(...postIds)
+    .all<RawCategoryRow & {post_id: string}>();
+
+  for (const row of catRes.results) {
+    const list = categoriesByPost.get(row.post_id) ?? [];
+    list.push({
+      id: row.id,
+      name: row.name,
+      slug: row.slug,
+      description: row.description,
+      created_at: row.created_at,
+    });
+    categoriesByPost.set(row.post_id, list);
+  }
+
+  return rawPosts.map((row) => {
+    const doc = sanitizeTipTapDoc(row.content_json);
+    const gIds = galleryIdsByPost.get(row.id) ?? [];
+    const gallery: PostGalleryItem[] = gIds
+      .map((gid) => mediaMap.get(gid))
+      .filter((m): m is MediaRecord => Boolean(m))
+      .map((m) => ({
+        mediaId: m.id,
+        url: m.url,
+        alt_text: m.alt_text,
+        caption: m.caption,
+        width: m.width,
+        height: m.height,
+      }));
+
+    return {
+      id: row.id,
+      title: row.title,
+      slug: row.slug,
+      excerpt: row.excerpt || '',
+      content_json: doc,
+      featured_image_id: row.featured_image_id || null,
+      featured_image: row.featured_image_id ? mediaMap.get(row.featured_image_id) ?? null : null,
+      gallery_ids: gIds,
+      gallery,
+      status: row.status,
+      author: row.author || 'White Horse Productions',
+      categories: categoriesByPost.get(row.id) ?? [],
+      seo_title: row.seo_title || '',
+      seo_description: row.seo_description || '',
+      canonical_url: row.canonical_url || '',
+      og_title: row.og_title || '',
+      og_description: row.og_description || '',
+      og_image_id: row.og_image_id || null,
+      og_image: row.og_image_id ? mediaMap.get(row.og_image_id) ?? null : null,
+      allow_indexing: row.allow_indexing === 1,
+      published_at: row.published_at || null,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+    };
+  });
+}
+
+export async function recordAuditLog(
+  db: CmsD1Database,
+  administrator: string,
+  action: string,
+  entityType: string,
+  entityId: string,
+  details = '',
+): Promise<void> {
+  const id = generateId('audit');
+  const createdAt = new Date().toISOString();
+  await db
+    .prepare(
+      `INSERT INTO audit_logs (id, administrator, action, entity_type, entity_id, details, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .bind(id, administrator, action, entityType, entityId, details.slice(0, 500), createdAt)
+    .run();
+}
+
+export async function getBlogSettings(db: CmsD1Database): Promise<BlogSettings> {
+  const rows = await db
+    .prepare(
+      `SELECT key, value FROM settings WHERE key IN ('blog_title', 'blog_description', 'posts_per_page', 'default_author')`,
+    )
+    .all<{key: string; value: string}>();
+
+  const map = new Map(rows.results.map((r) => [r.key, r.value]));
+  const parsedPerPage = Number(map.get('posts_per_page') ?? 9);
+  return {
+    blog_title: map.get('blog_title') || 'White Horse Productions Journal',
+    blog_description:
+      map.get('blog_description') ||
+      'Production stories, stage architecture insights, and event management dispatches from White Horse Productions.',
+    posts_per_page: Number.isFinite(parsedPerPage) && parsedPerPage >= 1 && parsedPerPage <= 50 ? parsedPerPage : 9,
+    default_author: map.get('default_author') || 'White Horse Productions',
+  };
+}
+
+export async function updateBlogSettings(
+  db: CmsD1Database,
+  input: Partial<BlogSettings>,
+): Promise<BlogSettings> {
+  const now = new Date().toISOString();
+  const current = await getBlogSettings(db);
+  const next: BlogSettings = {
+    blog_title:
+      typeof input.blog_title === 'string' && input.blog_title.trim()
+        ? input.blog_title.trim().slice(0, 140)
+        : current.blog_title,
+    blog_description:
+      typeof input.blog_description === 'string' && input.blog_description.trim()
+        ? input.blog_description.trim().slice(0, 400)
+        : current.blog_description,
+    posts_per_page:
+      typeof input.posts_per_page === 'number' && Number.isFinite(input.posts_per_page)
+        ? Math.min(50, Math.max(1, Math.round(input.posts_per_page)))
+        : current.posts_per_page,
+    default_author:
+      typeof input.default_author === 'string' && input.default_author.trim()
+        ? input.default_author.trim().slice(0, 100)
+        : current.default_author,
+  };
+
+  const pairs: Array<[string, string]> = [
+    ['blog_title', next.blog_title],
+    ['blog_description', next.blog_description],
+    ['posts_per_page', String(next.posts_per_page)],
+    ['default_author', next.default_author],
+  ];
+
+  for (const [k, v] of pairs) {
+    await db
+      .prepare(
+        `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+      )
+      .bind(k, v, now)
+      .run();
+  }
+
+  return next;
+}
+
+export async function listPublicPosts(
+  db: CmsD1Database,
+  opts: {page?: number; limit?: number; categorySlug?: string; search?: string},
+): Promise<{
+  posts: PostRecord[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}> {
+  const settings = await getBlogSettings(db);
+  const page = Math.max(1, Math.floor(opts.page ?? 1));
+  const limit = Math.min(30, Math.max(1, Math.floor(opts.limit ?? settings.posts_per_page)));
+  const offset = (page - 1) * limit;
+
+  const whereParts = [`p.status = 'published'`];
+  const binds: unknown[] = [];
+
+  if (opts.categorySlug) {
+    whereParts.push(
+      `EXISTS (SELECT 1 FROM post_categories pc INNER JOIN categories c ON c.id = pc.category_id WHERE pc.post_id = p.id AND c.slug = ?)`,
+    );
+    binds.push(opts.categorySlug.trim().toLowerCase());
+  }
+
+  if (opts.search && opts.search.trim()) {
+    const q = `%${opts.search.trim()}%`;
+    whereParts.push(`(p.title LIKE ? OR p.excerpt LIKE ? OR p.author LIKE ?)`);
+    binds.push(q, q, q);
+  }
+
+  const whereSql = whereParts.join(' AND ');
+  const countRow = await db
+    .prepare(`SELECT COUNT(*) as total FROM posts p WHERE ${whereSql}`)
+    .bind(...binds)
+    .first<{total: number}>();
+  const total = Number(countRow?.total ?? 0);
+
+  const rows = await db
+    .prepare(
+      `SELECT p.* FROM posts p WHERE ${whereSql}
+       ORDER BY COALESCE(p.published_at, p.created_at) DESC
+       LIMIT ? OFFSET ?`,
+    )
+    .bind(...binds, limit, offset)
+    .all<RawPostRow>();
+
+  const posts = await hydratePosts(db, rows.results);
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+  return {posts, total, page, limit, totalPages};
+}
+
+export async function getPublicPostBySlug(
+  db: CmsD1Database,
+  slug: string,
+  previewToken?: string | null,
+): Promise<{post: PostRecord; isPreview: boolean; relatedPosts: PostRecord[]} | null> {
+  const cleanSlug = slug.trim().toLowerCase();
+  const row = await db
+    .prepare('SELECT * FROM posts WHERE slug = ? LIMIT 1')
+    .bind(cleanSlug)
+    .first<RawPostRow>();
+
+  if (!row) return null;
+
+  let isPreview = false;
+  if (row.status !== 'published') {
+    if (!previewToken) {
+      return null;
+    }
+    const tokenHash = await sha256Hex(previewToken.trim());
+    const nowIso = new Date().toISOString();
+    const tokenRow = await db
+      .prepare(
+        `SELECT token_hash FROM preview_tokens
+         WHERE token_hash = ? AND post_id = ? AND expires_at > ? LIMIT 1`,
+      )
+      .bind(tokenHash, row.id, nowIso)
+      .first<{token_hash: string}>();
+    if (!tokenRow) {
+      return null;
+    }
+    isPreview = true;
+  } else if (previewToken) {
+    const tokenHash = await sha256Hex(previewToken.trim());
+    const nowIso = new Date().toISOString();
+    const tokenRow = await db
+      .prepare(
+        `SELECT token_hash FROM preview_tokens
+         WHERE token_hash = ? AND post_id = ? AND expires_at > ? LIMIT 1`,
+      )
+      .bind(tokenHash, row.id, nowIso)
+      .first<{token_hash: string}>();
+    if (tokenRow) isPreview = true;
+  }
+
+  const [post] = await hydratePosts(db, [row]);
+  if (!post) return null;
+
+  // Fetch up to 3 related published posts
+  const categoryIds = post.categories.map((c) => c.id);
+  let relatedRows: RawPostRow[] = [];
+  if (categoryIds.length > 0) {
+    const ph = categoryIds.map(() => '?').join(',');
+    const res = await db
+      .prepare(
+        `SELECT DISTINCT p.* FROM posts p
+         INNER JOIN post_categories pc ON pc.post_id = p.id
+         WHERE p.status = 'published' AND p.id != ? AND pc.category_id IN (${ph})
+         ORDER BY COALESCE(p.published_at, p.created_at) DESC
+         LIMIT 3`,
+      )
+      .bind(post.id, ...categoryIds)
+      .all<RawPostRow>();
+    relatedRows = res.results;
+  }
+
+  if (relatedRows.length < 3) {
+    const existingIds = [post.id, ...relatedRows.map((r) => r.id)];
+    const ph = existingIds.map(() => '?').join(',');
+    const fallback = await db
+      .prepare(
+        `SELECT * FROM posts WHERE status = 'published' AND id NOT IN (${ph})
+         ORDER BY COALESCE(published_at, created_at) DESC
+         LIMIT ?`,
+      )
+      .bind(...existingIds, 3 - relatedRows.length)
+      .all<RawPostRow>();
+    relatedRows = [...relatedRows, ...fallback.results];
+  }
+
+  const relatedPosts = await hydratePosts(db, relatedRows);
+  return {post, isPreview, relatedPosts};
+}
+
+export async function listCategories(
+  db: CmsD1Database,
+  onlyPublishedCount = false,
+): Promise<CategoryRecord[]> {
+  const joinFilter = onlyPublishedCount
+    ? `LEFT JOIN post_categories pc ON pc.category_id = c.id
+       LEFT JOIN posts p ON p.id = pc.post_id AND p.status = 'published'`
+    : `LEFT JOIN post_categories pc ON pc.category_id = c.id
+       LEFT JOIN posts p ON p.id = pc.post_id`;
+
+  const res = await db
+    .prepare(
+      `SELECT c.id, c.name, c.slug, c.description, c.created_at, COUNT(p.id) as post_count
+       FROM categories c
+       ${joinFilter}
+       GROUP BY c.id
+       ORDER BY c.name ASC`,
+    )
+    .all<RawCategoryRow>();
+
+  return res.results.map((r) => ({
+    id: r.id,
+    name: r.name,
+    slug: r.slug,
+    description: r.description,
+    created_at: r.created_at,
+    post_count: Number(r.post_count ?? 0),
+  }));
+}
+
+export async function getCategoryBySlug(db: CmsD1Database, slug: string): Promise<CategoryRecord | null> {
+  const row = await db
+    .prepare(
+      `SELECT c.id, c.name, c.slug, c.description, c.created_at, COUNT(p.id) as post_count
+       FROM categories c
+       LEFT JOIN post_categories pc ON pc.category_id = c.id
+       LEFT JOIN posts p ON p.id = pc.post_id AND p.status = 'published'
+       WHERE c.slug = ?
+       GROUP BY c.id
+       LIMIT 1`,
+    )
+    .bind(slug.trim().toLowerCase())
+    .first<RawCategoryRow>();
+
+  if (!row) return null;
+  return {
+    id: row.id,
+    name: row.name,
+    slug: row.slug,
+    description: row.description,
+    created_at: row.created_at,
+    post_count: Number(row.post_count ?? 0),
+  };
+}
+
+export async function listAdminPosts(
+  db: CmsD1Database,
+  opts: {status?: string; categoryId?: string; search?: string; page?: number; limit?: number},
+): Promise<{posts: PostRecord[]; total: number; page: number; limit: number; totalPages: number}> {
+  const page = Math.max(1, Math.floor(opts.page ?? 1));
+  const limit = Math.min(50, Math.max(1, Math.floor(opts.limit ?? 20)));
+  const offset = (page - 1) * limit;
+
+  const whereParts: string[] = ['1=1'];
+  const binds: unknown[] = [];
+
+  if (opts.status && ['draft', 'published', 'archived'].includes(opts.status)) {
+    whereParts.push('p.status = ?');
+    binds.push(opts.status);
+  }
+
+  if (opts.categoryId && opts.categoryId.trim()) {
+    whereParts.push(
+      `EXISTS (SELECT 1 FROM post_categories pc WHERE pc.post_id = p.id AND pc.category_id = ?)`,
+    );
+    binds.push(opts.categoryId.trim());
+  }
+
+  if (opts.search && opts.search.trim()) {
+    const q = `%${opts.search.trim()}%`;
+    whereParts.push('(p.title LIKE ? OR p.slug LIKE ? OR p.excerpt LIKE ? OR p.author LIKE ?)');
+    binds.push(q, q, q, q);
+  }
+
+  const whereSql = whereParts.join(' AND ');
+  const countRow = await db
+    .prepare(`SELECT COUNT(*) as total FROM posts p WHERE ${whereSql}`)
+    .bind(...binds)
+    .first<{total: number}>();
+  const total = Number(countRow?.total ?? 0);
+
+  const rows = await db
+    .prepare(
+      `SELECT p.* FROM posts p WHERE ${whereSql}
+       ORDER BY p.updated_at DESC
+       LIMIT ? OFFSET ?`,
+    )
+    .bind(...binds, limit, offset)
+    .all<RawPostRow>();
+
+  const posts = await hydratePosts(db, rows.results);
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+  return {posts, total, page, limit, totalPages};
+}
+
+export async function getAdminPostById(db: CmsD1Database, id: string): Promise<PostRecord | null> {
+  const row = await db
+    .prepare('SELECT * FROM posts WHERE id = ? LIMIT 1')
+    .bind(id)
+    .first<RawPostRow>();
+  if (!row) return null;
+  const [post] = await hydratePosts(db, [row]);
+  return post ?? null;
+}
+
+export async function checkSlugAvailability(
+  db: CmsD1Database,
+  rawSlug: string,
+  excludePostId?: string,
+): Promise<{available: boolean; normalizedSlug: string}> {
+  const normalizedSlug = slugify(rawSlug);
+  if (!normalizedSlug) {
+    return {available: false, normalizedSlug: ''};
+  }
+  const existing = excludePostId
+    ? await db
+        .prepare('SELECT id FROM posts WHERE slug = ? AND id != ? LIMIT 1')
+        .bind(normalizedSlug, excludePostId)
+        .first<{id: string}>()
+    : await db
+        .prepare('SELECT id FROM posts WHERE slug = ? LIMIT 1')
+        .bind(normalizedSlug)
+        .first<{id: string}>();
+
+  return {
+    available: !existing,
+    normalizedSlug,
+  };
+}
+
+export interface UpsertPostInput {
+  title: string;
+  slug?: string;
+  excerpt?: string;
+  content_json?: TipTapDoc | unknown;
+  featured_image_id?: string | null;
+  gallery_ids?: string[];
+  category_ids?: string[];
+  status?: PostStatus;
+  author?: string;
+  seo_title?: string;
+  seo_description?: string;
+  canonical_url?: string;
+  og_title?: string;
+  og_description?: string;
+  og_image_id?: string | null;
+  allow_indexing?: boolean;
+  published_at?: string | null;
+}
+
+async function resolveUniqueAutoSlug(db: CmsD1Database, baseTitle: string): Promise<string> {
+  const base = slugify(baseTitle) || `article-${Date.now().toString(36)}`;
+  let candidate = base;
+  let suffix = 2;
+  while (true) {
+    const check = await checkSlugAvailability(db, candidate);
+    if (check.available) return candidate;
+    candidate = `${base}-${suffix}`;
+    suffix += 1;
+  }
+}
+
+async function validateMediaIds(db: CmsD1Database, ids: string[]): Promise<string[]> {
+  if (ids.length === 0) return [];
+  const unique = Array.from(new Set(ids.filter((id) => typeof id === 'string' && id.trim())));
+  if (unique.length === 0) return [];
+  const ph = unique.map(() => '?').join(',');
+  const res = await db
+    .prepare(`SELECT id FROM media WHERE id IN (${ph})`)
+    .bind(...unique)
+    .all<{id: string}>();
+  const validSet = new Set(res.results.map((r) => r.id));
+  return unique.filter((id) => validSet.has(id));
+}
+
+async function syncPostCategories(
+  db: CmsD1Database,
+  postId: string,
+  categoryIds: string[],
+): Promise<void> {
+  await db.prepare('DELETE FROM post_categories WHERE post_id = ?').bind(postId).run();
+  const unique = Array.from(new Set(categoryIds.filter((c) => typeof c === 'string' && c.trim())));
+  if (unique.length === 0) return;
+  const ph = unique.map(() => '?').join(',');
+  const validCats = await db
+    .prepare(`SELECT id FROM categories WHERE id IN (${ph})`)
+    .bind(...unique)
+    .all<{id: string}>();
+  for (const cat of validCats.results) {
+    await db
+      .prepare('INSERT OR IGNORE INTO post_categories (post_id, category_id) VALUES (?, ?)')
+      .bind(postId, cat.id)
+      .run();
+  }
+}
+
+export async function createPost(
+  db: CmsD1Database,
+  input: UpsertPostInput,
+  administrator: string,
+): Promise<{ok: true; post: PostRecord} | {ok: false; status: number; error: string}> {
+  const title = typeof input.title === 'string' ? input.title.trim().slice(0, 220) : '';
+  if (!title) {
+    return {ok: false, status: 400, error: 'Article title is required.'};
+  }
+
+  let finalSlug = '';
+  if (input.slug && input.slug.trim()) {
+    const check = await checkSlugAvailability(db, input.slug);
+    if (!check.normalizedSlug) {
+      return {ok: false, status: 400, error: 'URL slug must contain letters or numbers.'};
+    }
+    if (!check.available) {
+      return {
+        ok: false,
+        status: 409,
+        error: `The URL slug "${check.normalizedSlug}" is already assigned to another article.`,
+      };
+    }
+    finalSlug = check.normalizedSlug;
+  } else {
+    finalSlug = await resolveUniqueAutoSlug(db, title);
+  }
+
+  const sanitizedDoc = sanitizeTipTapDoc(input.content_json);
+  const plainText = extractPlainTextFromTipTap(sanitizedDoc);
+  const excerpt =
+    typeof input.excerpt === 'string' && input.excerpt.trim()
+      ? input.excerpt.trim().slice(0, 400)
+      : plainText.slice(0, 220);
+
+  const status: PostStatus =
+    input.status === 'published' || input.status === 'archived' ? input.status : 'draft';
+  const now = new Date().toISOString();
+  const publishedAt =
+    status === 'published'
+      ? input.published_at && !Number.isNaN(Date.parse(input.published_at))
+        ? new Date(input.published_at).toISOString()
+        : now
+      : input.published_at && !Number.isNaN(Date.parse(input.published_at))
+        ? new Date(input.published_at).toISOString()
+        : null;
+
+  const validFeatured = input.featured_image_id
+    ? (await validateMediaIds(db, [input.featured_image_id]))[0] ?? null
+    : null;
+  const validOgImage = input.og_image_id
+    ? (await validateMediaIds(db, [input.og_image_id]))[0] ?? null
+    : null;
+  const validGallery = await validateMediaIds(db, Array.isArray(input.gallery_ids) ? input.gallery_ids : []);
+
+  const id = generateId('post');
+  const settings = await getBlogSettings(db);
+  const author =
+    typeof input.author === 'string' && input.author.trim()
+      ? input.author.trim().slice(0, 100)
+      : settings.default_author;
+
+  await db
+    .prepare(
+      `INSERT INTO posts (
+        id, title, slug, excerpt, content_json, featured_image_id, gallery_json,
+        status, author, seo_title, seo_description, canonical_url, og_title, og_description,
+        og_image_id, allow_indexing, published_at, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .bind(
+      id,
+      title,
+      finalSlug,
+      excerpt,
+      JSON.stringify(sanitizedDoc),
+      validFeatured,
+      JSON.stringify(validGallery),
+      status,
+      author,
+      typeof input.seo_title === 'string' ? input.seo_title.trim().slice(0, 160) : '',
+      typeof input.seo_description === 'string' ? input.seo_description.trim().slice(0, 320) : '',
+      sanitizeCanonicalUrl(input.canonical_url),
+      typeof input.og_title === 'string' ? input.og_title.trim().slice(0, 160) : '',
+      typeof input.og_description === 'string' ? input.og_description.trim().slice(0, 320) : '',
+      validOgImage,
+      input.allow_indexing === false ? 0 : 1,
+      publishedAt,
+      now,
+      now,
+    )
+    .run();
+
+  if (Array.isArray(input.category_ids)) {
+    await syncPostCategories(db, id, input.category_ids);
+  }
+
+  await recordAuditLog(db, administrator, `post.${status === 'published' ? 'create_publish' : 'create'}`, 'post', id, title);
+  const created = await getAdminPostById(db, id);
+  if (!created) {
+    return {ok: false, status: 500, error: 'Failed to retrieve newly created article.'};
+  }
+  return {ok: true, post: created};
+}
+
+export async function updatePost(
+  db: CmsD1Database,
+  id: string,
+  input: Partial<UpsertPostInput>,
+  administrator: string,
+): Promise<{ok: true; post: PostRecord} | {ok: false; status: number; error: string}> {
+  const existing = await getAdminPostById(db, id);
+  if (!existing) {
+    return {ok: false, status: 404, error: 'Article not found.'};
+  }
+
+  const title =
+    typeof input.title === 'string' ? input.title.trim().slice(0, 220) : existing.title;
+  if (!title) {
+    return {ok: false, status: 400, error: 'Article title cannot be empty.'};
+  }
+
+  let finalSlug = existing.slug;
+  if (typeof input.slug === 'string') {
+    const check = await checkSlugAvailability(db, input.slug, id);
+    if (!check.normalizedSlug) {
+      return {ok: false, status: 400, error: 'URL slug must contain letters or numbers.'};
+    }
+    if (!check.available) {
+      return {
+        ok: false,
+        status: 409,
+        error: `The URL slug "${check.normalizedSlug}" is already assigned to another article.`,
+      };
+    }
+    finalSlug = check.normalizedSlug;
+  }
+
+  const sanitizedDoc =
+    input.content_json !== undefined
+      ? sanitizeTipTapDoc(input.content_json)
+      : existing.content_json;
+
+  const excerpt =
+    typeof input.excerpt === 'string'
+      ? input.excerpt.trim().slice(0, 400)
+      : existing.excerpt;
+
+  const status: PostStatus =
+    input.status === 'draft' || input.status === 'published' || input.status === 'archived'
+      ? input.status
+      : existing.status;
+
+  const now = new Date().toISOString();
+  let publishedAt = existing.published_at;
+  if (input.published_at === null) {
+    publishedAt = null;
+  } else if (typeof input.published_at === 'string' && input.published_at.trim()) {
+    if (!Number.isNaN(Date.parse(input.published_at))) {
+      publishedAt = new Date(input.published_at).toISOString();
+    }
+  } else if (status === 'published' && !publishedAt) {
+    publishedAt = now;
+  }
+
+  const validFeatured =
+    input.featured_image_id === undefined
+      ? existing.featured_image_id
+      : input.featured_image_id
+        ? (await validateMediaIds(db, [input.featured_image_id]))[0] ?? null
+        : null;
+
+  const validOgImage =
+    input.og_image_id === undefined
+      ? existing.og_image_id
+      : input.og_image_id
+        ? (await validateMediaIds(db, [input.og_image_id]))[0] ?? null
+        : null;
+
+  const validGallery =
+    input.gallery_ids === undefined
+      ? existing.gallery_ids
+      : await validateMediaIds(db, Array.isArray(input.gallery_ids) ? input.gallery_ids : []);
+
+  const author =
+    typeof input.author === 'string' && input.author.trim()
+      ? input.author.trim().slice(0, 100)
+      : existing.author;
+
+  await db
+    .prepare(
+      `UPDATE posts SET
+        title = ?, slug = ?, excerpt = ?, content_json = ?,
+        featured_image_id = ?, gallery_json = ?, status = ?, author = ?,
+        seo_title = ?, seo_description = ?, canonical_url = ?,
+        og_title = ?, og_description = ?, og_image_id = ?,
+        allow_indexing = ?, published_at = ?, updated_at = ?
+       WHERE id = ?`,
+    )
+    .bind(
+      title,
+      finalSlug,
+      excerpt,
+      JSON.stringify(sanitizedDoc),
+      validFeatured,
+      JSON.stringify(validGallery),
+      status,
+      author,
+      typeof input.seo_title === 'string' ? input.seo_title.trim().slice(0, 160) : existing.seo_title,
+      typeof input.seo_description === 'string'
+        ? input.seo_description.trim().slice(0, 320)
+        : existing.seo_description,
+      input.canonical_url !== undefined
+        ? sanitizeCanonicalUrl(input.canonical_url)
+        : existing.canonical_url,
+      typeof input.og_title === 'string' ? input.og_title.trim().slice(0, 160) : existing.og_title,
+      typeof input.og_description === 'string'
+        ? input.og_description.trim().slice(0, 320)
+        : existing.og_description,
+      validOgImage,
+      typeof input.allow_indexing === 'boolean'
+        ? input.allow_indexing
+          ? 1
+          : 0
+        : existing.allow_indexing
+          ? 1
+          : 0,
+      publishedAt,
+      now,
+      id,
+    )
+    .run();
+
+  if (Array.isArray(input.category_ids)) {
+    await syncPostCategories(db, id, input.category_ids);
+  }
+
+  await recordAuditLog(db, administrator, 'post.update', 'post', id, `${title} (${status})`);
+  const updated = await getAdminPostById(db, id);
+  if (!updated) {
+    return {ok: false, status: 500, error: 'Failed to reload updated article.'};
+  }
+  return {ok: true, post: updated};
+}
+
+export async function transitionPostStatus(
+  db: CmsD1Database,
+  id: string,
+  targetStatus: PostStatus,
+  administrator: string,
+  customPublishedAt?: string | null,
+): Promise<{ok: true; post: PostRecord} | {ok: false; status: number; error: string}> {
+  const existing = await getAdminPostById(db, id);
+  if (!existing) {
+    return {ok: false, status: 404, error: 'Article not found.'};
+  }
+
+  const now = new Date().toISOString();
+  let nextPublishedAt = existing.published_at;
+  if (targetStatus === 'published') {
+    if (customPublishedAt && !Number.isNaN(Date.parse(customPublishedAt))) {
+      nextPublishedAt = new Date(customPublishedAt).toISOString();
+    } else if (!nextPublishedAt) {
+      nextPublishedAt = now;
+    }
+  }
+
+  await db
+    .prepare('UPDATE posts SET status = ?, published_at = ?, updated_at = ? WHERE id = ?')
+    .bind(targetStatus, nextPublishedAt, now, id)
+    .run();
+
+  await recordAuditLog(db, administrator, `post.${targetStatus}`, 'post', id, existing.title);
+  const updated = await getAdminPostById(db, id);
+  if (!updated) return {ok: false, status: 500, error: 'Failed to reload article.'};
+  return {ok: true, post: updated};
+}
+
+export async function createPreviewToken(
+  db: CmsD1Database,
+  postId: string,
+  administrator: string,
+): Promise<{ok: true; token: string; expiresAt: string; slug: string} | {ok: false; status: number; error: string}> {
+  const post = await getAdminPostById(db, postId);
+  if (!post) {
+    return {ok: false, status: 404, error: 'Article not found.'};
+  }
+  const rawToken = generateRandomToken(24);
+  const tokenHash = await sha256Hex(rawToken);
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + 2 * 60 * 60 * 1000).toISOString();
+
+  // Prune expired tokens opportunistically
+  await db
+    .prepare('DELETE FROM preview_tokens WHERE expires_at <= ?')
+    .bind(now.toISOString())
+    .run();
+
+  await db
+    .prepare(
+      `INSERT INTO preview_tokens (token_hash, post_id, created_by, expires_at, created_at)
+       VALUES (?, ?, ?, ?, ?)`,
+    )
+    .bind(tokenHash, postId, administrator, expiresAt, now.toISOString())
+    .run();
+
+  await recordAuditLog(db, administrator, 'post.preview_token', 'post', postId, post.slug);
+  return {ok: true, token: rawToken, expiresAt, slug: post.slug};
+}
+
+export async function deletePost(
+  db: CmsD1Database,
+  id: string,
+  administrator: string,
+): Promise<{ok: true} | {ok: false; status: number; error: string}> {
+  const existing = await getAdminPostById(db, id);
+  if (!existing) {
+    return {ok: false, status: 404, error: 'Article not found.'};
+  }
+  await db.prepare('DELETE FROM preview_tokens WHERE post_id = ?').bind(id).run();
+  await db.prepare('DELETE FROM post_categories WHERE post_id = ?').bind(id).run();
+  await db.prepare('DELETE FROM posts WHERE id = ?').bind(id).run();
+  await recordAuditLog(db, administrator, 'post.delete', 'post', id, existing.title);
+  return {ok: true};
+}
+
+export async function getDashboardStats(db: CmsD1Database): Promise<DashboardStats> {
+  const counts = await db
+    .prepare(
+      `SELECT
+        COUNT(*) as total,
+        SUM(CASE WHEN status = 'published' THEN 1 ELSE 0 END) as published,
+        SUM(CASE WHEN status = 'draft' THEN 1 ELSE 0 END) as draft,
+        SUM(CASE WHEN status = 'archived' THEN 1 ELSE 0 END) as archived
+       FROM posts`,
+    )
+    .first<{total: number; published: number; draft: number; archived: number}>();
+
+  const catCount = await db
+    .prepare('SELECT COUNT(*) as total FROM categories')
+    .first<{total: number}>();
+  const mediaCount = await db
+    .prepare('SELECT COUNT(*) as total FROM media')
+    .first<{total: number}>();
+
+  const recentEditedRows = await db
+    .prepare('SELECT * FROM posts ORDER BY updated_at DESC LIMIT 5')
+    .all<RawPostRow>();
+
+  const recentPubRows = await db
+    .prepare(
+      `SELECT * FROM posts WHERE status = 'published'
+       ORDER BY COALESCE(published_at, created_at) DESC LIMIT 5`,
+    )
+    .all<RawPostRow>();
+
+  const [recentlyEdited, recentlyPublished] = await Promise.all([
+    hydratePosts(db, recentEditedRows.results),
+    hydratePosts(db, recentPubRows.results),
+  ]);
+
+  return {
+    totalArticles: Number(counts?.total ?? 0),
+    publishedArticles: Number(counts?.published ?? 0),
+    draftArticles: Number(counts?.draft ?? 0),
+    archivedArticles: Number(counts?.archived ?? 0),
+    totalCategories: Number(catCount?.total ?? 0),
+    totalMedia: Number(mediaCount?.total ?? 0),
+    recentlyEdited,
+    recentlyPublished,
+  };
+}
+
+/* ---------- Categories ---------- */
+
+export async function createCategory(
+  db: CmsD1Database,
+  input: {name: string; slug?: string; description?: string},
+  administrator: string,
+): Promise<{ok: true; category: CategoryRecord} | {ok: false; status: number; error: string}> {
+  const name = typeof input.name === 'string' ? input.name.trim().slice(0, 80) : '';
+  if (!name) {
+    return {ok: false, status: 400, error: 'Category name is required.'};
+  }
+  const normalizedSlug = slugify(input.slug?.trim() || name);
+  if (!normalizedSlug) {
+    return {ok: false, status: 400, error: 'Category slug must contain letters or numbers.'};
+  }
+
+  const dup = await db
+    .prepare('SELECT id FROM categories WHERE slug = ? OR LOWER(name) = LOWER(?) LIMIT 1')
+    .bind(normalizedSlug, name)
+    .first<{id: string}>();
+  if (dup) {
+    return {ok: false, status: 409, error: 'A category with that name or slug already exists.'};
+  }
+
+  const id = generateId('cat');
+  const now = new Date().toISOString();
+  const description =
+    typeof input.description === 'string' ? input.description.trim().slice(0, 280) : '';
+
+  await db
+    .prepare(
+      'INSERT INTO categories (id, name, slug, description, created_at) VALUES (?, ?, ?, ?, ?)',
+    )
+    .bind(id, name, normalizedSlug, description, now)
+    .run();
+
+  await recordAuditLog(db, administrator, 'category.create', 'category', id, name);
+  return {
+    ok: true,
+    category: {id, name, slug: normalizedSlug, description, created_at: now, post_count: 0},
+  };
+}
+
+export async function updateCategory(
+  db: CmsD1Database,
+  id: string,
+  input: {name?: string; slug?: string; description?: string},
+  administrator: string,
+): Promise<{ok: true; category: CategoryRecord} | {ok: false; status: number; error: string}> {
+  const existing = await db
+    .prepare('SELECT * FROM categories WHERE id = ? LIMIT 1')
+    .bind(id)
+    .first<RawCategoryRow>();
+  if (!existing) {
+    return {ok: false, status: 404, error: 'Category not found.'};
+  }
+
+  const name = typeof input.name === 'string' ? input.name.trim().slice(0, 80) : existing.name;
+  if (!name) return {ok: false, status: 400, error: 'Category name cannot be empty.'};
+  const normalizedSlug =
+    typeof input.slug === 'string' && input.slug.trim()
+      ? slugify(input.slug)
+      : slugify(existing.slug);
+  if (!normalizedSlug) return {ok: false, status: 400, error: 'Invalid category slug.'};
+
+  const dup = await db
+    .prepare(
+      'SELECT id FROM categories WHERE id != ? AND (slug = ? OR LOWER(name) = LOWER(?)) LIMIT 1',
+    )
+    .bind(id, normalizedSlug, name)
+    .first<{id: string}>();
+  if (dup) {
+    return {ok: false, status: 409, error: 'Another category already uses that name or slug.'};
+  }
+
+  const description =
+    typeof input.description === 'string'
+      ? input.description.trim().slice(0, 280)
+      : existing.description;
+
+  await db
+    .prepare('UPDATE categories SET name = ?, slug = ?, description = ? WHERE id = ?')
+    .bind(name, normalizedSlug, description, id)
+    .run();
+
+  await recordAuditLog(db, administrator, 'category.update', 'category', id, name);
+  const countRow = await db
+    .prepare('SELECT COUNT(*) as total FROM post_categories WHERE category_id = ?')
+    .bind(id)
+    .first<{total: number}>();
+  return {
+    ok: true,
+    category: {
+      id,
+      name,
+      slug: normalizedSlug,
+      description,
+      created_at: existing.created_at,
+      post_count: Number(countRow?.total ?? 0),
+    },
+  };
+}
+
+export async function deleteCategory(
+  db: CmsD1Database,
+  id: string,
+  reassignToId: string | null,
+  administrator: string,
+): Promise<{ok: true} | {ok: false; status: number; error: string; assignedCount?: number}> {
+  const existing = await db
+    .prepare('SELECT * FROM categories WHERE id = ? LIMIT 1')
+    .bind(id)
+    .first<RawCategoryRow>();
+  if (!existing) {
+    return {ok: false, status: 404, error: 'Category not found.'};
+  }
+
+  const countRow = await db
+    .prepare('SELECT COUNT(*) as total FROM post_categories WHERE category_id = ?')
+    .bind(id)
+    .first<{total: number}>();
+  const assignedCount = Number(countRow?.total ?? 0);
+
+  if (assignedCount > 0) {
+    if (!reassignToId || reassignToId === id) {
+      return {
+        ok: false,
+        status: 409,
+        assignedCount,
+        error: `This category is assigned to ${assignedCount} article${assignedCount === 1 ? '' : 's'}. Reassign them to another category before deleting.`,
+      };
+    }
+    const target = await db
+      .prepare('SELECT id FROM categories WHERE id = ? LIMIT 1')
+      .bind(reassignToId)
+      .first<{id: string}>();
+    if (!target) {
+      return {ok: false, status: 400, error: 'Reassignment target category was not found.'};
+    }
+    const linkedPosts = await db
+      .prepare('SELECT post_id FROM post_categories WHERE category_id = ?')
+      .bind(id)
+      .all<{post_id: string}>();
+    for (const row of linkedPosts.results) {
+      await db
+        .prepare('INSERT OR IGNORE INTO post_categories (post_id, category_id) VALUES (?, ?)')
+        .bind(row.post_id, target.id)
+        .run();
+    }
+    await db.prepare('DELETE FROM post_categories WHERE category_id = ?').bind(id).run();
+  }
+
+  await db.prepare('DELETE FROM categories WHERE id = ?').bind(id).run();
+  await recordAuditLog(db, administrator, 'category.delete', 'category', id, existing.name);
+  return {ok: true};
+}
+
+/* ---------- Media ---------- */
+
+export async function listMedia(
+  db: CmsD1Database,
+  opts: {search?: string; page?: number; limit?: number},
+): Promise<{media: MediaRecord[]; total: number; page: number; limit: number}> {
+  const page = Math.max(1, Math.floor(opts.page ?? 1));
+  const limit = Math.min(60, Math.max(1, Math.floor(opts.limit ?? 30)));
+  const offset = (page - 1) * limit;
+
+  const whereParts = ['1=1'];
+  const binds: unknown[] = [];
+  if (opts.search && opts.search.trim()) {
+    const q = `%${opts.search.trim()}%`;
+    whereParts.push('(filename LIKE ? OR alt_text LIKE ? OR caption LIKE ?)');
+    binds.push(q, q, q);
+  }
+
+  const whereSql = whereParts.join(' AND ');
+  const countRow = await db
+    .prepare(`SELECT COUNT(*) as total FROM media WHERE ${whereSql}`)
+    .bind(...binds)
+    .first<{total: number}>();
+  const total = Number(countRow?.total ?? 0);
+
+  const rows = await db
+    .prepare(`SELECT * FROM media WHERE ${whereSql} ORDER BY created_at DESC LIMIT ? OFFSET ?`)
+    .bind(...binds, limit, offset)
+    .all<RawMediaRow>();
+
+  return {
+    media: rows.results.map(mapMediaRow),
+    total,
+    page,
+    limit,
+  };
+}
+
+export async function updateMediaMetadata(
+  db: CmsD1Database,
+  id: string,
+  input: {alt_text?: string; caption?: string},
+  administrator: string,
+): Promise<{ok: true; media: MediaRecord} | {ok: false; status: number; error: string}> {
+  const existing = await db
+    .prepare('SELECT * FROM media WHERE id = ? LIMIT 1')
+    .bind(id)
+    .first<RawMediaRow>();
+  if (!existing) {
+    return {ok: false, status: 404, error: 'Media item not found.'};
+  }
+
+  const altText =
+    typeof input.alt_text === 'string' ? input.alt_text.trim().slice(0, 300) : existing.alt_text;
+  const caption =
+    typeof input.caption === 'string' ? input.caption.trim().slice(0, 400) : existing.caption;
+
+  await db
+    .prepare('UPDATE media SET alt_text = ?, caption = ? WHERE id = ?')
+    .bind(altText, caption, id)
+    .run();
+
+  await recordAuditLog(db, administrator, 'media.update', 'media', id, existing.filename);
+  const refreshed = await db
+    .prepare('SELECT * FROM media WHERE id = ? LIMIT 1')
+    .bind(id)
+    .first<RawMediaRow>();
+  return {ok: true, media: mapMediaRow(refreshed || existing)};
+}
+
+export async function deleteMedia(
+  env: CmsEnv,
+  id: string,
+  administrator: string,
+): Promise<{ok: true} | {ok: false; status: number; error: string}> {
+  const existing = await env.DB.prepare('SELECT * FROM media WHERE id = ? LIMIT 1')
+    .bind(id)
+    .first<RawMediaRow>();
+  if (!existing) {
+    return {ok: false, status: 404, error: 'Media item not found.'};
+  }
+
+  await env.DB.prepare('UPDATE posts SET featured_image_id = NULL WHERE featured_image_id = ?')
+    .bind(id)
+    .run();
+  await env.DB.prepare('UPDATE posts SET og_image_id = NULL WHERE og_image_id = ?')
+    .bind(id)
+    .run();
+
+  // Strip deleted media id from any gallery_json arrays cleanly
+  const postsWithGallery = await env.DB.prepare(
+    `SELECT id, gallery_json FROM posts WHERE gallery_json LIKE ?`,
+  )
+    .bind(`%${id}%`)
+    .all<{id: string; gallery_json: string}>();
+  for (const row of postsWithGallery.results) {
+    const filtered = parseJsonArrayStrings(row.gallery_json).filter((gid) => gid !== id);
+    await env.DB.prepare('UPDATE posts SET gallery_json = ? WHERE id = ?')
+      .bind(JSON.stringify(filtered), row.id)
+      .run();
+  }
+
+  await env.DB.prepare('DELETE FROM media WHERE id = ?').bind(id).run();
+
+  if (!existing.storage_key.startsWith('assets/')) {
+    try {
+      await env.MEDIA_BUCKET.delete(existing.storage_key);
+    } catch (err) {
+      console.warn('[CMS] R2 delete warning:', err);
+    }
+  }
+
+  await recordAuditLog(env.DB, administrator, 'media.delete', 'media', id, existing.filename);
+  return {ok: true};
+}
+
+export async function listAuditLogs(db: CmsD1Database, limit = 100): Promise<AuditLogRecord[]> {
+  const clamped = Math.min(200, Math.max(1, limit));
+  const res = await db
+    .prepare('SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT ?')
+    .bind(clamped)
+    .all<AuditLogRecord>();
+  return res.results;
+}
+
+export async function listIndexableSitemapPosts(
+  db: CmsD1Database,
+): Promise<Array<{slug: string; updated_at: string; published_at: string | null}>> {
+  const res = await db
+    .prepare(
+      `SELECT slug, updated_at, published_at FROM posts
+       WHERE status = 'published' AND allow_indexing = 1
+       ORDER BY COALESCE(published_at, created_at) DESC`,
+    )
+    .all<{slug: string; updated_at: string; published_at: string | null}>();
+  return res.results;
+}

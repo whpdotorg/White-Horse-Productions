@@ -1,0 +1,180 @@
+export type PostStatus = 'draft' | 'published' | 'archived';
+
+export interface TipTapMark {
+  type: string;
+  attrs?: Record<string, unknown>;
+}
+
+export interface TipTapNode {
+  type: string;
+  attrs?: Record<string, unknown>;
+  content?: TipTapNode[];
+  marks?: TipTapMark[];
+  text?: string;
+}
+
+export interface TipTapDoc {
+  type: 'doc';
+  content: TipTapNode[];
+}
+
+export interface MediaRecord {
+  id: string;
+  filename: string;
+  storage_key: string;
+  url: string;
+  mime_type: string;
+  file_size: number;
+  width: number | null;
+  height: number | null;
+  alt_text: string;
+  caption: string;
+  created_at: string;
+}
+
+export interface CategoryRecord {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  created_at: string;
+  post_count?: number;
+}
+
+export interface PostGalleryItem {
+  mediaId: string;
+  url: string;
+  alt_text: string;
+  caption: string;
+  width: number | null;
+  height: number | null;
+}
+
+export interface PostRecord {
+  id: string;
+  title: string;
+  slug: string;
+  excerpt: string;
+  content_json: TipTapDoc;
+  featured_image_id: string | null;
+  featured_image: MediaRecord | null;
+  gallery_ids: string[];
+  gallery: PostGalleryItem[];
+  status: PostStatus;
+  author: string;
+  categories: CategoryRecord[];
+  seo_title: string;
+  seo_description: string;
+  canonical_url: string;
+  og_title: string;
+  og_description: string;
+  og_image_id: string | null;
+  og_image: MediaRecord | null;
+  allow_indexing: boolean;
+  published_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BlogSettings {
+  blog_title: string;
+  blog_description: string;
+  posts_per_page: number;
+  default_author: string;
+}
+
+export interface AuditLogRecord {
+  id: string;
+  administrator: string;
+  action: string;
+  entity_type: string;
+  entity_id: string;
+  details: string;
+  created_at: string;
+}
+
+export interface AdminSessionInfo {
+  authenticated: boolean;
+  mode: 'cloudflare-access' | 'local-session';
+  needsSetup?: boolean;
+  administrator: string | null;
+  email: string | null;
+}
+
+export interface DashboardStats {
+  totalArticles: number;
+  publishedArticles: number;
+  draftArticles: number;
+  archivedArticles: number;
+  totalCategories: number;
+  totalMedia: number;
+  recentlyEdited: PostRecord[];
+  recentlyPublished: PostRecord[];
+}
+
+/* Runtime-agnostic Cloudflare D1 / R2 / Assets interfaces so client + server + worker share 100% identical types */
+
+export interface CmsD1Result<T = Record<string, unknown>> {
+  results: T[];
+  success: boolean;
+  meta?: Record<string, unknown>;
+}
+
+export interface CmsD1PreparedStatement {
+  bind(...values: unknown[]): CmsD1PreparedStatement;
+  first<T = Record<string, unknown>>(colName?: string): Promise<T | null>;
+  all<T = Record<string, unknown>>(): Promise<CmsD1Result<T>>;
+  run(): Promise<CmsD1Result>;
+}
+
+export interface CmsD1Database {
+  prepare(query: string): CmsD1PreparedStatement;
+  batch<T = Record<string, unknown>>(statements: CmsD1PreparedStatement[]): Promise<CmsD1Result<T>[]>;
+  exec?(query: string): Promise<unknown>;
+}
+
+export interface CmsR2ObjectBody {
+  key: string;
+  size: number;
+  etag?: string;
+  httpMetadata?: {
+    contentType?: string;
+    cacheControl?: string;
+  };
+  arrayBuffer(): Promise<ArrayBuffer>;
+  body: ReadableStream<Uint8Array> | Uint8Array;
+}
+
+export interface CmsR2Bucket {
+  get(key: string): Promise<CmsR2ObjectBody | null>;
+  put(
+    key: string,
+    value: ArrayBuffer | Uint8Array | string,
+    options?: {
+      httpMetadata?: {
+        contentType?: string;
+        cacheControl?: string;
+      };
+      customMetadata?: Record<string, string>;
+    },
+  ): Promise<unknown>;
+  delete(key: string | string[]): Promise<void>;
+}
+
+export interface CmsAssetsBinding {
+  fetch(request: Request | string): Promise<Response>;
+}
+
+export interface CmsEnv {
+  DB: CmsD1Database;
+  MEDIA_BUCKET: CmsR2Bucket;
+  ASSETS?: CmsAssetsBinding;
+  SITE_URL?: string;
+  ADMIN_URL?: string;
+  MAX_UPLOAD_BYTES?: string;
+  CF_ACCESS_TEAM_DOMAIN?: string;
+  CF_ACCESS_AUD?: string;
+  ADMIN_ALLOWED_EMAILS?: string;
+  ADMIN_PASSCODE?: string;
+  ADMIN_SESSION_SECRET?: string;
+}

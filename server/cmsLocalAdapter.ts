@@ -1,0 +1,197 @@
+import fs from 'fs';
+import {DatabaseSync} from 'node:sqlite';
+import path from 'path';
+import type {
+  CmsD1Database,
+  CmsD1PreparedStatement,
+  CmsD1Result,
+  CmsEnv,
+  CmsR2Bucket,
+  CmsR2ObjectBody,
+} from '../worker/types.ts';
+
+function normalizeBindParam(v: unknown): string | number | bigint | Uint8Array | null {
+  if (v === undefined || v === null) return null;
+  if (typeof v === 'boolean') return v ? 1 : 0;
+  if (typeof v === 'string' || typeof v === 'number' || typeof v === 'bigint') return v;
+  if (v instanceof Uint8Array) return v;
+  return String(v);
+}
+
+export class LocalSqliteD1Adapter implements CmsD1Database {
+  private db: DatabaseSync;
+
+  constructor(dbPath: string, migrationSqlPath: string) {
+    const dir = path.dirname(dbPath);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, {recursive: true});
+    }
+    this.db = new DatabaseSync(dbPath);
+    this.db.exec('PRAGMA journal_mode = WAL;');
+    this.db.exec('PRAGMA foreign_keys = ON;');
+
+    if (fs.existsSync(migrationSqlPath)) {
+      const migrationSql = fs.readFileSync(migrationSqlPath, 'utf-8');
+      this.db.exec(migrationSql);
+    }
+  }
+
+  prepare(query: string): CmsD1PreparedStatement {
+    const stmt = this.db.prepare(query);
+    let boundArgs: Array<string | number | bigint | Uint8Array | null> = [];
+
+    const wrapper: CmsD1PreparedStatement = {
+      bind(...values: unknown[]) {
+        boundArgs = values.map(normalizeBindParam);
+        return wrapper;
+      },
+      async first<T = Record<string, unknown>>(colName?: string): Promise<T | null> {
+        const row = stmt.get(...boundArgs) as Record<string, unknown> | undefined;
+        if (!row) return null;
+        if (colName) {
+          return (row[colName] as T) ?? null;
+        }
+        return row as T;
+      },
+      async all<T = Record<string, unknown>>(): Promise<CmsD1Result<T>> {
+        const rows = stmt.all(...boundArgs) as T[];
+        return {results: rows, success: true};
+      },
+      async run(): Promise<CmsD1Result> {
+        const info = stmt.run(...boundArgs);
+        return {results: [], success: true, meta: {changes: info.changes}};
+      },
+    };
+    return wrapper;
+  }
+
+  async batch<T = Record<string, unknown>>(
+    statements: CmsD1PreparedStatement[],
+  ): Promise<CmsD1Result<T>[]> {
+    const results: CmsD1Result<T>[] = [];
+    for (const s of statements) {
+      results.push(await s.all<T>());
+    }
+    return results;
+  }
+
+  async exec(query: string): Promise<unknown> {
+    this.db.exec(query);
+    return {success: true};
+  }
+}
+
+interface StoredR2Meta {
+  contentType?: string;
+  cacheControl?: string;
+  customMetadata?: Record<string, string>;
+}
+
+export class LocalDiskR2Adapter implements CmsR2Bucket {
+  private rootDir: string;
+
+  constructor(rootDir: string) {
+    this.rootDir = path.resolve(rootDir);
+    if (!fs.existsSync(this.rootDir)) {
+      fs.mkdirSync(this.rootDir, {recursive: true});
+    }
+  }
+
+  private resolveSafePath(key: string): string | null {
+    const clean = key.replace(/^\/+/, '');
+    const target = path.resolve(this.rootDir, clean);
+    if (!target.startsWith(this.rootDir + path.sep) && target !== this.rootDir) {
+      return null;
+    }
+    return target;
+  }
+
+  async get(key: string): Promise<CmsR2ObjectBody | null> {
+    const filePath = this.resolveSafePath(key);
+    if (!filePath || !fs.existsSync(filePath)) return null;
+    const metaPath = `${filePath}.meta.json`;
+    let meta: StoredR2Meta = {};
+    if (fs.existsSync(metaPath)) {
+      try {
+        meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8')) as StoredR2Meta;
+      } catch {
+        meta = {};
+      }
+    }
+    const buf = fs.readFileSync(filePath);
+    const uint8 = new Uint8Array(buf);
+    return {
+      key,
+      size: uint8.byteLength,
+      httpMetadata: {
+        contentType: meta.contentType,
+        cacheControl: meta.cacheControl,
+      },
+      body: uint8,
+      async arrayBuffer() {
+        return uint8.buffer.slice(uint8.byteOffset, uint8.byteOffset + uint8.byteLength);
+      },
+    };
+  }
+
+  async put(
+    key: string,
+    value: ArrayBuffer | Uint8Array | string,
+    options?: {
+      httpMetadata?: {contentType?: string; cacheControl?: string};
+      customMetadata?: Record<string, string>;
+    },
+  ): Promise<unknown> {
+    const filePath = this.resolveSafePath(key);
+    if (!filePath) throw new Error('Invalid R2 storage key.');
+    const dir = path.dirname(filePath);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, {recursive: true});
+    }
+
+    const bytes =
+      typeof value === 'string'
+        ? Buffer.from(value, 'utf-8')
+        : value instanceof Uint8Array
+          ? Buffer.from(value)
+          : Buffer.from(new Uint8Array(value));
+
+    fs.writeFileSync(filePath, bytes);
+    const meta: StoredR2Meta = {
+      contentType: options?.httpMetadata?.contentType,
+      cacheControl: options?.httpMetadata?.cacheControl,
+      customMetadata: options?.customMetadata,
+    };
+    fs.writeFileSync(`${filePath}.meta.json`, JSON.stringify(meta, null, 2), 'utf-8');
+    return {key, size: bytes.byteLength};
+  }
+
+  async delete(key: string | string[]): Promise<void> {
+    const keys = Array.isArray(key) ? key : [key];
+    for (const k of keys) {
+      const filePath = this.resolveSafePath(k);
+      if (!filePath) continue;
+      if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+      if (fs.existsSync(`${filePath}.meta.json`)) fs.unlinkSync(`${filePath}.meta.json`);
+    }
+  }
+}
+
+export function createLocalCmsEnv(baseDir: string): CmsEnv {
+  const dbPath = path.join(baseDir, 'data', 'cms.db');
+  const migrationPath = path.join(baseDir, 'migrations', '0001_initial_cms.sql');
+  const r2Dir = path.join(baseDir, 'data', 'r2-media');
+
+  return {
+    DB: new LocalSqliteD1Adapter(dbPath, migrationPath),
+    MEDIA_BUCKET: new LocalDiskR2Adapter(r2Dir),
+    SITE_URL: process.env.SITE_URL || process.env.APP_URL || 'http://localhost:3000',
+    ADMIN_URL: process.env.ADMIN_URL || 'http://localhost:3000/admin',
+    MAX_UPLOAD_BYTES: process.env.MAX_UPLOAD_BYTES || '10485760',
+    CF_ACCESS_TEAM_DOMAIN: process.env.CF_ACCESS_TEAM_DOMAIN || '',
+    CF_ACCESS_AUD: process.env.CF_ACCESS_AUD || '',
+    ADMIN_ALLOWED_EMAILS: process.env.ADMIN_ALLOWED_EMAILS || 'whpdotorg@gmail.com',
+    ADMIN_PASSCODE: process.env.ADMIN_PASSCODE || '',
+    ADMIN_SESSION_SECRET: process.env.ADMIN_SESSION_SECRET || '',
+  };
+}

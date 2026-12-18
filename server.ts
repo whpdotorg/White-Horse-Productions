@@ -1,8 +1,10 @@
 import dotenv from 'dotenv';
-import express from 'express';
+import express, {type Request as ExpressRequest, type Response as ExpressResponse} from 'express';
 import fs from 'fs';
 import path from 'path';
 import {fileURLToPath} from 'url';
+import {createLocalCmsEnv} from './server/cmsLocalAdapter.ts';
+import {handleCmsApiRequest, resolveDynamicSeoHtml} from './worker/router.ts';
 
 dotenv.config();
 
@@ -131,8 +133,109 @@ function sanitizeText(value: unknown, maxLength = 500): string {
   return value.trim().slice(0, maxLength);
 }
 
+async function readRawRequestBody(req: ExpressRequest): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) {
+    chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+async function expressToWebRequest(req: ExpressRequest): Promise<Request> {
+  const proto =
+    (typeof req.headers['x-forwarded-proto'] === 'string'
+      ? req.headers['x-forwarded-proto'].split(',')[0].trim()
+      : req.protocol) || 'http';
+  const host = req.headers.host || 'localhost:3000';
+  const fullUrl = `${proto}://${host}${req.originalUrl}`;
+  const method = req.method.toUpperCase();
+
+  const headers = new Headers();
+  for (const [k, v] of Object.entries(req.headers)) {
+    if (v === undefined) continue;
+    if (Array.isArray(v)) {
+      for (const item of v) headers.append(k, item);
+    } else {
+      headers.set(k, v);
+    }
+  }
+
+  if (method === 'GET' || method === 'HEAD') {
+    return new Request(fullUrl, {method, headers});
+  }
+
+  const bodyBuf = await readRawRequestBody(req);
+  return new Request(fullUrl, {
+    method,
+    headers,
+    body: bodyBuf.length > 0 ? new Uint8Array(bodyBuf) : undefined,
+  });
+}
+
+async function sendWebResponse(res: ExpressResponse, webRes: Response): Promise<void> {
+  res.status(webRes.status);
+  webRes.headers.forEach((value, key) => {
+    res.setHeader(key, value);
+  });
+  const ab = await webRes.arrayBuffer();
+  res.send(Buffer.from(ab));
+}
+
 async function createServer() {
   const app = express();
+  const cmsEnv = createLocalCmsEnv(__dirname);
+
+  // CMS API + Sitemap + Media endpoints handled BEFORE express.json so multipart & JSON both stream cleanly
+  app.use(async (req, res, next) => {
+    const reqPath = req.path;
+    if (
+      reqPath === '/sitemap.xml' ||
+      reqPath.startsWith('/api/public/') ||
+      reqPath.startsWith('/api/admin/')
+    ) {
+      try {
+        const webReq = await expressToWebRequest(req);
+        const webRes = await handleCmsApiRequest(webReq, cmsEnv, {
+          resolveLocalAsset: async (assetPath) => {
+            const safeRel = assetPath.replace(/^\/+/, '');
+            const candidate = path.resolve(__dirname, 'public', safeRel);
+            if (!candidate.startsWith(path.resolve(__dirname, 'public')) || !fs.existsSync(candidate)) {
+              return null;
+            }
+            const ext = path.extname(candidate).toLowerCase();
+            const mime =
+              ext === '.jpg' || ext === '.jpeg'
+                ? 'image/jpeg'
+                : ext === '.png'
+                  ? 'image/png'
+                  : ext === '.webp'
+                    ? 'image/webp'
+                    : ext === '.avif'
+                      ? 'image/avif'
+                      : 'application/octet-stream';
+            return new Response(fs.readFileSync(candidate), {
+              status: 200,
+              headers: {
+                'Content-Type': mime,
+                'X-Content-Type-Options': 'nosniff',
+                'Cache-Control': 'public, max-age=3600',
+              },
+            });
+          },
+        });
+        if (webRes) {
+          await sendWebResponse(res, webRes);
+          return;
+        }
+      } catch (err) {
+        console.error('[CMS Bridge Error]', err);
+        res.status(500).json({error: 'Internal CMS server error.'});
+        return;
+      }
+    }
+    next();
+  });
+
   app.use(express.json({limit: '1mb'}));
 
   app.get('/api/health', (_req, res) => {
@@ -350,18 +453,71 @@ async function createServer() {
 
   const isProd = process.env.NODE_ENV === 'production';
 
+  const shouldInjectSeo = (reqPath: string, hostHeader?: string): boolean => {
+    const host = (hostHeader || '').toLowerCase();
+    return (
+      host.startsWith('admin.') ||
+      reqPath === '/blog' ||
+      reqPath.startsWith('/blog/') ||
+      reqPath === '/admin' ||
+      reqPath.startsWith('/admin/') ||
+      reqPath === '/login'
+    );
+  };
+
   if (!isProd) {
     const {createServer: createViteServer} = await import('vite');
     const vite = await createViteServer({
       server: {middlewareMode: true},
       appType: 'spa',
     });
+
+    app.use(async (req, res, next) => {
+      if (req.method === 'GET' && shouldInjectSeo(req.path, req.headers.host)) {
+        try {
+          const templatePath = path.resolve(__dirname, 'index.html');
+          const rawTemplate = fs.readFileSync(templatePath, 'utf-8');
+          const transformed = await vite.transformIndexHtml(req.originalUrl, rawTemplate);
+          const proto = req.protocol || 'http';
+          const reqUrl = new URL(`${proto}://${req.headers.host || 'localhost:3000'}${req.originalUrl}`);
+          const seo = await resolveDynamicSeoHtml(reqUrl, transformed, cmsEnv);
+          if (seo) {
+            for (const [k, v] of Object.entries(seo.headers)) {
+              res.setHeader(k, v);
+            }
+            res.status(seo.status).setHeader('Content-Type', 'text/html; charset=utf-8').send(seo.html);
+            return;
+          }
+        } catch (err) {
+          vite.ssrFixStacktrace(err as Error);
+        }
+      }
+      next();
+    });
+
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
+    app.use(express.static(distDir, {index: false}));
+    app.get('*', async (req, res) => {
+      const indexHtmlPath = path.join(distDir, 'index.html');
+      const baseHtml = fs.readFileSync(indexHtmlPath, 'utf-8');
+      if (shouldInjectSeo(req.path, req.headers.host)) {
+        const proto =
+          (typeof req.headers['x-forwarded-proto'] === 'string'
+            ? req.headers['x-forwarded-proto'].split(',')[0].trim()
+            : req.protocol) || 'http';
+        const reqUrl = new URL(`${proto}://${req.headers.host || 'localhost:3000'}${req.originalUrl}`);
+        const seo = await resolveDynamicSeoHtml(reqUrl, baseHtml, cmsEnv);
+        if (seo) {
+          for (const [k, v] of Object.entries(seo.headers)) {
+            res.setHeader(k, v);
+          }
+          res.status(seo.status).setHeader('Content-Type', 'text/html; charset=utf-8').send(seo.html);
+          return;
+        }
+      }
+      res.sendFile(indexHtmlPath);
     });
   }
 
