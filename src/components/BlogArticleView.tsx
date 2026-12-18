@@ -123,7 +123,7 @@ export const BlogArticleView: React.FC<BlogArticleViewProps> = ({
     return (
       <section className="mx-auto max-w-3xl px-6 py-24 text-center">
         <p className="text-xs font-medium uppercase tracking-[0.22em] text-[#D4AF37]">
-          Journal Dispatch
+          BLOG &amp; UPDATES
         </p>
         <h1 className="mt-3 font-display text-4xl font-semibold text-[#F4F6FA]">
           Article Not Found
@@ -136,7 +136,7 @@ export const BlogArticleView: React.FC<BlogArticleViewProps> = ({
           onClick={() => onBackToBlog(null)}
           className="mt-8 inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#D4AF37] px-6 text-sm font-semibold text-[#060911] transition-colors hover:bg-[#E7C65A]"
         >
-          <ArrowLeft className="h-4 w-4" /> Return to Journal
+          <ArrowLeft className="h-4 w-4" /> Return to Blog
         </button>
       </section>
     );
@@ -170,7 +170,7 @@ export const BlogArticleView: React.FC<BlogArticleViewProps> = ({
             onClick={() => onBackToBlog(null)}
             className="transition-colors hover:text-[#E7C65A]"
           >
-            Journal
+            Blog
           </button>
           {post.categories[0] && (
             <>

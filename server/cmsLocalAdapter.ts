@@ -31,8 +31,20 @@ export class LocalSqliteD1Adapter implements CmsD1Database {
     this.db.exec('PRAGMA foreign_keys = ON;');
 
     if (fs.existsSync(migrationSqlPath)) {
-      const migrationSql = fs.readFileSync(migrationSqlPath, 'utf-8');
-      this.db.exec(migrationSql);
+      const stat = fs.statSync(migrationSqlPath);
+      if (stat.isDirectory()) {
+        const files = fs
+          .readdirSync(migrationSqlPath)
+          .filter((f) => f.endsWith('.sql'))
+          .sort();
+        for (const file of files) {
+          const sql = fs.readFileSync(path.join(migrationSqlPath, file), 'utf-8');
+          this.db.exec(sql);
+        }
+      } else {
+        const migrationSql = fs.readFileSync(migrationSqlPath, 'utf-8');
+        this.db.exec(migrationSql);
+      }
     }
   }
 
@@ -179,7 +191,7 @@ export class LocalDiskR2Adapter implements CmsR2Bucket {
 
 export function createLocalCmsEnv(baseDir: string): CmsEnv {
   const dbPath = path.join(baseDir, 'data', 'cms.db');
-  const migrationPath = path.join(baseDir, 'migrations', '0001_initial_cms.sql');
+  const migrationPath = path.join(baseDir, 'migrations');
   const r2Dir = path.join(baseDir, 'data', 'r2-media');
 
   return {

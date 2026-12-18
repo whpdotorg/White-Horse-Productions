@@ -572,7 +572,7 @@ export const PostEditor: React.FC<PostEditorProps> = ({
                   setExcerpt(e.target.value);
                   markDirty();
                 }}
-                placeholder="Concise two-sentence summary displayed on journal cards and search previews..."
+                placeholder="Concise two-sentence summary displayed on blog cards and search previews..."
                 className="mt-1.5 w-full rounded-lg border border-[#1d2b48] bg-[#060911] p-3 text-xs leading-relaxed text-[#F4F6FA] focus:border-[#D4AF37] focus:outline-none"
               />
             </div>
@@ -994,8 +994,8 @@ export const PostEditor: React.FC<PostEditorProps> = ({
               {confirmAction === 'delete'
                 ? 'This permanently removes the article and its active preview tokens from the database.'
                 : confirmAction === 'archive'
-                  ? 'Archived articles are removed from the public journal and sitemap without deleting content.'
-                  : 'Unpublishing moves this article back to Draft status and removes it from the public journal.'}
+                  ? 'Archived articles are removed from the public blog and sitemap without deleting content.'
+                  : 'Unpublishing moves this article back to Draft status and removes it from the public blog.'}
             </p>
             <div className="mt-6 flex justify-end gap-3">
               <button

@@ -12,7 +12,7 @@ const NAV_ITEMS: {id: PageRoute; label: string}[] = [
   {id: 'portfolio', label: 'Portfolio'},
   {id: 'gifting', label: 'Gifting'},
   {id: 'downloads', label: 'Downloads'},
-  {id: 'blog', label: 'Journal'},
+  {id: 'blog', label: 'Blog'},
   {id: 'contact', label: 'Contact'},
 ];
 

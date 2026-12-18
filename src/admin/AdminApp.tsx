@@ -356,10 +356,10 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
                 <div className="flex flex-wrap items-end justify-between gap-4">
                   <div>
                     <p className="text-xs font-medium uppercase tracking-[0.2em] text-[#D4AF37]">
-                      Editorial Overview
+                      Blog Overview
                     </p>
                     <h1 className="mt-2 font-display text-4xl font-semibold text-[#F4F6FA]">
-                      Journal Dashboard
+                      Blog Dashboard
                     </h1>
                   </div>
                   <div className="flex flex-wrap gap-2.5">
@@ -507,10 +507,10 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div>
                     <h1 className="font-display text-3xl font-semibold text-[#F4F6FA]">
-                      All Articles
+                      Blog Posts
                     </h1>
                     <p className="mt-1 text-xs text-[#A3B1C6]">
-                      Manage drafts, published journal dispatches, and archived articles.
+                      Manage drafts, published blog posts, and archived articles.
                     </p>
                   </div>
                   <button

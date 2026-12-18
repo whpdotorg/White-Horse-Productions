@@ -130,12 +130,12 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
         <div className="flex flex-col gap-6 border-b border-[#1b2844] pb-10 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <p className="text-xs font-medium uppercase tracking-[0.22em] text-[#D4AF37]">
-              Editorial &amp; Field Notes
+              BLOG &amp; UPDATES
             </p>
             <h1 className="mt-3 font-display text-4xl font-semibold tracking-tight text-[#F4F6FA] sm:text-5xl">
               {activeCategoryObj
                 ? activeCategoryObj.name
-                : settings?.blog_title || 'White Horse Productions Journal'}
+                : settings?.blog_title || 'White Horse Productions Blog'}
             </h1>
             <p className="mt-4 max-w-2xl text-sm leading-relaxed text-[#A3B1C6] sm:text-base">
               {activeCategoryObj?.description ||
@@ -323,7 +323,7 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
                       <div>
                         <div className="flex items-center gap-2 text-xs">
                           <span className="font-medium text-[#D4AF37]">
-                            {post.categories[0]?.name || 'Journal'}
+                            {post.categories[0]?.name || 'Blog'}
                           </span>
                           <span className="text-[#6C7C96]">·</span>
                           <time

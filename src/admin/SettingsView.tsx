@@ -9,7 +9,7 @@ interface SettingsViewProps {
 
 export const SettingsView: React.FC<SettingsViewProps> = ({onNotify}) => {
   const [settings, setSettings] = useState<BlogSettings>({
-    blog_title: 'White Horse Productions Journal',
+    blog_title: 'White Horse Productions Blog',
     blog_description: '',
     posts_per_page: 9,
     default_author: 'White Horse Productions',
@@ -66,7 +66,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onNotify}) => {
         className="space-y-5 rounded-2xl border border-[#1b2844] bg-[#0b1120] p-6 lg:col-span-5 h-fit"
       >
         <div>
-          <h2 className="font-display text-2xl font-semibold text-[#F4F6FA]">Journal Settings</h2>
+          <h2 className="font-display text-2xl font-semibold text-[#F4F6FA]">Blog Settings</h2>
           <p className="mt-1 text-xs text-[#A3B1C6]">
             Global editorial defaults reflected across public /blog pages and RSS/SEO tags.
           </p>

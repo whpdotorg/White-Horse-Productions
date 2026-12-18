@@ -32,7 +32,7 @@ export function buildBlogIndexMeta(
   settings: BlogSettings,
   category?: CategoryRecord | null,
 ): PageMetaInput {
-  const baseTitle = settings.blog_title || 'White Horse Productions Journal';
+  const baseTitle = settings.blog_title || 'White Horse Productions Blog';
   const title = category
     ? `${category.name} — ${baseTitle}`
     : `${baseTitle} — White Horse Productions`;
@@ -68,7 +68,7 @@ export function buildBlogIndexMeta(
         {
           '@type': 'ListItem',
           position: 2,
-          name: 'Journal',
+          name: 'Blog',
           item: resolveAbsoluteUrl(siteUrl, '/blog'),
         },
         ...(category
@@ -163,7 +163,7 @@ export function buildArticleMeta(
         {
           '@type': 'ListItem',
           position: 2,
-          name: 'Journal',
+          name: 'Blog',
           item: resolveAbsoluteUrl(siteUrl, '/blog'),
         },
         {
