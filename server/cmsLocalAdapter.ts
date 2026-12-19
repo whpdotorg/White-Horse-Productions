@@ -55,6 +55,24 @@ export class LocalSqliteD1Adapter implements CmsD1Database {
           );
         }
       }
+      if (name === '0004_embedded_media.sql') {
+        const postCols = this.db.prepare('PRAGMA table_info(posts)').all() as Array<{name?: string}>;
+        if (postCols.some((c) => c.name === 'embedded_media_json')) {
+          effectiveSql = effectiveSql.replace(
+            /ALTER\s+TABLE\s+posts\s+ADD\s+COLUMN\s+embedded_media_json[^;]*;/i,
+            '',
+          );
+        }
+        const projCols = this.db
+          .prepare('PRAGMA table_info(portfolio_projects)')
+          .all() as Array<{name?: string}>;
+        if (projCols.some((c) => c.name === 'embedded_media_json')) {
+          effectiveSql = effectiveSql.replace(
+            /ALTER\s+TABLE\s+portfolio_projects\s+ADD\s+COLUMN\s+embedded_media_json[^;]*;/i,
+            '',
+          );
+        }
+      }
 
       if (effectiveSql.trim()) {
         this.db.exec(effectiveSql);

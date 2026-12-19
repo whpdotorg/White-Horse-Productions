@@ -8,6 +8,7 @@ import {
   sha256Hex,
   slugify,
 } from './security.ts';
+import {sanitizeEmbeddedMediaArray} from '../src/utils/embeddedMedia.ts';
 import type {
   AuditLogRecord,
   BlogSettings,
@@ -15,6 +16,7 @@ import type {
   CmsD1Database,
   CmsEnv,
   DashboardStats,
+  EmbeddedMediaItem,
   MediaRecord,
   PortfolioMetric,
   PortfolioProjectRecord,
@@ -45,6 +47,7 @@ interface RawPostRow {
   content_json: string;
   featured_image_id: string | null;
   gallery_json: string;
+  embedded_media_json?: string;
   status: PostStatus;
   author: string;
   seo_title: string;
@@ -77,6 +80,7 @@ interface RawPortfolioRow {
   technical_specs_json: string;
   featured_image_id: string | null;
   gallery_json: string;
+  embedded_media_json?: string;
   video_label: string;
   video_duration: string;
   video_poster_id: string | null;
@@ -199,6 +203,7 @@ async function hydratePosts(db: CmsD1Database, rawPosts: RawPostRow[]): Promise<
       featured_image: row.featured_image_id ? mediaMap.get(row.featured_image_id) ?? null : null,
       gallery_ids: gIds,
       gallery,
+      embedded_media: sanitizeEmbeddedMediaArray(row.embedded_media_json),
       status: row.status,
       author: row.author || 'White Horse Productions',
       categories: categoriesByPost.get(row.id) ?? [],
@@ -301,6 +306,7 @@ async function hydratePortfolioProjects(
       featured_image: row.featured_image_id ? mediaMap.get(row.featured_image_id) ?? null : null,
       gallery_ids: gIds,
       gallery,
+      embedded_media: sanitizeEmbeddedMediaArray(row.embedded_media_json),
       video_label: row.video_label || '',
       video_duration: row.video_duration || '',
       video_poster_id: row.video_poster_id || null,
@@ -681,6 +687,7 @@ export interface UpsertPostInput {
   content_json?: TipTapDoc | unknown;
   featured_image_id?: string | null;
   gallery_ids?: string[];
+  embedded_media?: EmbeddedMediaItem[];
   category_ids?: string[];
   status?: PostStatus;
   author?: string;
@@ -795,6 +802,7 @@ export async function createPost(
     ? (await validateMediaIds(db, [input.og_image_id]))[0] ?? null
     : null;
   const validGallery = await validateMediaIds(db, Array.isArray(input.gallery_ids) ? input.gallery_ids : []);
+  const sanitizedEmbeds = sanitizeEmbeddedMediaArray(input.embedded_media);
 
   const id = generateId('post');
   const settings = await getBlogSettings(db);
@@ -806,10 +814,10 @@ export async function createPost(
   await db
     .prepare(
       `INSERT INTO posts (
-        id, title, slug, excerpt, content_json, featured_image_id, gallery_json,
+        id, title, slug, excerpt, content_json, featured_image_id, gallery_json, embedded_media_json,
         status, author, seo_title, seo_description, canonical_url, og_title, og_description,
         og_image_id, allow_indexing, is_featured, published_at, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .bind(
       id,
@@ -819,6 +827,7 @@ export async function createPost(
       JSON.stringify(sanitizedDoc),
       validFeatured,
       JSON.stringify(validGallery),
+      JSON.stringify(sanitizedEmbeds),
       status,
       author,
       typeof input.seo_title === 'string' ? input.seo_title.trim().slice(0, 160) : '',
@@ -926,6 +935,11 @@ export async function updatePost(
       ? existing.gallery_ids
       : await validateMediaIds(db, Array.isArray(input.gallery_ids) ? input.gallery_ids : []);
 
+  const sanitizedEmbeds =
+    input.embedded_media === undefined
+      ? existing.embedded_media
+      : sanitizeEmbeddedMediaArray(input.embedded_media);
+
   const author =
     typeof input.author === 'string' && input.author.trim()
       ? input.author.trim().slice(0, 100)
@@ -935,7 +949,7 @@ export async function updatePost(
     .prepare(
       `UPDATE posts SET
         title = ?, slug = ?, excerpt = ?, content_json = ?,
-        featured_image_id = ?, gallery_json = ?, status = ?, author = ?,
+        featured_image_id = ?, gallery_json = ?, embedded_media_json = ?, status = ?, author = ?,
         seo_title = ?, seo_description = ?, canonical_url = ?,
         og_title = ?, og_description = ?, og_image_id = ?,
         allow_indexing = ?, is_featured = ?, published_at = ?, updated_at = ?
@@ -948,6 +962,7 @@ export async function updatePost(
       JSON.stringify(sanitizedDoc),
       validFeatured,
       JSON.stringify(validGallery),
+      JSON.stringify(sanitizedEmbeds),
       status,
       author,
       typeof input.seo_title === 'string' ? input.seo_title.trim().slice(0, 160) : existing.seo_title,
@@ -1465,6 +1480,7 @@ export interface UpsertPortfolioProjectInput {
   technical_specs?: string[];
   featured_image_id?: string | null;
   gallery_ids?: string[];
+  embedded_media?: EmbeddedMediaItem[];
   video_label?: string;
   video_duration?: string;
   video_poster_id?: string | null;
@@ -1686,6 +1702,7 @@ export async function createPortfolioProject(
     db,
     Array.isArray(input.gallery_ids) ? input.gallery_ids : [],
   );
+  const sanitizedEmbeds = sanitizeEmbeddedMediaArray(input.embedded_media);
 
   const servicesExecuted = Array.isArray(input.services_executed)
     ? input.services_executed
@@ -1720,9 +1737,9 @@ export async function createPortfolioProject(
       `INSERT INTO portfolio_projects (
         id, title, slug, category, client_name, location, event_date, guests,
         summary, challenge, execution, services_executed_json, metrics_json, technical_specs_json,
-        featured_image_id, gallery_json, video_label, video_duration, video_poster_id,
+        featured_image_id, gallery_json, embedded_media_json, video_label, video_duration, video_poster_id,
         status, is_featured, sort_order, seo_title, seo_description, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .bind(
       id,
@@ -1743,6 +1760,7 @@ export async function createPortfolioProject(
       JSON.stringify(technicalSpecs),
       validFeatured,
       JSON.stringify(validGallery),
+      JSON.stringify(sanitizedEmbeds),
       typeof input.video_label === 'string' ? input.video_label.trim().slice(0, 120) : '',
       typeof input.video_duration === 'string' ? input.video_duration.trim().slice(0, 20) : '',
       validPoster,
@@ -1809,6 +1827,10 @@ export async function updatePortfolioProject(
     input.gallery_ids === undefined
       ? existing.gallery_ids
       : await validateMediaIds(db, Array.isArray(input.gallery_ids) ? input.gallery_ids : []);
+  const sanitizedEmbeds =
+    input.embedded_media === undefined
+      ? existing.embedded_media
+      : sanitizeEmbeddedMediaArray(input.embedded_media);
 
   const servicesExecuted =
     input.services_executed !== undefined
@@ -1847,7 +1869,7 @@ export async function updatePortfolioProject(
       `UPDATE portfolio_projects SET
         title = ?, slug = ?, category = ?, client_name = ?, location = ?, event_date = ?, guests = ?,
         summary = ?, challenge = ?, execution = ?, services_executed_json = ?, metrics_json = ?, technical_specs_json = ?,
-        featured_image_id = ?, gallery_json = ?, video_label = ?, video_duration = ?, video_poster_id = ?,
+        featured_image_id = ?, gallery_json = ?, embedded_media_json = ?, video_label = ?, video_duration = ?, video_poster_id = ?,
         status = ?, is_featured = ?, sort_order = ?, seo_title = ?, seo_description = ?, updated_at = ?
        WHERE id = ?`,
     )
@@ -1877,6 +1899,7 @@ export async function updatePortfolioProject(
       JSON.stringify(technicalSpecs),
       validFeatured,
       JSON.stringify(validGallery),
+      JSON.stringify(sanitizedEmbeds),
       typeof input.video_label === 'string'
         ? input.video_label.trim().slice(0, 120)
         : existing.video_label,

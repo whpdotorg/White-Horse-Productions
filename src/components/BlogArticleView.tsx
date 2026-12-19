@@ -11,6 +11,7 @@ import {
 import type {PostRecord} from '../../worker/types.ts';
 import type {PageRoute} from '../types.ts';
 import {applyClientMeta} from '../utils/seoClient.ts';
+import {EmbeddedMediaSection} from './EmbeddedMediaSection.tsx';
 import {ResilientImage} from './ResilientImage.tsx';
 import {TipTapRenderer} from './TipTapRenderer.tsx';
 
@@ -291,10 +292,25 @@ export const BlogArticleView: React.FC<BlogArticleViewProps> = ({
         </div>
       )}
 
+      {/* Top Embedded Media */}
+      <EmbeddedMediaSection
+        items={post.embedded_media}
+        placement="top"
+        className="mt-10"
+      />
+
       {/* Rich Text Body */}
-      <div className="mx-auto mt-10 max-w-3xl px-6">
+      <div className="mx-auto mt-10 max-w-3xl px-4 sm:px-6">
         <TipTapRenderer doc={post.content_json} />
       </div>
+
+      {/* Inline Embedded Media */}
+      <EmbeddedMediaSection
+        items={post.embedded_media}
+        placement="inline"
+        heading="Event Highlights"
+        className="mt-12"
+      />
 
       {/* Article Image Gallery */}
       {post.gallery && post.gallery.length > 0 && (
@@ -328,6 +344,14 @@ export const BlogArticleView: React.FC<BlogArticleViewProps> = ({
           </div>
         </section>
       )}
+
+      {/* Bottom Embedded Media */}
+      <EmbeddedMediaSection
+        items={post.embedded_media}
+        placement="bottom"
+        heading="More Event Media"
+        className="mt-14"
+      />
 
       {/* Studio Enquiry CTA */}
       <section className="mx-auto mt-14 max-w-4xl px-6">

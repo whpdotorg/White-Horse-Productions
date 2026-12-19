@@ -4,6 +4,7 @@ import type {
   BlogSettings,
   CategoryRecord,
   DashboardStats,
+  EmbeddedMediaItem,
   MediaRecord,
   PortfolioMetric,
   PortfolioProjectRecord,
@@ -76,6 +77,7 @@ export interface UpsertPostPayload {
   content_json: TipTapDoc;
   featured_image_id: string | null;
   gallery_ids: string[];
+  embedded_media?: EmbeddedMediaItem[];
   category_ids: string[];
   status: PostStatus;
   author: string;
@@ -106,6 +108,7 @@ export interface UpsertPortfolioPayload {
   technical_specs: string[];
   featured_image_id: string | null;
   gallery_ids: string[];
+  embedded_media?: EmbeddedMediaItem[];
   video_label: string;
   video_duration: string;
   video_poster_id: string | null;

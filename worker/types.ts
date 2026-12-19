@@ -50,6 +50,22 @@ export interface PostGalleryItem {
   height: number | null;
 }
 
+export type EmbeddedMediaProvider = 'instagram' | 'youtube';
+export type EmbeddedMediaType = 'post' | 'reel' | 'carousel' | 'video' | 'short';
+export type EmbeddedMediaPlacement = 'top' | 'inline' | 'bottom';
+
+export interface EmbeddedMediaItem {
+  id: string;
+  provider: EmbeddedMediaProvider;
+  media_type: EmbeddedMediaType;
+  url: string;
+  embed_url: string;
+  external_id: string;
+  caption: string;
+  placement: EmbeddedMediaPlacement;
+  sort_order: number;
+}
+
 export interface PostRecord {
   id: string;
   title: string;
@@ -60,6 +76,7 @@ export interface PostRecord {
   featured_image: MediaRecord | null;
   gallery_ids: string[];
   gallery: PostGalleryItem[];
+  embedded_media: EmbeddedMediaItem[];
   status: PostStatus;
   author: string;
   categories: CategoryRecord[];
@@ -101,6 +118,7 @@ export interface PortfolioProjectRecord {
   featured_image: MediaRecord | null;
   gallery_ids: string[];
   gallery: PostGalleryItem[];
+  embedded_media: EmbeddedMediaItem[];
   video_label: string;
   video_duration: string;
   video_poster_id: string | null;

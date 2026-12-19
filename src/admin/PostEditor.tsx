@@ -15,12 +15,14 @@ import {
 } from 'lucide-react';
 import type {
   CategoryRecord,
+  EmbeddedMediaItem,
   MediaRecord,
   PostRecord,
   PostStatus,
   TipTapDoc,
 } from '../../worker/types.ts';
 import {adminApi, type UpsertPostPayload} from './adminApi.ts';
+import {EmbeddedMediaManager} from './EmbeddedMediaManager.tsx';
 import {MediaLibraryView} from './MediaLibraryView.tsx';
 import {TipTapEditor} from './TipTapEditor.tsx';
 
@@ -88,6 +90,7 @@ export const PostEditor: React.FC<PostEditorProps> = ({
   const [galleryItems, setGalleryItems] = useState<
     Array<{id: string; url: string; alt_text: string; caption: string}>
   >([]);
+  const [embeddedMedia, setEmbeddedMedia] = useState<EmbeddedMediaItem[]>([]);
   const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>([]);
   const [author, setAuthor] = useState(defaultAuthor);
   const [publishedAtLocal, setPublishedAtLocal] = useState('');
@@ -162,6 +165,7 @@ export const PostEditor: React.FC<PostEditorProps> = ({
               caption: g.caption,
             })),
           );
+          setEmbeddedMedia(p.embedded_media || []);
           setSelectedCategoryIds(p.categories.map((c) => c.id));
           setAuthor(p.author || defaultAuthor);
           setPublishedAtLocal(isoToLocalDatetimeInput(p.published_at));
@@ -186,6 +190,7 @@ export const PostEditor: React.FC<PostEditorProps> = ({
           setFeaturedImage(null);
           setFeaturedAltDraft('');
           setGalleryItems([]);
+          setEmbeddedMedia([]);
           setSelectedCategoryIds([]);
           setAuthor(defaultAuthor);
           setPublishedAtLocal('');
@@ -250,6 +255,7 @@ export const PostEditor: React.FC<PostEditorProps> = ({
       content_json: contentJson,
       featured_image_id: featuredImage?.id ?? null,
       gallery_ids: galleryItems.map((g) => g.id),
+      embedded_media: embeddedMedia,
       category_ids: selectedCategoryIds,
       status: targetStatus,
       author: author.trim() || defaultAuthor,
@@ -301,6 +307,7 @@ export const PostEditor: React.FC<PostEditorProps> = ({
       setSlug(res.post.slug);
       setSlugTouched(true);
       setSlugStatus('available');
+      setEmbeddedMedia(res.post.embedded_media || []);
       setPublishedAtLocal(isoToLocalDatetimeInput(res.post.published_at));
       clearDirty();
       onSaved(res.post);
@@ -648,6 +655,15 @@ export const PostEditor: React.FC<PostEditorProps> = ({
               </div>
             )}
           </div>
+
+          {/* Embedded Media (Instagram & YouTube) */}
+          <EmbeddedMediaManager
+            items={embeddedMedia}
+            onChange={(next) => {
+              setEmbeddedMedia(next);
+              markDirty();
+            }}
+          />
         </div>
 
         {/* Right Sidebar: Taxonomy, Media, Publishing, SEO */}

@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  EmbeddedMediaItem,
   MediaRecord,
   PortfolioMetric,
   PortfolioProjectRecord,
@@ -23,6 +24,7 @@ import type {
 } from '../../worker/types.ts';
 import {SERVICES_CATALOG} from '../data/services.ts';
 import {adminApi, type UpsertPortfolioPayload} from './adminApi.ts';
+import {EmbeddedMediaManager} from './EmbeddedMediaManager.tsx';
 import {MediaLibraryView} from './MediaLibraryView.tsx';
 
 interface PortfolioEditorProps {
@@ -90,6 +92,7 @@ export const PortfolioEditor: React.FC<PortfolioEditorProps> = ({
   const [galleryItems, setGalleryItems] = useState<
     Array<{id: string; url: string; alt_text: string; caption: string}>
   >([]);
+  const [embeddedMedia, setEmbeddedMedia] = useState<EmbeddedMediaItem[]>([]);
   const [videoLabel, setVideoLabel] = useState('');
   const [videoDuration, setVideoDuration] = useState('');
   const [videoPoster, setVideoPoster] = useState<MediaRecord | null>(null);
@@ -163,6 +166,7 @@ export const PortfolioEditor: React.FC<PortfolioEditorProps> = ({
               caption: g.caption,
             })),
           );
+          setEmbeddedMedia(p.embedded_media || []);
           setVideoLabel(p.video_label || '');
           setVideoDuration(p.video_duration || '');
           setVideoPoster(p.video_poster);
@@ -191,6 +195,7 @@ export const PortfolioEditor: React.FC<PortfolioEditorProps> = ({
           setSpecsText('');
           setFeaturedImage(null);
           setGalleryItems([]);
+          setEmbeddedMedia([]);
           setVideoLabel('');
           setVideoDuration('');
           setVideoPoster(null);
@@ -263,6 +268,7 @@ export const PortfolioEditor: React.FC<PortfolioEditorProps> = ({
       technical_specs: cleanSpecs,
       featured_image_id: featuredImage?.id ?? null,
       gallery_ids: galleryItems.map((g) => g.id),
+      embedded_media: embeddedMedia,
       video_label: videoLabel.trim(),
       video_duration: videoDuration.trim(),
       video_poster_id: videoPoster?.id ?? null,
@@ -296,6 +302,7 @@ export const PortfolioEditor: React.FC<PortfolioEditorProps> = ({
       setSlug(res.project.slug);
       setSlugTouched(true);
       setSlugStatus('available');
+      setEmbeddedMedia(res.project.embedded_media || []);
       clearDirty();
       onSaved(res.project);
       return res.project;
@@ -794,6 +801,15 @@ export const PortfolioEditor: React.FC<PortfolioEditorProps> = ({
               </div>
             )}
           </div>
+
+          {/* Embedded Media (Instagram & YouTube) */}
+          <EmbeddedMediaManager
+            items={embeddedMedia}
+            onChange={(next) => {
+              setEmbeddedMedia(next);
+              markDirty();
+            }}
+          />
         </div>
 
         {/* Right Sidebar */}

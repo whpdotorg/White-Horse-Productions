@@ -11,11 +11,12 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import type {PortfolioProjectRecord} from '../../worker/types.ts';
+import type {EmbeddedMediaItem, PortfolioProjectRecord} from '../../worker/types.ts';
 import {SERVICES_CATALOG} from '../data/services.ts';
 import type {BookingPrefill, ContactPrefill, PageRoute, PortfolioProject} from '../types.ts';
 import {mapCmsProjectToView} from '../utils/portfolioMapper.ts';
 import {applyClientMeta} from '../utils/seoClient.ts';
+import {EmbeddedMediaSection} from './EmbeddedMediaSection.tsx';
 import {ResilientImage} from './ResilientImage.tsx';
 
 interface PortfolioDetailViewProps {
@@ -38,6 +39,7 @@ export const PortfolioDetailView: React.FC<PortfolioDetailViewProps> = ({
   onBookSimilar,
 }) => {
   const [project, setProject] = useState<PortfolioProject | null>(null);
+  const [embeddedMedia, setEmbeddedMedia] = useState<EmbeddedMediaItem[]>([]);
   const [relatedProjects, setRelatedProjects] = useState<PortfolioProject[]>([]);
   const [isPreview, setIsPreview] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -66,6 +68,7 @@ export const PortfolioDetailView: React.FC<PortfolioDetailViewProps> = ({
           if (!active) return;
           const mapped = mapCmsProjectToView(data.project);
           setProject(mapped);
+          setEmbeddedMedia(data.project.embedded_media || []);
           setIsPreview(Boolean(data.isPreview));
           setRelatedProjects((data.relatedProjects || []).map(mapCmsProjectToView));
           applyClientMeta({
@@ -80,6 +83,7 @@ export const PortfolioDetailView: React.FC<PortfolioDetailViewProps> = ({
       .catch(() => {
         if (!active) return;
         setProject(null);
+        setEmbeddedMedia([]);
         setRelatedProjects([]);
         setNotFound(true);
       })
@@ -278,6 +282,13 @@ export const PortfolioDetailView: React.FC<PortfolioDetailViewProps> = ({
         )}
       </section>
 
+      {/* Top Embedded Media */}
+      <EmbeddedMediaSection
+        items={embeddedMedia}
+        placement="top"
+        className="mt-10"
+      />
+
       {/* Metrics, Narrative, Services & Technical Specs */}
       <section className="mx-auto mt-12 max-w-6xl px-6 lg:px-10">
         {project.metrics.length > 0 && (
@@ -310,6 +321,14 @@ export const PortfolioDetailView: React.FC<PortfolioDetailViewProps> = ({
             <p className="mt-3 text-sm leading-relaxed text-[#A3B1C6]">{project.execution}</p>
           </div>
         </div>
+
+        {/* Inline Embedded Media */}
+        <EmbeddedMediaSection
+          items={embeddedMedia}
+          placement="inline"
+          heading="Event Highlights"
+          className="mt-10 px-0 sm:px-0"
+        />
 
         <div className="mt-8 grid gap-8 md:grid-cols-2">
           {project.technicalSpecs.length > 0 && (
@@ -362,6 +381,14 @@ export const PortfolioDetailView: React.FC<PortfolioDetailViewProps> = ({
             </div>
           )}
         </div>
+
+        {/* Bottom Embedded Media */}
+        <EmbeddedMediaSection
+          items={embeddedMedia}
+          placement="bottom"
+          heading="More Event Media"
+          className="mt-10 px-0 sm:px-0"
+        />
 
         {/* Project CTA */}
         <div className="mt-10 flex flex-wrap items-center justify-between gap-6 rounded-2xl border border-[#D4AF37]/30 bg-gradient-to-br from-[#0f182e] via-[#0a1020] to-[#060911] p-7 sm:p-9">
