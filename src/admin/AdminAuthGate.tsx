@@ -41,7 +41,7 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
           </p>
           <div className="mt-7 flex flex-col gap-3">
             <a
-              href="/cdn-cgi/access/login"
+              href="https://plain-mud-2ce2.cloudflareaccess.com/cdn-cgi/access/login/admin.whitehorseproductions.org"
               className="flex min-h-[44px] items-center justify-center rounded-lg bg-[#D4AF37] px-5 text-sm font-semibold text-[#060911] transition-colors hover:bg-[#E7C65A]"
             >
               Sign In via Cloudflare Access
