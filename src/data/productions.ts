@@ -1,4 +1,4 @@
-import type {GiftingCollection, PortfolioProject, ReportBook, Testimonial} from '../types.ts';
+import type {GiftingCollection, PortfolioProject, Testimonial} from '../types.ts';
 
 export const COMPANY_INFO = {
   name: 'White Horse Productions',
@@ -7,10 +7,10 @@ export const COMPANY_INFO = {
   city: 'Bengaluru, Karnataka',
   address: 'Ground Floor, KSCMF Guest House Building, #8 Cunningham Road, Bangalore',
   phone: '+91 93431 11115',
-  email: 'whitehorseproductions@gmail.com',
+  email: 'whitehorseproductions868@gmail.com',
+  emails: ['whitehorseproductions868@gmail.com', 'whpdotorg@gmail.com'],
   gstin: '29GILPK2313D1ZD',
   stateCode: '29 - Karnataka',
-  brochurePath: '/assets/aistudio/White_Horse_Productions_Brouchure_compressed_be4eca6a.pdf',
 };
 
 export const PROCESS_STEPS = [
@@ -341,134 +341,6 @@ export const BOOKING_TIERS = [
     leadTime: '8 – 24 Weeks',
     description:
       'Heritage resorts, beachfront retreats, champagne walls, floral tablescapes, and chauffeur-driven guest hospitality.',
-  },
-];
-
-export const REPORT_BOOKS: ReportBook[] = [
-  {
-    id: 'whp-complete-brochure',
-    title: 'White Horse Productions — Master Company Brochure',
-    subtitle: 'Complete Capabilities, Stages, MICE & Client Testimonials',
-    category: 'Company Brochure',
-    pages: 32,
-    fileSize: '8.1 MB',
-    edition: 'Full Edition',
-    coverImage: '/assets/brochure/covers/cover_1.jpg',
-    pdfUrl: '/assets/aistudio/White_Horse_Productions_Brouchure_compressed_be4eca6a.pdf',
-    fileName: 'White_Horse_Productions_Master_Brochure.pdf',
-    summary:
-      'Our complete 32-page studio presentation detailing our vision, 5-stage process, international MICE footprint, venue & transport divisions, corporate & entertainment stages, and client endorsements.',
-    contents: [
-      'About Us, Vision & Why White Horse Productions',
-      'International MICE & 8 Global Destinations',
-      '5-Stage Process: Discover, Design, Organize, Execute & Review',
-      'Venues, Ground Transport, Logistics & Artist Management',
-      'Corporate & Entertainment Stage Portfolio + Client Testimonials',
-    ],
-  },
-  {
-    id: 'whp-corporate-stage-report',
-    title: 'Corporate Stage & Leadership Summits Report Book',
-    subtitle: 'Stage Design Ideas to Actual Execution — Corporate Edition',
-    category: 'Event Report Books',
-    pages: 5,
-    fileSize: '1.6 MB',
-    edition: 'Corporate Report',
-    coverImage: '/assets/brochure/covers/cover_3.jpg',
-    pdfUrl: '/assets/downloads/whp_corporate_stage_report_book.pdf',
-    fileName: 'WHP_Corporate_Stage_Report_Book.pdf',
-    summary:
-      'Executed corporate stage builds including the Akamai Digital India Leadership Summit, Habib Bank AG Zürich 50th Anniversary, CREDAI Conclave, Dell Partner Summit, and Jubilant FoodWorks.',
-    contents: [
-      'Akamai Digital India Leadership Summit (90° Wrap LED Stage)',
-      'Habib Bank AG Zürich 50 Years & CREDAI Conclave',
-      'Customised Stages, Exhibition Stalls & Welcome Backdrops',
-      '360° Photo Booths, Registration Desks & LED Entrance Arches',
-      'IBM, OPPO Luminous Green & Corporate Banquet Executions',
-    ],
-  },
-  {
-    id: 'whp-concerts-talent-report',
-    title: 'Concerts, Festivals & Artist Management Report Book',
-    subtitle: 'Entertainment Stages, Celebrity Unveilings & Live SFX',
-    category: 'Event Report Books',
-    pages: 4,
-    fileSize: '1.7 MB',
-    edition: 'Live Show Report',
-    coverImage: '/assets/brochure/covers/cover_4.jpg',
-    pdfUrl: '/assets/downloads/whp_concerts_talent_report_book.pdf',
-    fileName: 'WHP_Concerts_and_Talent_Report_Book.pdf',
-    summary:
-      'Production report book covering outdoor concert rigs, CO2 cryo jets, golden confetti finales, OPPO Karnataka Partner Meet, Vivo V25 Pro celebrity unveil, and artist curation.',
-    contents: [
-      "OPPO Partner's Gratitude Meet 2024 — Karnataka Stage",
-      'Outdoor Line-Array Trussing & Aerial Beam Lighting',
-      'Live Bands, Confetti Canons & Pyrotechnic Festival Finales',
-      'Vivo Elite Champions Night & V25 Pro Celebrity Press Wall',
-      'Artist Management: Celebrities, Comedians, Speakers & DJs',
-    ],
-  },
-  {
-    id: 'whp-international-mice-dossier',
-    title: 'International MICE & Destination Operations Dossier',
-    subtitle: 'Global Destinations, Venues, Ground Transport & Logistics',
-    category: 'MICE & Services',
-    pages: 6,
-    fileSize: '1.4 MB',
-    edition: 'MICE Dossier',
-    coverImage: '/assets/brochure/covers/cover_2.jpg',
-    pdfUrl: '/assets/downloads/whp_international_mice_dossier.pdf',
-    fileName: 'WHP_International_MICE_Dossier.pdf',
-    summary:
-      'Operational blueprint for international incentive travel and global conferences across Singapore, Dubai, Sri Lanka, Thailand, Europe, UK, Malaysia, and Bhutan.',
-    contents: [
-      'International MICE Execution Framework',
-      '8 Destination Profiles (Singapore to Bhutan)',
-      'Heritage Resorts, 5-Star Hotels & Convention Venues',
-      'VIP Airport Transfers, Luxury Coaches & Chauffeur Fleets',
-      'Material Warehousing, Scheduling & On-Ground Operations',
-    ],
-  },
-  {
-    id: 'whp-cultural-exhibitions-report',
-    title: 'Tourism Pavilions & Cultural Heritage Report Book',
-    subtitle: 'Incredible India, Karnataka Tourism & Traditional Showcases',
-    category: 'Event Report Books',
-    pages: 3,
-    fileSize: '1.1 MB',
-    edition: 'Cultural Report',
-    coverImage: '/assets/brochure/covers/cover_5.jpg',
-    pdfUrl: '/assets/downloads/whp_cultural_exhibitions_report_book.pdf',
-    fileName: 'WHP_Tourism_and_Cultural_Report_Book.pdf',
-    summary:
-      'Visual report book documenting custom trade-show pavilions for Incredible India and the Golden Chariot Luxury Train alongside traditional Mysuru delegate hospitality and classical stage acts.',
-    contents: [
-      'Incredible India & Ministry of Tourism Exhibition Stalls',
-      'Golden Chariot Luxury Train & Timberland Trade Pavilions',
-      'Classical & Folk Performances (Kathakali & Dollu Kunitha)',
-      'International Delegate Welcomes & Ministerial Protocol',
-    ],
-  },
-  {
-    id: 'whp-gifting-testimonials-book',
-    title: 'Corporate Gifting & Client Endorsements Catalogue',
-    subtitle: 'Bespoke Hampers, Leadership Testimonials & Studio Credentials',
-    category: 'MICE & Services',
-    pages: 4,
-    fileSize: '720 KB',
-    edition: 'Client Credentials',
-    coverImage: '/assets/brochure/covers/cover_6.jpg',
-    pdfUrl: '/assets/downloads/whp_gifting_testimonials_report_book.pdf',
-    fileName: 'WHP_Corporate_Gifting_and_Testimonials.pdf',
-    summary:
-      'Curated corporate gifting hampers, eco-friendly sustainable merchandise solutions, client endorsements from Stellar Innovations and Surya Priya Constructions, and Bengaluru studio credentials.',
-    contents: [
-      'Customized Hampers & Personalized Brand Packaging',
-      'Eco-Friendly & Sustainable Corporate Gifting Options',
-      'Testimonials: Stellar Innovations Pvt. Ltd. (Chairman & CEO)',
-      'Testimonials: Surya Priya Constructions (MD & GM)',
-      'Bengaluru Headquarters & GSTIN Credentials',
-    ],
   },
 ];
 

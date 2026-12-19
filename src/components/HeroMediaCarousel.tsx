@@ -8,17 +8,7 @@ interface HeroSlide {
   alt: string;
   width: number;
   height: number;
-  isFallback?: boolean;
 }
-
-const FALLBACK_SLIDE: HeroSlide = {
-  id: 'default-hero-stage',
-  src: '/assets/aistudio/912098821_18118584671610830_1763712904660195203_n_ae79f7ba.jpg',
-  alt: 'Live outdoor concert stage production with pyrotechnics and LED displays by White Horse Productions',
-  width: 1080,
-  height: 1350,
-  isFallback: true,
-};
 
 function getSignedOffset(index: number, activeIndex: number, length: number): number {
   let diff = (index - activeIndex) % length;
@@ -43,7 +33,7 @@ function usePrefersReducedMotion(): boolean {
 }
 
 export const HeroMediaCarousel: React.FC = () => {
-  const [slides, setSlides] = useState<HeroSlide[]>([FALLBACK_SLIDE]);
+  const [slides, setSlides] = useState<HeroSlide[]>([]);
   const [loadedFromApi, setLoadedFromApi] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
@@ -78,13 +68,13 @@ export const HeroMediaCarousel: React.FC = () => {
           );
           setActiveIndex(0);
         } else {
-          setSlides([FALLBACK_SLIDE]);
+          setSlides([]);
           setActiveIndex(0);
         }
       })
       .catch(() => {
         if (active) {
-          setSlides([FALLBACK_SLIDE]);
+          setSlides([]);
           setActiveIndex(0);
         }
       })
@@ -101,7 +91,7 @@ export const HeroMediaCarousel: React.FC = () => {
   useEffect(() => {
     if (!loadedFromApi || slides.length === 0) return;
     const first = slides[0];
-    if (!first || first.isFallback) return;
+    if (!first) return;
     const existing = document.head.querySelector(`link[rel="preload"][href="${first.src}"]`);
     if (existing) return;
     const link = document.createElement('link');
@@ -205,36 +195,27 @@ export const HeroMediaCarousel: React.FC = () => {
     }
   };
 
-  // Single approved fallback or single selected image
+  // Render nothing when no featured hero media is selected in the CMS
+  if (count === 0) {
+    return null;
+  }
+
+  // Single CMS-selected featured image
   if (!hasMultiple) {
-    const single = slides[0] || FALLBACK_SLIDE;
+    const single = slides[0];
     return (
       <figure className="mt-8 overflow-hidden rounded-xl border border-[#1b2844] bg-[#0b1120] sm:mt-11 sm:rounded-2xl">
         <div className="relative aspect-[4/3] w-full overflow-hidden sm:aspect-[16/10]">
-          {single.isFallback ? (
-            <picture>
-              <img
-                src={single.src}
-                alt={single.alt}
-                width={single.width}
-                height={single.height}
-                decoding="async"
-                fetchPriority="high"
-                className="h-full w-full object-cover object-center"
-              />
-            </picture>
-          ) : (
-            <img
-              src={single.src}
-              alt={single.alt}
-              width={single.width}
-              height={single.height}
-              decoding="async"
-              fetchPriority="high"
-              referrerPolicy="no-referrer"
-              className="h-full w-full object-cover object-center"
-            />
-          )}
+          <img
+            src={single.src}
+            alt={single.alt}
+            width={single.width}
+            height={single.height}
+            decoding="async"
+            fetchPriority="high"
+            referrerPolicy="no-referrer"
+            className="h-full w-full object-cover object-center"
+          />
         </div>
       </figure>
     );

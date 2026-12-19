@@ -10,7 +10,6 @@ import {BlogListView} from './components/BlogListView.tsx';
 import {BookingView} from './components/BookingView.tsx';
 import {BrandLogo} from './components/BrandLogo.tsx';
 import {ContactView} from './components/ContactView.tsx';
-import {DownloadsView} from './components/DownloadsView.tsx';
 import {Footer} from './components/Footer.tsx';
 import {GiftingView} from './components/GiftingView.tsx';
 import {HomeView} from './components/HomeView.tsx';
@@ -39,8 +38,8 @@ const LEGACY_HASH_TO_PATH: Record<string, string> = {
   '#about': '/about',
   '#services': '/services',
   '#gifting': '/gifting',
-  '#downloads': '/downloads',
-  '#blog': '/blog',
+  '#blog': '/works',
+  '#works': '/works',
   '#booking': '/booking',
   '#contact': '/contact',
 };
@@ -49,10 +48,9 @@ const ROUTE_TO_PATH: Record<PageRoute, string> = {
   home: '/',
   about: '/about',
   services: '/services',
-  blog: '/blog',
+  works: '/works',
   contact: '/contact',
   gifting: '/gifting',
-  downloads: '/downloads',
   booking: '/booking',
 };
 
@@ -62,7 +60,6 @@ const PATH_TO_ROUTE: Record<string, PageRoute> = {
   '/about': 'about',
   '/services': 'services',
   '/gifting': 'gifting',
-  '/downloads': 'downloads',
   '/booking': 'booking',
   '/contact': 'contact',
 };
@@ -81,8 +78,13 @@ function parseCurrentLocation(): ParsedAppLocation {
     return {kind: 'admin'};
   }
 
-  if (pathname === '/blog') {
+  if (pathname === '/works' || pathname === '/blog') {
     return {kind: 'blog-list', categorySlug: null};
+  }
+
+  if (pathname.startsWith('/works/category/')) {
+    const catSlug = decodeURIComponent(pathname.slice('/works/category/'.length));
+    return {kind: 'blog-list', categorySlug: catSlug || null};
   }
 
   if (pathname.startsWith('/blog/category/')) {
@@ -105,7 +107,9 @@ function parseCurrentLocation(): ParsedAppLocation {
   if (pathname === '/' && window.location.hash) {
     const hashPath = LEGACY_HASH_TO_PATH[window.location.hash.toLowerCase()];
     if (hashPath && hashPath !== '/') {
-      if (hashPath === '/blog') return {kind: 'blog-list', categorySlug: null};
+      if (hashPath === '/works' || hashPath === '/blog') {
+        return {kind: 'blog-list', categorySlug: null};
+      }
       if (PATH_TO_ROUTE[hashPath]) return {kind: 'page', page: PATH_TO_ROUTE[hashPath]};
     }
   }
@@ -123,13 +127,24 @@ export default function App() {
   const [bookingPrefill, setBookingPrefill] = useState<BookingPrefill | null>(null);
   const [contactPrefill, setContactPrefill] = useState<ContactPrefill | null>(null);
 
-  // Clean one-time replacement of any legacy /#hash bookmark into clean History URL
+  // Clean one-time replacement of legacy /#hash and /blog listing URLs into canonical /works URLs
   useEffect(() => {
     const pathname = window.location.pathname.replace(/\/+$/, '') || '/';
     const hash = window.location.hash.toLowerCase();
     const mapped = pathname === '/' && hash ? LEGACY_HASH_TO_PATH[hash] : undefined;
     if (mapped) {
       window.history.replaceState(null, '', mapped);
+      setLocationState(parseCurrentLocation());
+      return;
+    }
+    if (pathname === '/blog') {
+      window.history.replaceState(null, '', `/works${window.location.search}`);
+      setLocationState(parseCurrentLocation());
+      return;
+    }
+    if (pathname.startsWith('/blog/category/')) {
+      const catSlug = pathname.slice('/blog/category/'.length);
+      window.history.replaceState(null, '', `/works/category/${catSlug}${window.location.search}`);
       setLocationState(parseCurrentLocation());
     }
   }, []);
@@ -178,7 +193,7 @@ export default function App() {
 
   const currentPage: PageRoute =
     locationState.kind === 'blog-list' || locationState.kind === 'blog-article'
-      ? 'blog'
+      ? 'works'
       : locationState.kind === 'service-detail'
         ? 'services'
         : locationState.kind === 'page'
@@ -187,12 +202,12 @@ export default function App() {
 
   const navigateTo = useCallback(
     (page: PageRoute) => {
-      if (page === 'blog') {
+      if (page === 'works') {
         if (locationState.kind === 'blog-list' && !locationState.categorySlug) {
           window.scrollTo({top: 0, behavior: 'smooth'});
           return;
         }
-        pushAndTransition('/blog', {kind: 'blog-list', categorySlug: null});
+        pushAndTransition('/works', {kind: 'blog-list', categorySlug: null});
         return;
       }
 
@@ -247,8 +262,8 @@ export default function App() {
   const handleSelectCategory = useCallback(
     (categorySlug: string | null = null) => {
       const url = categorySlug
-        ? `/blog/category/${encodeURIComponent(categorySlug)}`
-        : '/blog';
+        ? `/works/category/${encodeURIComponent(categorySlug)}`
+        : '/works';
       pushAndTransition(url, {kind: 'blog-list', categorySlug: categorySlug ?? null});
     },
     [pushAndTransition],
@@ -328,7 +343,6 @@ export default function App() {
           />
         )}
         {locationState.kind === 'page' && locationState.page === 'gifting' && <GiftingView />}
-        {locationState.kind === 'page' && locationState.page === 'downloads' && <DownloadsView />}
         {locationState.kind === 'page' && locationState.page === 'booking' && (
           <BookingView
             prefill={bookingPrefill}

@@ -43,7 +43,21 @@ function buildOrganizationSchema(siteUrl: string) {
     url: siteUrl,
     logo: resolveAbsoluteUrl(siteUrl, '/assets/brand/white-horse-logo.png'),
     telephone: '+91-93431-11115',
-    email: 'whitehorseproductions@gmail.com',
+    email: 'whitehorseproductions868@gmail.com',
+    contactPoint: [
+      {
+        '@type': 'ContactPoint',
+        contactType: 'customer service',
+        telephone: '+91-93431-11115',
+        email: 'whitehorseproductions868@gmail.com',
+      },
+      {
+        '@type': 'ContactPoint',
+        contactType: 'inquiries',
+        telephone: '+91-93431-11115',
+        email: 'whpdotorg@gmail.com',
+      },
+    ],
     address: {
       '@type': 'PostalAddress',
       streetAddress: 'Ground Floor, KSCMF Guest House Building, #8 Cunningham Road',
@@ -63,7 +77,6 @@ export function buildStaticPageMeta(
     | 'services'
     | 'contact'
     | 'gifting'
-    | 'downloads'
     | 'booking',
 ): PageMetaInput {
   const defaultImg = resolveAbsoluteUrl(siteUrl, '/assets/brochure/akamai_summit.jpg');
@@ -94,7 +107,7 @@ export function buildStaticPageMeta(
       path: '/services',
       title: 'What We Do — Event Management & Production Services | White Horse Productions',
       description:
-        'Complete event management and production solutions including artist management, brand identity, LED display and AV, technical execution, pyrotechnics, video production, hospitality, logistics, and weddings.',
+        'Complete event management and production solutions including corporate gifting, artist management, brand identity, LED display and AV, technical execution, pyrotechnics, video production, hospitality, and logistics.',
       ogImage: '/assets/services/event-management.jpg',
     },
     contact: {
@@ -110,13 +123,6 @@ export function buildStaticPageMeta(
       description:
         'Bespoke executive hampers, sustainable bamboo and cork delegate sets, and festive copperware gifting tailored for corporate conferences and VIP guests.',
       ogImage: '/assets/brochure/gifting/executive_hamper.jpg',
-    },
-    downloads: {
-      path: '/downloads',
-      title: 'Company Brochure & Report Books — White Horse Productions',
-      description:
-        'Download the official White Horse Productions 32-page capabilities brochure, corporate stage report books, and international MICE operations dossier.',
-      ogImage: '/assets/brochure/covers/cover_1.jpg',
     },
     booking: {
       path: '/booking',
@@ -278,20 +284,24 @@ export function buildBlogIndexMeta(
   settings: BlogSettings,
   category?: CategoryRecord | null,
 ): PageMetaInput {
-  const baseTitle = settings.blog_title || 'White Horse Productions Blog';
+  const rawTitle = (settings.blog_title || '').trim();
+  const baseTitle =
+    !rawTitle || /^white horse productions blog$/i.test(rawTitle)
+      ? 'Works'
+      : rawTitle.replace(/\bBlog\b/g, 'Works');
   const title = category
-    ? `${category.name} — ${baseTitle}`
+    ? `${category.name} — ${baseTitle} | White Horse Productions`
     : `${baseTitle} — White Horse Productions`;
   const description = category?.description || settings.blog_description;
   const canonicalUrl = category
-    ? resolveAbsoluteUrl(siteUrl, `/blog/category/${category.slug}`)
-    : resolveAbsoluteUrl(siteUrl, '/blog');
+    ? resolveAbsoluteUrl(siteUrl, `/works/category/${category.slug}`)
+    : resolveAbsoluteUrl(siteUrl, '/works');
   const defaultOgImage = resolveAbsoluteUrl(siteUrl, '/assets/brochure/akamai_summit.jpg');
 
   const jsonLd: unknown[] = [
     {
       '@context': 'https://schema.org',
-      '@type': 'Blog',
+      '@type': 'CollectionPage',
       name: baseTitle,
       description,
       url: canonicalUrl,
@@ -314,8 +324,8 @@ export function buildBlogIndexMeta(
         {
           '@type': 'ListItem',
           position: 2,
-          name: 'Blog',
-          item: resolveAbsoluteUrl(siteUrl, '/blog'),
+          name: 'Works',
+          item: resolveAbsoluteUrl(siteUrl, '/works'),
         },
         ...(category
           ? [
@@ -406,8 +416,8 @@ export function buildArticleMeta(
         {
           '@type': 'ListItem',
           position: 2,
-          name: 'Blog',
-          item: resolveAbsoluteUrl(siteUrl, '/blog'),
+          name: 'Works',
+          item: resolveAbsoluteUrl(siteUrl, '/works'),
         },
         {
           '@type': 'ListItem',
@@ -517,18 +527,17 @@ export function buildSitemapXml(
     '/',
     '/about',
     '/services',
-    '/blog',
+    '/works',
     '/contact',
     '/gifting',
-    '/downloads',
     '/booking',
   ];
 
   const entries: string[] = staticUrls.map(
     (path) => `  <url>
     <loc>${escapeHtml(`${base}${path === '/' ? '' : path}`)}</loc>
-    <changefreq>${path === '/blog' ? 'daily' : 'weekly'}</changefreq>
-    <priority>${path === '/' ? '1.0' : path === '/services' || path === '/blog' ? '0.9' : '0.8'}</priority>
+    <changefreq>${path === '/works' ? 'daily' : 'weekly'}</changefreq>
+    <priority>${path === '/' ? '1.0' : path === '/services' || path === '/works' ? '0.9' : '0.8'}</priority>
   </url>`,
   );
 
@@ -542,7 +551,7 @@ export function buildSitemapXml(
 
   for (const cat of categories) {
     entries.push(`  <url>
-    <loc>${escapeHtml(`${base}/blog/category/${cat.slug}`)}</loc>
+    <loc>${escapeHtml(`${base}/works/category/${cat.slug}`)}</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>`);

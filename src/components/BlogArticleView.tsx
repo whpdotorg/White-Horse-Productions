@@ -132,23 +132,23 @@ export const BlogArticleView: React.FC<BlogArticleViewProps> = ({
     return (
       <section className="mx-auto max-w-3xl px-6 py-24 text-center">
         <p className="text-xs font-medium uppercase tracking-[0.22em] text-[#D4AF37]">
-          BLOG &amp; UPDATES
+          WORKS &amp; UPDATES
         </p>
         <h1 className="mt-3 font-display text-4xl font-semibold text-[#F4F6FA]">
           Article Not Found
         </h1>
         <p className="mt-4 text-sm text-[#A3B1C6]">
-          This article may have been unpublished, archived, or its preview link may have expired.
+          This entry may have been unpublished, archived, or its preview link may have expired.
         </p>
         <a
-          href="/blog"
+          href="/works"
           onClick={(e) => {
             e.preventDefault();
             onBackToBlog(null);
           }}
           className="mt-8 inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#D4AF37] px-6 text-sm font-semibold text-[#060911] transition-colors hover:bg-[#E7C65A]"
         >
-          <ArrowLeft className="h-4 w-4" /> Return to Blog
+          <ArrowLeft className="h-4 w-4" /> Return to Works
         </a>
       </section>
     );
@@ -181,20 +181,20 @@ export const BlogArticleView: React.FC<BlogArticleViewProps> = ({
           </a>
           <span>/</span>
           <a
-            href="/blog"
+            href="/works"
             onClick={(e) => {
               e.preventDefault();
               onBackToBlog(null);
             }}
             className="transition-colors hover:text-[#E7C65A]"
           >
-            Blog
+            Works
           </a>
           {post.categories[0] && (
             <>
               <span>/</span>
               <a
-                href={`/blog/category/${encodeURIComponent(post.categories[0].slug)}`}
+                href={`/works/category/${encodeURIComponent(post.categories[0].slug)}`}
                 onClick={(e) => {
                   e.preventDefault();
                   onBackToBlog(post.categories[0].slug);
@@ -400,7 +400,7 @@ export const BlogArticleView: React.FC<BlogArticleViewProps> = ({
               Related Articles
             </h2>
             <a
-              href="/blog"
+              href="/works"
               onClick={(e) => {
                 e.preventDefault();
                 onBackToBlog(null);

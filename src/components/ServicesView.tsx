@@ -50,9 +50,11 @@ export const ServicesView: React.FC<ServicesViewProps> = ({
               className="group relative block aspect-[4/3] w-full overflow-hidden rounded-lg border border-white/10 bg-[#0b1120] transition-[border-color] duration-200 hover:border-[#D4AF37]/65 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] sm:rounded-xl"
             >
               <picture className="block h-full w-full">
-                <source type="image/webp" srcSet={service.image} />
+                {service.image.endsWith('.webp') && (
+                  <source type="image/webp" srcSet={service.image} />
+                )}
                 <img
-                  src={service.fallbackImage}
+                  src={service.fallbackImage || service.image}
                   alt={service.imageAlt}
                   width={960}
                   height={720}

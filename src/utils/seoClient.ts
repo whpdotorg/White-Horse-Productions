@@ -66,7 +66,7 @@ export const STATIC_ROUTE_META: Record<
   services: {
     title: 'What We Do — Event Management & Production Services | White Horse Productions',
     description:
-      'Complete event management and production solutions including artist management, brand identity, LED display and AV, technical execution, pyrotechnics, video production, hospitality, logistics, and weddings.',
+      'Complete event management and production solutions including corporate gifting, artist management, brand identity, LED display and AV, technical execution, pyrotechnics, video production, hospitality, and logistics.',
     canonicalPath: '/services',
     ogImage: '/assets/services/event-management.jpg',
   },
@@ -83,13 +83,6 @@ export const STATIC_ROUTE_META: Record<
       'Bespoke executive hampers, sustainable bamboo and cork delegate sets, and festive copperware gifting tailored for corporate conferences and VIP guests.',
     canonicalPath: '/gifting',
     ogImage: '/assets/brochure/gifting/executive_hamper.jpg',
-  },
-  downloads: {
-    title: 'Company Brochure & Report Books — White Horse Productions',
-    description:
-      'Download the official White Horse Productions 32-page capabilities brochure, corporate stage report books, and international MICE operations dossier.',
-    canonicalPath: '/downloads',
-    ogImage: '/assets/brochure/covers/cover_1.jpg',
   },
   booking: {
     title: 'Consultation & Date Hold Booking — White Horse Productions',

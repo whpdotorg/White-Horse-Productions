@@ -19,7 +19,7 @@ export const NotFoundView: React.FC<NotFoundViewProps> = ({onNavigate}) => {
       </h1>
       <p className="mt-4 text-sm leading-relaxed text-[#A3B1C6]">
         The requested URL could not be found on White Horse Productions. Return to the homepage or
-        explore our services and studio blog.
+        explore our services and recent works.
       </p>
       <div className="mt-8 flex flex-wrap justify-center gap-3">
         <a

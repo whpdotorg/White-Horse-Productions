@@ -56,6 +56,14 @@ function estimateReadTime(contentJson: unknown): string {
   }
 }
 
+function resolveWorksTitle(rawTitle?: string | null): string {
+  const cleaned = (rawTitle || '').trim();
+  if (!cleaned || /^white horse productions blog$/i.test(cleaned)) {
+    return 'Works';
+  }
+  return cleaned.replace(/\bBlog\b/g, 'Works');
+}
+
 export const BlogListView: React.FC<BlogListViewProps> = ({
   initialCategorySlug = null,
   onOpenArticle,
@@ -121,18 +129,18 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
           setTotalPages(data.totalPages ?? 1);
           if (data.settings) {
             setSettings(data.settings);
-            const blogTitle = data.settings.blog_title || 'White Horse Productions Blog';
-            const blogDescription =
+            const worksTitle = resolveWorksTitle(data.settings.blog_title);
+            const worksDescription =
               data.settings.blog_description ||
-              'Articles, company news, announcements, and event planning updates from White Horse Productions.';
+              'Selected event highlights, production stories, and updates from White Horse Productions.';
             applyClientMeta({
               title: activeCategory
-                ? `${activeCategory.replace(/-/g, ' ')} — ${blogTitle}`
-                : `${blogTitle} — White Horse Productions`,
-              description: blogDescription,
+                ? `${activeCategory.replace(/-/g, ' ')} — ${worksTitle} | White Horse Productions`
+                : `${worksTitle} — White Horse Productions`,
+              description: worksDescription,
               canonicalPath: activeCategory
-                ? `/blog/category/${encodeURIComponent(activeCategory)}`
-                : '/blog',
+                ? `/works/category/${encodeURIComponent(activeCategory)}`
+                : '/works',
               ogImage: data.posts?.[0]?.featured_image?.url || undefined,
             });
           }
@@ -140,7 +148,7 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
       )
       .catch((err) => {
         if (!active) return;
-        setError(err instanceof Error ? err.message : 'Failed to load blog posts.');
+        setError(err instanceof Error ? err.message : 'Failed to load works.');
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -177,17 +185,17 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
         <div className="flex flex-col gap-6 border-b border-[#1b2844] pb-10 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <p className="text-xs font-medium uppercase tracking-[0.22em] text-[#D4AF37]">
-              BLOG &amp; UPDATES
+              WORKS &amp; UPDATES
             </p>
             <h1 className="mt-3 font-display text-4xl font-semibold tracking-tight text-[#F4F6FA] sm:text-5xl [text-wrap:balance]">
               {activeCategoryObj
                 ? activeCategoryObj.name
-                : settings?.blog_title || 'White Horse Productions Blog'}
+                : resolveWorksTitle(settings?.blog_title)}
             </h1>
             <p className="mt-4 max-w-2xl text-sm leading-relaxed text-[#A3B1C6] sm:text-base">
               {activeCategoryObj?.description ||
                 settings?.blog_description ||
-                'Articles, company news, announcements, and event planning updates from our Bengaluru and international production teams.'}
+                'Production stories, event highlights, and updates from our Bengaluru and international production teams.'}
             </p>
           </div>
 
@@ -203,8 +211,8 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
                   setPage(1);
                 }
               }}
-              placeholder="Search articles, news & updates..."
-              aria-label="Search blog articles"
+              placeholder="Search works, highlights & updates..."
+              aria-label="Search works"
               className="h-11 w-full rounded-lg border border-[#1d2b48] bg-[#0b1120] pr-10 pl-10 text-sm text-[#F4F6FA] placeholder-[#6C7C96] transition-colors focus:border-[#D4AF37] focus:outline-none"
             />
             {searchInput && (
@@ -227,7 +235,7 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
         {/* Category Filter Bar */}
         <div className="mt-6 flex items-center gap-2 overflow-x-auto pb-2">
           <a
-            href="/blog"
+            href="/works"
             onClick={(e) => {
               e.preventDefault();
               handleCategoryClick(null);
@@ -238,7 +246,7 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
                 : 'border-transparent text-[#A3B1C6] hover:text-[#F4F6FA]'
             }`}
           >
-            All Articles
+            All Works
           </a>
           {categories
             .filter((c) => (c.post_count ?? 0) > 0 || c.slug === activeCategory)
@@ -247,7 +255,7 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
               return (
                 <a
                   key={cat.id}
-                  href={`/blog/category/${encodeURIComponent(cat.slug)}`}
+                  href={`/works/category/${encodeURIComponent(cat.slug)}`}
                   onClick={(e) => {
                     if (e.metaKey || e.ctrlKey || e.shiftKey) return;
                     e.preventDefault();
@@ -291,13 +299,13 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
             </div>
             <h2 className="font-display text-2xl font-semibold text-[#F4F6FA]">
               {searchQuery || activeCategory
-                ? 'No matching articles found'
-                : 'No blog posts published yet'}
+                ? 'No matching works found'
+                : 'No works published yet'}
             </h2>
             <p className="mt-2 text-sm text-[#A3B1C6]">
               {searchQuery || activeCategory
-                ? 'Try clearing your search or category filter to view all published articles.'
-                : 'Published news, announcements, and articles will appear here shortly.'}
+                ? 'Try clearing your search or category filter to view all published works.'
+                : 'Published event highlights, production stories, and updates will appear here shortly.'}
             </p>
             {(searchQuery || activeCategory) && (
               <button
@@ -381,7 +389,7 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
               </article>
             )}
 
-            {/* 3-Column Blog Article Cards */}
+            {/* 3-Column Works Cards */}
             {gridPosts.length > 0 && (
               <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
                 {gridPosts.map((post) => (
@@ -416,7 +424,7 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
                         <div>
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
                             <span className="font-medium text-[#D4AF37]">
-                              {post.categories[0]?.name || 'Blog'}
+                              {post.categories[0]?.name || 'Works'}
                             </span>
                             <span aria-hidden="true" className="text-[#6C7C96]">
                               ·

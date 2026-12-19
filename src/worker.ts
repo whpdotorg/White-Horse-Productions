@@ -126,7 +126,7 @@ async function handleLegacyStudioEndpoints(request: Request): Promise<Response |
       '',
       `Warm regards,`,
       `White Horse Productions`,
-      `+91 93431 11115 · whitehorseproductions@gmail.com`,
+      `+91 93431 11115 · whitehorseproductions868@gmail.com · whpdotorg@gmail.com`,
     ].join('\n');
 
     return jsonOut(
@@ -136,7 +136,7 @@ async function handleLegacyStudioEndpoints(request: Request): Promise<Response |
           messageId: `<${reference.toLowerCase()}.${Date.now()}@mail.whitehorseproductions.org>`,
           reference,
           to: email,
-          from: 'White Horse Productions <whitehorseproductions@gmail.com>',
+          from: 'White Horse Productions <whitehorseproductions868@gmail.com>',
           subject: `Production Hold Confirmed — ${eventType} (${reference})`,
           sentAt: createdAt,
           slaWindow: 'Consultation slot locked · Venue & stage dossier in preparation',
@@ -207,7 +207,7 @@ async function handleLegacyStudioEndpoints(request: Request): Promise<Response |
       '',
       `Warm regards,`,
       `White Horse Productions`,
-      `+91 93431 11115 · whitehorseproductions@gmail.com`,
+      `+91 93431 11115 · whitehorseproductions868@gmail.com · whpdotorg@gmail.com`,
     ].join('\n');
 
     return jsonOut(
@@ -217,7 +217,7 @@ async function handleLegacyStudioEndpoints(request: Request): Promise<Response |
           messageId: `<${reference.toLowerCase()}.${Date.now()}@mail.whitehorseproductions.org>`,
           reference,
           to: email,
-          from: 'White Horse Productions <whitehorseproductions@gmail.com>',
+          from: 'White Horse Productions <whitehorseproductions868@gmail.com>',
           subject: `Enquiry Confirmation — ${inquiry.inquiryType} (${reference})`,
           sentAt: createdAt,
           slaWindow: 'Enquiry logged · Bengaluru production desk reply within 1 business day',
@@ -276,6 +276,18 @@ export default {
     }
 
     const p = url.pathname.replace(/\/+$/, '') || '/';
+
+    // Permanent redirects from legacy /blog listing URLs to /works (preserving /blog/:slug articles)
+    if (method === 'GET' && p === '/blog') {
+      const target = new URL(`/works${url.search}`, url.origin);
+      return Response.redirect(target.toString(), 301);
+    }
+    if (method === 'GET' && p.startsWith('/blog/category/')) {
+      const rest = p.slice('/blog/category/'.length);
+      const target = new URL(`/works/category/${rest}${url.search}`, url.origin);
+      return Response.redirect(target.toString(), 301);
+    }
+
     const isHtmlNavigation =
       method === 'GET' &&
       (p === '/' ||
@@ -285,6 +297,8 @@ export default {
         p.startsWith('/services/') ||
         p === '/portfolio' ||
         p.startsWith('/portfolio/') ||
+        p === '/works' ||
+        p.startsWith('/works/') ||
         p === '/blog' ||
         p.startsWith('/blog/') ||
         p === '/contact' ||

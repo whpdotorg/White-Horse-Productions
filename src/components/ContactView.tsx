@@ -1,7 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import {
   AlertCircle,
-  FileText,
   Mail,
   MapPin,
   MessageCircle,
@@ -18,10 +17,7 @@ interface ContactViewProps {
   onClearPrefill?: () => void;
 }
 
-const EVENT_TYPE_OPTIONS = [
-  ...SERVICES_CATALOG.map((service) => service.title),
-  'Corporate Gifting & Custom Hampers',
-];
+const EVENT_TYPE_OPTIONS = SERVICES_CATALOG.map((service) => service.title);
 
 export const ContactView: React.FC<ContactViewProps> = ({prefill, onClearPrefill}) => {
   const [name, setName] = useState('');
@@ -118,7 +114,7 @@ export const ContactView: React.FC<ContactViewProps> = ({prefill, onClearPrefill
       </div>
 
       <div className="mt-12 grid gap-10 lg:grid-cols-12">
-        {/* Left: Bengaluru Office, Direct Phone/Email/WhatsApp & Brochure */}
+        {/* Left: Bengaluru Office & Direct Phone/Email/WhatsApp */}
         <div className="space-y-6 lg:col-span-5">
           <div className="rounded-2xl border border-[#1b2844] bg-[#0b1120] p-6 sm:p-7">
             <h2 className="font-display text-2xl font-semibold text-[#F4F6FA]">
@@ -155,14 +151,19 @@ export const ContactView: React.FC<ContactViewProps> = ({prefill, onClearPrefill
 
               <div className="flex items-start gap-3 border-t border-[#1b2844] pt-4">
                 <Mail className="mt-0.5 h-4 w-4 shrink-0 text-[#D4AF37]" />
-                <div>
+                <div className="min-w-0">
                   <p className="text-sm font-medium text-[#F4F6FA]">Email</p>
-                  <a
-                    href={`mailto:${COMPANY_INFO.email}`}
-                    className="mt-1 inline-block text-xs text-[#CBD5E1] hover:text-[#E7C65A]"
-                  >
-                    {COMPANY_INFO.email}
-                  </a>
+                  <div className="mt-1 space-y-1">
+                    {COMPANY_INFO.emails.map((addr) => (
+                      <a
+                        key={addr}
+                        href={`mailto:${addr}`}
+                        className="block break-all text-xs text-[#CBD5E1] hover:text-[#E7C65A]"
+                      >
+                        {addr}
+                      </a>
+                    ))}
+                  </div>
                 </div>
               </div>
 
@@ -185,26 +186,6 @@ export const ContactView: React.FC<ContactViewProps> = ({prefill, onClearPrefill
             </div>
           </div>
 
-          <div className="rounded-2xl border border-[#1b2844] bg-[#0b1120] p-6 sm:p-7">
-            <div className="flex items-center gap-2.5">
-              <FileText className="h-4 w-4 text-[#D4AF37]" />
-              <h3 className="font-display text-xl font-semibold text-[#F4F6FA]">
-                Official Company Brochure
-              </h3>
-            </div>
-            <p className="mt-2 text-xs leading-relaxed text-[#A3B1C6]">
-              Review our complete 32-page capabilities deck covering MICE execution, transport
-              fleets, stage designs, and event production services.
-            </p>
-            <a
-              href={COMPANY_INFO.brochurePath}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-4 inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-[#D4AF37]/40 bg-[#D4AF37]/10 px-4 py-2 text-xs font-medium text-[#E7C65A] transition-colors hover:bg-[#D4AF37]/20"
-            >
-              Open Brochure PDF
-            </a>
-          </div>
         </div>
 
         {/* Right: 9-Field Event Enquiry Form + Automated Confirmation Receipt */}

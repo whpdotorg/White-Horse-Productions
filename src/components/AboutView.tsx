@@ -22,11 +22,11 @@ function splitParagraphs(text: string): string[] {
 const ROUTE_BY_PATH: Record<string, PageRoute> = {
   '/': 'home',
   '/services': 'services',
-  '/blog': 'blog',
+  '/works': 'works',
+  '/blog': 'works',
   '/about': 'about',
   '/contact': 'contact',
   '/gifting': 'gifting',
-  '/downloads': 'downloads',
   '/booking': 'booking',
 };
 
@@ -120,9 +120,12 @@ export const AboutView: React.FC<AboutViewProps> = ({onNavigate}) => {
             </div>
           ) : (
             <div className="mx-auto max-w-3xl text-center">
-              <p className="inline-flex items-center justify-center gap-2 text-[11px] font-medium uppercase tracking-[0.22em] text-[#D4AF37] sm:text-xs">
-                <BrandLogo variant="emblem" size="eyebrow" decorative />
-                <span>{content.intro_eyebrow}</span>
+              <div className="mb-6 flex justify-center sm:mb-8">
+                <BrandLogo variant="full" size="hero" priority />
+              </div>
+
+              <p className="text-[11px] font-medium uppercase tracking-[0.22em] text-[#D4AF37] sm:text-xs">
+                {content.intro_eyebrow}
               </p>
 
               <h1 className="mt-4 font-display text-[clamp(2.3rem,5.8vw,4.1rem)] font-semibold leading-[1.06] tracking-[-0.02em] text-[#F4F6FA] [text-wrap:balance]">

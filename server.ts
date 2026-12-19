@@ -363,7 +363,7 @@ async function createServer() {
       `Warm regards,`,
       `White Horse Productions`,
       `Ground Floor, KSCMF Guest House Building, #8 Cunningham Road, Bangalore`,
-      `+91 93431 11115 · whitehorseproductions@gmail.com`,
+      `+91 93431 11115 · whitehorseproductions868@gmail.com · whpdotorg@gmail.com`,
     ].join('\n');
 
     res.status(201).json({
@@ -372,7 +372,7 @@ async function createServer() {
         messageId,
         reference,
         to: email,
-        from: 'White Horse Productions <whitehorseproductions@gmail.com>',
+        from: 'White Horse Productions <whitehorseproductions868@gmail.com>',
         subject: `Production Hold Confirmed — ${eventType} (${reference})`,
         sentAt: createdAt,
         slaWindow: 'Consultation slot locked · Venue & stage dossier in preparation',
@@ -446,7 +446,7 @@ async function createServer() {
       `Warm regards,`,
       `White Horse Productions`,
       `Ground Floor, KSCMF Guest House Building, #8 Cunningham Road, Bangalore`,
-      `+91 93431 11115 · whitehorseproductions@gmail.com`,
+      `+91 93431 11115 · whitehorseproductions868@gmail.com · whpdotorg@gmail.com`,
     ].join('\n');
 
     res.status(201).json({
@@ -455,7 +455,7 @@ async function createServer() {
         messageId,
         reference,
         to: email,
-        from: 'White Horse Productions <whitehorseproductions@gmail.com>',
+        from: 'White Horse Productions <whitehorseproductions868@gmail.com>',
         subject: `Enquiry Confirmation — ${inquiry.inquiryType} (${reference})`,
         sentAt: createdAt,
         slaWindow: 'Enquiry logged · Bengaluru production desk reply within 1 business day',
@@ -465,6 +465,24 @@ async function createServer() {
   });
 
   const isProd = process.env.NODE_ENV === 'production';
+
+  // Permanent redirects from legacy /blog listing URLs to /works (preserving /blog/:slug articles)
+  app.use((req, res, next) => {
+    if (req.method !== 'GET') return next();
+    const clean = req.path.replace(/\/+$/, '') || '/';
+    const qIndex = req.originalUrl.indexOf('?');
+    const qs = qIndex >= 0 ? req.originalUrl.slice(qIndex) : '';
+    if (clean === '/blog') {
+      res.redirect(301, `/works${qs}`);
+      return;
+    }
+    if (clean.startsWith('/blog/category/')) {
+      const rest = clean.slice('/blog/category/'.length);
+      res.redirect(301, `/works/category/${rest}${qs}`);
+      return;
+    }
+    next();
+  });
 
   const shouldInjectSeo = (reqPath: string, hostHeader?: string): boolean => {
     const host = (hostHeader || '').toLowerCase();
@@ -478,6 +496,8 @@ async function createServer() {
       clean.startsWith('/services/') ||
       clean === '/portfolio' ||
       clean.startsWith('/portfolio/') ||
+      clean === '/works' ||
+      clean.startsWith('/works/') ||
       clean === '/blog' ||
       clean.startsWith('/blog/') ||
       clean === '/contact' ||

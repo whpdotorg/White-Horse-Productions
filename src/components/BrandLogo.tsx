@@ -12,6 +12,7 @@ export const BRAND_ASSETS = {
 export type BrandLogoVariant = 'full' | 'emblem';
 
 export type BrandLogoSize =
+  | 'hero'
   | 'header'
   | 'header-mobile'
   | 'footer'
@@ -31,6 +32,7 @@ interface BrandLogoProps {
 }
 
 const SIZE_CLASSES: Record<BrandLogoSize, string> = {
+  hero: 'h-36 w-auto sm:h-48 md:h-56 lg:h-64',
   header: 'h-12 w-auto sm:h-[54px]',
   'header-mobile': 'h-10 w-auto',
   footer: 'h-20 w-auto sm:h-24',
@@ -54,7 +56,8 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   className = '',
 }) => {
   const isEmblem = variant === 'emblem';
-  const useLarge = size === 'footer' || size === 'auth' || size === 'loading';
+  const useLarge =
+    size === 'hero' || size === 'footer' || size === 'auth' || size === 'loading';
 
   const webpSrc = isEmblem
     ? BRAND_ASSETS.emblemWebp

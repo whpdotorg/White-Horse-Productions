@@ -10,11 +10,10 @@ interface FooterProps {
 const FOOTER_LINKS: {id: PageRoute; href: string; label: string}[] = [
   {id: 'home', href: '/', label: 'Home'},
   {id: 'services', href: '/services', label: 'Services'},
-  {id: 'blog', href: '/blog', label: 'Blog'},
+  {id: 'works', href: '/works', label: 'Works'},
   {id: 'about', href: '/about', label: 'About'},
   {id: 'contact', href: '/contact', label: 'Contact'},
   {id: 'gifting', href: '/gifting', label: 'Corporate Gifting'},
-  {id: 'downloads', href: '/downloads', label: 'Report Books & Brochure'},
   {id: 'booking', href: '/booking', label: 'Consultation Booking'},
 ];
 
@@ -64,16 +63,6 @@ export const Footer: React.FC<FooterProps> = ({onNavigate}) => {
                   </a>
                 </li>
               ))}
-              <li>
-                <a
-                  href={COMPANY_INFO.brochurePath}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="transition-colors hover:text-[#E7C65A]"
-                >
-                  Official Brochure (PDF)
-                </a>
-              </li>
             </ul>
           </div>
 
@@ -89,14 +78,16 @@ export const Footer: React.FC<FooterProps> = ({onNavigate}) => {
                   {COMPANY_INFO.phone}
                 </a>
               </p>
-              <p>
-                <a
-                  href={`mailto:${COMPANY_INFO.email}`}
-                  className="text-xs text-[#CBD5E1] hover:text-[#E7C65A]"
-                >
-                  {COMPANY_INFO.email}
-                </a>
-              </p>
+              {COMPANY_INFO.emails.map((addr) => (
+                <p key={addr}>
+                  <a
+                    href={`mailto:${addr}`}
+                    className="break-all text-xs text-[#CBD5E1] hover:text-[#E7C65A]"
+                  >
+                    {addr}
+                  </a>
+                </p>
+              ))}
               <p>
                 <a
                   href="https://wa.me/919343111115"

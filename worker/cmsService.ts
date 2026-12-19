@@ -354,7 +354,7 @@ export async function getBlogSettings(db: CmsD1Database): Promise<BlogSettings> 
   const map = new Map(rows.results.map((r) => [r.key, r.value]));
   const parsedPerPage = Number(map.get('posts_per_page') ?? 9);
   return {
-    blog_title: map.get('blog_title') || 'White Horse Productions Blog',
+    blog_title: map.get('blog_title') || 'White Horse Productions Works',
     blog_description:
       map.get('blog_description') ||
       'Production stories, stage architecture insights, and event management dispatches from White Horse Productions.',

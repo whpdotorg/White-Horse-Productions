@@ -1,5 +1,5 @@
 import React, {useMemo, useRef, useState} from 'react';
-import {AlertCircle, ArrowRight, Check, Download, Gift, Send} from 'lucide-react';
+import {AlertCircle, ArrowRight, Check, Gift, Send} from 'lucide-react';
 import {GIFTING_COLLECTIONS, GIFTING_PILLARS} from '../data/productions.ts';
 import type {EmailConfirmation, GiftingCategory} from '../types.ts';
 import {EmailConfirmationCard} from './EmailConfirmationCard.tsx';
@@ -67,7 +67,7 @@ export const GiftingView: React.FC = () => {
           name,
           email,
           company,
-          inquiryType: 'Corporate Gifting & Custom Hampers',
+          inquiryType: 'Corporate Gifting',
           eventDate: deliveryWindow || 'Flexible Delivery Window',
           message: compiledMessage,
         }),
@@ -110,14 +110,6 @@ export const GiftingView: React.FC = () => {
           </p>
         </div>
 
-        <a
-          href="/assets/downloads/whp_gifting_testimonials_report_book.pdf"
-          download="WHP_Corporate_Gifting_Catalogue.pdf"
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#D4AF37]/45 bg-[#D4AF37]/10 px-5 py-2.5 text-xs font-medium text-[#E7C65A] transition-colors hover:bg-[#D4AF37]/20 whitespace-nowrap shrink-0"
-        >
-          <Download className="h-4 w-4" />
-          Download Gifting Catalogue (PDF)
-        </a>
       </div>
 
       {/* Category Filters */}

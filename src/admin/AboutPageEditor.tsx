@@ -146,7 +146,7 @@ export const AboutPageEditor: React.FC<AboutPageEditorProps> = ({onNotify, onDir
     media: MediaRecord | null,
     aspectClass: string,
     fallbackPreviewUrl?: string,
-    fallbackLabel = 'Default brochure photograph',
+    fallbackLabel = 'Default photograph',
   ) => (
     <div className="space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">

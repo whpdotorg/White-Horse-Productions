@@ -118,7 +118,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
       </section>
 
-      {/* 2. Latest Insights & Updates (hidden when no published blog posts exist) */}
+      {/* 2. Latest Works & Updates (hidden when no published works exist) */}
       {!postsLoading && posts.length > 0 && (
         <section
           aria-labelledby="latest-insights-heading"
@@ -127,29 +127,29 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <div className="flex flex-wrap items-end justify-between gap-6">
             <div className="max-w-2xl">
               <p className="text-xs font-medium uppercase tracking-[0.22em] text-[#D4AF37]">
-                Blog &amp; Updates
+                Works &amp; Updates
               </p>
               <h2
                 id="latest-insights-heading"
                 className="mt-2 font-display text-3xl font-semibold text-[#F4F6FA] sm:text-4xl [text-wrap:balance]"
               >
-                Latest Insights &amp; Updates
+                Latest Works &amp; Updates
               </h2>
               <p className="mt-3 text-sm leading-relaxed text-[#A3B1C6] sm:text-base">
-                News, event highlights and perspectives from White Horse Productions.
+                Event highlights, production stories and updates from White Horse Productions.
               </p>
             </div>
 
             <a
-              href="/blog"
+              href="/works"
               onClick={(e) => {
                 if (e.metaKey || e.ctrlKey || e.shiftKey) return;
                 e.preventDefault();
-                onNavigate('blog');
+                onNavigate('works');
               }}
               className="inline-flex min-h-[40px] items-center gap-2 text-sm font-medium text-[#E7C65A] transition-colors hover:text-[#F4F6FA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] whitespace-nowrap shrink-0"
             >
-              View All Blog Posts
+              View All Works
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </a>
           </div>
@@ -157,7 +157,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <div className={gridClass}>
             {posts.map((post) => {
               const articleHref = `/blog/${encodeURIComponent(post.slug)}`;
-              const categoryLabel = post.categories?.[0]?.name || 'Blog';
+              const categoryLabel = post.categories?.[0]?.name || 'Works';
               const dateIso = post.published_at || post.created_at;
 
               return (

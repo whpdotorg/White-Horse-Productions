@@ -101,7 +101,7 @@ export const SERVICES_CATALOG: ServiceItem[] = [
       'Event naming, theme articulation, and visual identity guidelines',
       'Stage graphics, title cards, keynote templates, and motion lockups',
       'Wayfinding systems, directional signage, and branded venue zoning',
-      'Consistent application across invitations, lanyards, dossiers, and gifting',
+      'Consistent application across invitations, lanyards, event kits, and gifting',
     ],
     idealFor: [
       'Flagship Leadership Series & Forums',
@@ -117,6 +117,44 @@ export const SERVICES_CATALOG: ServiceItem[] = [
       {
         src: '/assets/brochure/oppo_luminous_launch.jpg',
         alt: 'Custom campaign stage environment aligned with product launch identity',
+      },
+    ],
+  },
+  {
+    slug: 'corporate-gifting',
+    title: 'Corporate Gifting',
+    shortTitle: 'Corporate Gifting',
+    image: '/assets/brochure/gifting/eco_sustainable_hamper.jpg',
+    fallbackImage: '/assets/brochure/gifting/eco_sustainable_hamper.jpg',
+    imageAlt: 'Curated eco-friendly corporate gifting hamper with cork accessories, jute bag, and stationery',
+    summary:
+      'Thoughtfully curated corporate gifts that strengthen relationships and create lasting impressions—from customised merchandise and employee appreciation kits to festive hampers and premium business gifts.',
+    overview:
+      'Thoughtfully curated corporate gifts that strengthen relationships and create lasting impressions. From customised merchandise and employee appreciation kits to festive hampers and premium business gifts, we help organisations deliver meaningful gifting experiences with tailored branding, refined packaging, and dependable bulk fulfilment.',
+    deliverables: [
+      'Customised corporate hampers, executive gift sets, and curated delegate welcome kits',
+      'Employee appreciation kits, onboarding boxes, and milestone recognition gifts',
+      'Eco-friendly and sustainable merchandise featuring bamboo, cork, and jute accessories',
+      'Festive hampers, custom logo branding, presentation packaging, and multi-city delivery',
+    ],
+    idealFor: [
+      'Client Appreciation & Executive Relationships',
+      'Employee Recognition & Onboarding Programs',
+      'Conferences, Summits & Delegate Welcome Kits',
+      'Festive Celebrations & Corporate Milestones',
+    ],
+    gallery: [
+      {
+        src: '/assets/brochure/gifting/executive_hamper.jpg',
+        alt: 'Personalized executive leatherette travel hamper and branded gift box',
+      },
+      {
+        src: '/assets/brochure/gifting/festive_copper_box.jpg',
+        alt: 'Festive corporate hamper with hammered copper tumblers and scented candle',
+      },
+      {
+        src: '/assets/brochure/gifting/bamboo_stationery.jpg',
+        alt: 'Custom laser-engraved bamboo notebook and eco-friendly corporate stationery set',
       },
     ],
   },
@@ -219,40 +257,6 @@ export const SERVICES_CATALOG: ServiceItem[] = [
       {
         src: '/assets/brochure/gifting/festive_copper_box.jpg',
         alt: 'Curated festive copperware hospitality gift box',
-      },
-    ],
-  },
-  {
-    slug: 'ip-curation',
-    title: 'IP Curation',
-    shortTitle: 'IP Curation',
-    image: '/assets/services/ip-curation.webp',
-    fallbackImage: '/assets/services/ip-curation.jpg',
-    imageAlt: 'Illuminated signature stage environment curated for a live event IP',
-    summary:
-      'Original event property development, signature show formats, programming architecture, and recurring annual franchise execution.',
-    overview:
-      'We partner with brands, associations, and institutions to turn bold ideas into signature recurring properties. From initial format design and audience journey mapping to stage language, annual programming calendars, and multi-edition production consistency, we help build enduring event IPs.',
-    deliverables: [
-      'Original event concept development, format structure, and edition blueprints',
-      'Signature stage architecture and recurring visual identity systems',
-      'Annual programming schedules combining content, awards, and live entertainment',
-      'Turnkey multi-city and multi-year production continuity',
-    ],
-    idealFor: [
-      'Annual Industry Leadership Forums',
-      'Signature Brand Festivals & Concerts',
-      'Recurring Award & Recognition Shows',
-      'Cultural & Tourism Showcase Properties',
-    ],
-    gallery: [
-      {
-        src: '/assets/brochure/concert_light_array.jpg',
-        alt: 'Warm architectural lighting rig framing a live concert IP stage',
-      },
-      {
-        src: '/assets/brochure/live_confetti_concert.jpg',
-        alt: 'Packed outdoor festival audience during signature live finale',
       },
     ],
   },
@@ -423,40 +427,6 @@ export const SERVICES_CATALOG: ServiceItem[] = [
       {
         src: '/assets/brochure/vivo_v25_unveil.jpg',
         alt: 'Red-carpet interview capture and media wall filming',
-      },
-    ],
-  },
-  {
-    slug: 'wedding-planning-and-execution',
-    title: 'Wedding Planning & Execution',
-    shortTitle: 'Wedding Planning',
-    image: '/assets/services/wedding-planning-and-execution.webp',
-    fallbackImage: '/assets/services/wedding-planning-and-execution.jpg',
-    imageAlt: 'Candlelit outdoor banquet dining tables prepared for a luxury wedding reception',
-    summary:
-      'Thoughtfully planned weddings and milestone celebrations covering venue sourcing, décor styling, sangeet production, hospitality, and guest logistics.',
-    overview:
-      'Whether hosting an intimate heritage courtyard ceremony or a grand multi-day celebration, we coordinate venue contracting, floral and lighting aesthetics, sangeet stage production, entertainment booking, guest hospitality, and airport transfers so families stay fully present in every moment.',
-    deliverables: [
-      'Venue scouting across heritage resorts, luxury hotels, and outdoor estates',
-      'Décor direction, mandap and reception staging, and warm ambient lighting',
-      'Sangeet AV production, live bands, DJs, and cold-pyro couple entry cues',
-      'Guest RSVP desks, hotel blocks, airport fleets, and bespoke welcome hampers',
-    ],
-    idealFor: [
-      'Destination & Heritage Resort Weddings',
-      'Sangeet, Cocktail & Reception Nights',
-      'Traditional Multi-Day Ceremonies',
-      'Milestone Family Celebrations',
-    ],
-    gallery: [
-      {
-        src: '/assets/brochure/concert_light_array.jpg',
-        alt: 'Warm golden stage lighting design adapted for evening sangeet celebrations',
-      },
-      {
-        src: '/assets/brochure/gifting/festive_copper_box.jpg',
-        alt: 'Curated traditional gift boxes for wedding guests and family welcomes',
       },
     ],
   },

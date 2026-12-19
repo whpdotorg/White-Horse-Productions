@@ -2,10 +2,9 @@ export type PageRoute =
   | 'home'
   | 'about'
   | 'services'
-  | 'blog'
+  | 'works'
   | 'contact'
   | 'gifting'
-  | 'downloads'
   | 'booking';
 
 export type PortfolioCategory =
@@ -32,27 +31,6 @@ export interface GiftingCollection {
   summary: string;
   includedItems: string[];
   customizationOptions: string;
-}
-
-export type ReportBookCategory =
-  | 'All'
-  | 'Company Brochure'
-  | 'Event Report Books'
-  | 'MICE & Services';
-
-export interface ReportBook {
-  id: string;
-  title: string;
-  subtitle: string;
-  category: Exclude<ReportBookCategory, 'All'>;
-  pages: number;
-  fileSize: string;
-  edition: string;
-  coverImage: string;
-  pdfUrl: string;
-  fileName: string;
-  summary: string;
-  contents: string[];
 }
 
 export interface PortfolioProject {

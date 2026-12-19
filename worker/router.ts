@@ -146,6 +146,7 @@ export async function handleCmsApiRequest(
           edgeCache.delete(new Request(`${origin}/sitemap.xml`)),
           edgeCache.delete(new Request(`${origin}/`)),
           edgeCache.delete(new Request(`${origin}/about`)),
+          edgeCache.delete(new Request(`${origin}/works`)),
           edgeCache.delete(new Request(`${origin}/blog`)),
         ]);
       }
@@ -935,7 +936,7 @@ export async function resolveDynamicSeoHtml(
   // Top-level static public routes
   const staticRouteMap: Record<
     string,
-    'home' | 'about' | 'services' | 'contact' | 'gifting' | 'downloads' | 'booking'
+    'home' | 'about' | 'services' | 'contact' | 'gifting' | 'booking'
   > = {
     '/': 'home',
     '/home': 'home',
@@ -943,7 +944,6 @@ export async function resolveDynamicSeoHtml(
     '/services': 'services',
     '/contact': 'contact',
     '/gifting': 'gifting',
-    '/downloads': 'downloads',
     '/booking': 'booking',
   };
 
@@ -978,8 +978,13 @@ export async function resolveDynamicSeoHtml(
     };
   }
 
-  // /portfolio and /portfolio/:slug removed from public site — return proper 404
-  if (path === '/portfolio' || path.startsWith('/portfolio/')) {
+  // /portfolio and /downloads removed from public site — return proper 404
+  if (
+    path === '/portfolio' ||
+    path.startsWith('/portfolio/') ||
+    path === '/downloads' ||
+    path.startsWith('/downloads/')
+  ) {
     const html = injectMetaIntoHtml(baseHtml, {
       title: 'Page Not Found — White Horse Productions',
       description: 'The requested page could not be found on White Horse Productions.',
@@ -990,8 +995,8 @@ export async function resolveDynamicSeoHtml(
     return {html, status: 404, headers: PRIVATE_NO_STORE_HEADERS};
   }
 
-  // /blog
-  if (path === '/blog') {
+  // /works (and legacy /blog fallback)
+  if (path === '/works' || path === '/blog') {
     const settings = await getBlogSettings(env.DB);
     const meta = buildBlogIndexMeta(siteUrl, settings, null);
     return {
@@ -1001,9 +1006,10 @@ export async function resolveDynamicSeoHtml(
     };
   }
 
-  // /blog/category/:slug
-  if (path.startsWith('/blog/category/')) {
-    const catSlug = decodeURIComponent(path.slice('/blog/category/'.length));
+  // /works/category/:slug (and legacy /blog/category/:slug fallback)
+  if (path.startsWith('/works/category/') || path.startsWith('/blog/category/')) {
+    const prefix = path.startsWith('/works/category/') ? '/works/category/' : '/blog/category/';
+    const catSlug = decodeURIComponent(path.slice(prefix.length));
     const [settings, category] = await Promise.all([
       getBlogSettings(env.DB),
       getCategoryBySlug(env.DB, catSlug),

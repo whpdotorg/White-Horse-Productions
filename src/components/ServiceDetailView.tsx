@@ -128,9 +128,11 @@ export const ServiceDetailView: React.FC<ServiceDetailViewProps> = ({
 
             <div className="overflow-hidden rounded-xl border border-white/10 bg-[#0b1120] lg:col-span-6">
               <picture className="block aspect-[4/3] w-full">
-                <source type="image/webp" srcSet={service.image} />
+                {service.image.endsWith('.webp') && (
+                  <source type="image/webp" srcSet={service.image} />
+                )}
                 <img
-                  src={service.fallbackImage}
+                  src={service.fallbackImage || service.image}
                   alt={service.imageAlt}
                   width={960}
                   height={720}
@@ -226,7 +228,7 @@ export const ServiceDetailView: React.FC<ServiceDetailViewProps> = ({
               }}
               className="inline-flex items-center gap-1.5 text-xs font-medium text-[#E7C65A] transition-colors hover:text-[#F4F6FA]"
             >
-              View All 13 Services <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              View All {SERVICES_CATALOG.length} Services <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </a>
           </div>
 
@@ -243,9 +245,11 @@ export const ServiceDetailView: React.FC<ServiceDetailViewProps> = ({
                 className="group relative block aspect-[4/3] overflow-hidden rounded-lg border border-white/10 bg-[#0b1120] transition-[border-color] duration-200 hover:border-[#D4AF37]/65 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37]"
               >
                 <picture className="block h-full w-full">
-                  <source type="image/webp" srcSet={other.image} />
+                  {other.image.endsWith('.webp') && (
+                    <source type="image/webp" srcSet={other.image} />
+                  )}
                   <img
-                    src={other.fallbackImage}
+                    src={other.fallbackImage || other.image}
                     alt={other.imageAlt}
                     width={960}
                     height={720}
