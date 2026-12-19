@@ -9,7 +9,7 @@ import {
   Phone,
 } from 'lucide-react';
 import type {PortfolioProjectRecord} from '../../worker/types.ts';
-import {COMPANY_INFO, PORTFOLIO_PROJECTS} from '../data/productions.ts';
+import {COMPANY_INFO} from '../data/productions.ts';
 import {SERVICES_CATALOG} from '../data/services.ts';
 import type {ContactPrefill, PageRoute, PortfolioProject} from '../types.ts';
 import {mapCmsProjectToView} from '../utils/portfolioMapper.ts';
@@ -80,19 +80,25 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenProject,
   onEnquire,
 }) => {
-  const [featuredProjects, setFeaturedProjects] = useState<PortfolioProject[]>(() =>
-    PORTFOLIO_PROJECTS.filter((p) => p.featured).slice(0, 3),
-  );
+  const [featuredProjects, setFeaturedProjects] = useState<PortfolioProject[]>([]);
+  const [projectsLoading, setProjectsLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
-    fetch('/api/public/portfolio?featured=1')
+    setProjectsLoading(true);
+    fetch('/api/public/portfolio?featured=1', {cache: 'no-store'})
       .then((res) => (res.ok ? res.json() : null))
       .then((data: {projects?: PortfolioProjectRecord[]} | null) => {
-        if (!active || !data?.projects?.length) return;
-        setFeaturedProjects(data.projects.slice(0, 3).map(mapCmsProjectToView));
+        if (!active) return;
+        const rows = Array.isArray(data?.projects) ? data.projects : [];
+        setFeaturedProjects(rows.slice(0, 3).map(mapCmsProjectToView));
       })
-      .catch(() => {});
+      .catch(() => {
+        if (active) setFeaturedProjects([]);
+      })
+      .finally(() => {
+        if (active) setProjectsLoading(false);
+      });
     return () => {
       active = false;
     };
@@ -102,103 +108,101 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   return (
     <div className="page-transition-enter">
-      {/* 1. Hero Section */}
+      {/* 1. Minimal Typography-Led Hero */}
       <section className="relative overflow-hidden border-b border-[#1b2844]">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-24 left-1/4 h-96 w-96 rounded-full bg-[#1e3a8a]/20 blur-3xl"
+          className="pointer-events-none absolute -top-32 left-1/2 h-72 w-[36rem] -translate-x-1/2 rounded-full bg-[#1e3a8a]/15 blur-3xl sm:h-96 sm:w-[48rem]"
         />
 
-        <div className="mx-auto max-w-7xl px-6 pt-12 pb-16 lg:px-10 lg:pt-16 lg:pb-20">
-          <div className="grid items-stretch gap-10 lg:grid-cols-12">
-            <div className="flex flex-col justify-between py-2 lg:col-span-6">
-              <div>
-                <p className="text-xs font-medium uppercase tracking-[0.22em] text-[#D4AF37]">
-                  Bengaluru, India &nbsp;·&nbsp; Connect · Engage · Evolve
-                </p>
-                <h1 className="mt-4 font-display text-[clamp(2.3rem,4.1vw,3.75rem)] font-semibold leading-[1.07] tracking-tight text-[#F4F6FA] [text-wrap:balance]">
-                  Turnkey Event Management &amp; Stage Production for Government &amp; Corporate Leaders
-                </h1>
-                <p className="mt-5 max-w-xl text-base leading-relaxed text-[#A3B1C6]">
-                  White Horse Productions designs and executes institutional summits, international
-                  MICE conferences, architectural LED stages, flagship brand launches, and live
-                  concert productions. {COMPANY_INFO.tagline}
-                </p>
-              </div>
+        <div className="mx-auto max-w-6xl px-5 pt-10 pb-8 sm:px-6 sm:pt-14 sm:pb-12 lg:px-10 lg:pt-16 lg:pb-14">
+          <div className="mx-auto max-w-3xl text-center">
+            <p className="text-[11px] font-medium uppercase tracking-[0.22em] text-[#D4AF37] sm:text-xs">
+              White Horse Productions &nbsp;·&nbsp; Bengaluru
+            </p>
 
-              <div className="mt-9 flex flex-wrap items-center gap-4">
-                <a
-                  href="/contact"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    onEnquire({inquiryType: 'Corporate Events & Conferences'});
-                  }}
-                  className="inline-flex min-h-[46px] items-center gap-2 rounded-lg bg-[#D4AF37] px-6 py-3 text-sm font-semibold text-[#060911] transition-colors hover:bg-[#E7C65A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] whitespace-nowrap shrink-0"
-                >
-                  Send an Enquiry
-                  <ArrowRight className="h-4 w-4" />
-                </a>
-                <a
-                  href="/portfolio"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    onNavigate('portfolio');
-                  }}
-                  className="inline-flex min-h-[46px] items-center gap-2 rounded-lg border border-[#243456] bg-[#0b1120] px-6 py-3 text-sm font-medium text-[#F4F6FA] transition-colors hover:border-[#D4AF37]/60 hover:text-[#E7C65A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] whitespace-nowrap shrink-0"
-                >
-                  Explore Projects
-                </a>
-                <a
-                  href="/services"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    onNavigate('services');
-                  }}
-                  className="inline-flex min-h-[46px] items-center px-2 text-xs font-medium text-[#A3B1C6] transition-colors hover:text-[#E7C65A] whitespace-nowrap shrink-0"
-                >
-                  View Services
-                </a>
-              </div>
-            </div>
+            <h1 className="mt-4 font-display text-[clamp(2.6rem,7vw,5.25rem)] font-semibold leading-[1.03] tracking-[-0.02em] text-[#F4F6FA] [text-wrap:balance] sm:mt-5">
+              We make big events happen.
+            </h1>
 
-            <div className="relative overflow-hidden rounded-2xl border border-[#1d2b48] bg-[#0b1120] lg:col-span-6">
-              <ResilientImage
-                src="/assets/brochure/akamai_summit.jpg"
-                alt="Akamai Digital India Leadership Summit stage engineered by White Horse Productions"
-                fallbackTitle="Akamai Digital India Leadership Summit"
-                className="aspect-[16/9] w-full object-cover lg:h-full"
-              />
-              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#060911]/90 via-[#060911]/25 to-transparent" />
-              <div className="absolute right-6 bottom-5 left-6 flex flex-wrap items-end justify-between gap-3">
-                <div>
-                  <p className="text-xs font-medium text-[#D4AF37]">
-                    Stage Architecture &amp; Plenary Production &nbsp;·&nbsp; Bengaluru
-                  </p>
-                  <p className="mt-0.5 font-display text-2xl font-semibold text-[#F4F6FA]">
-                    Akamai Digital India Leadership Summit
-                  </p>
-                </div>
-                <span className="font-mono text-xs text-[#CBD5E1] tabular-nums">
-                  90° Wrap LED &nbsp;·&nbsp; 600+ Delegates
-                </span>
-              </div>
+            <p className="mx-auto mt-4 max-w-xl text-sm leading-relaxed text-[#A3B1C6] sm:mt-5 sm:text-base">
+              End-to-end event management and stage production for government, corporate and
+              institutional clients.
+            </p>
+
+            <div className="mt-7 flex flex-col items-stretch justify-center gap-3 sm:mt-8 sm:flex-row sm:items-center sm:gap-4">
+              <a
+                href="/contact"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onEnquire({inquiryType: 'Corporate Events & Conferences'});
+                }}
+                className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-lg bg-[#D4AF37] px-7 py-3 text-sm font-semibold text-[#060911] transition-colors hover:bg-[#E7C65A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] whitespace-nowrap shrink-0"
+              >
+                Discuss Your Event
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </a>
+              <a
+                href="/portfolio"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('portfolio');
+                }}
+                className="inline-flex min-h-[46px] items-center justify-center rounded-lg border border-[#243456] bg-[#0b1120] px-7 py-3 text-sm font-medium text-[#F4F6FA] transition-colors hover:border-[#D4AF37]/60 hover:text-[#E7C65A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] whitespace-nowrap shrink-0"
+              >
+                Explore Our Work
+              </a>
             </div>
           </div>
 
-          {/* 4-Column Factual Studio Strip */}
-          <div className="mt-12 grid grid-cols-2 gap-4 border-t border-[#1b2844] pt-8 lg:grid-cols-4">
-            {STUDIO_PILLARS.map((item) => (
+          {/* Single Optimized Event Production Photograph */}
+          <figure className="mt-8 overflow-hidden rounded-xl border border-[#1b2844] bg-[#0b1120] sm:mt-11 sm:rounded-2xl">
+            <div className="relative aspect-[16/9] w-full overflow-hidden sm:aspect-[21/9]">
+              <picture>
+                <source
+                  type="image/avif"
+                  srcSet="/assets/hero/stage-800.avif 800w, /assets/hero/stage-1440.avif 1440w"
+                  sizes="(max-width: 640px) calc(100vw - 2.5rem), (max-width: 1200px) calc(100vw - 3rem), 1152px"
+                />
+                <source
+                  type="image/webp"
+                  srcSet="/assets/hero/stage-800.webp 800w, /assets/hero/stage-1440.webp 1440w"
+                  sizes="(max-width: 640px) calc(100vw - 2.5rem), (max-width: 1200px) calc(100vw - 3rem), 1152px"
+                />
+                <img
+                  src="/assets/brochure/akamai_summit.jpg"
+                  alt="Large-scale architectural LED stage production by White Horse Productions"
+                  width={1440}
+                  height={571}
+                  decoding="async"
+                  fetchPriority="high"
+                  className="h-full w-full object-cover object-center"
+                />
+              </picture>
               <div
-                key={item.label}
-                className="rounded-xl border border-[#1b2844]/90 bg-[#0b1120]/80 px-5 py-4"
-              >
-                <p className="font-mono text-lg font-medium text-[#E7C65A] sm:text-xl">
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#060911]/45 via-transparent to-transparent"
+              />
+            </div>
+          </figure>
+        </div>
+      </section>
+
+      {/* Studio Location & Capabilities Strip (moved below hero) */}
+      <section aria-label="Studio credentials and coverage" className="border-b border-[#1b2844] bg-[#070b14]">
+        <div className="mx-auto max-w-7xl px-5 py-8 sm:px-6 sm:py-10 lg:px-10">
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-6 lg:grid-cols-4 lg:divide-x lg:divide-[#1b2844]">
+            {STUDIO_PILLARS.map((item, idx) => (
+              <div key={item.label} className={idx > 0 ? 'lg:pl-8' : ''}>
+                <dt className="font-mono text-base font-medium text-[#E7C65A] sm:text-lg">
                   {item.value}
-                </p>
-                <p className="mt-1 text-xs text-[#A3B1C6]">{item.label}</p>
+                </dt>
+                <dd className="mt-1 text-xs leading-relaxed text-[#A3B1C6] sm:text-[13px]">
+                  {item.label}
+                </dd>
               </div>
             ))}
-          </div>
+          </dl>
         </div>
       </section>
 
@@ -346,61 +350,81 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </a>
         </div>
 
-        <div className="mt-10 grid gap-6 md:grid-cols-3">
-          {featuredProjects.map((project) => {
-            const pSlug = project.slug || project.id;
-            return (
-              <article
-                key={pSlug}
-                className="group flex flex-col overflow-hidden rounded-2xl border border-[#1b2844] bg-[#0b1120] transition-all duration-200 hover:border-[#D4AF37]/45"
-              >
-                <a
-                  href={`/portfolio/${pSlug}`}
-                  onClick={(e) => {
-                    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
-                    e.preventDefault();
-                    onOpenProject(pSlug);
-                  }}
-                  className="flex h-full flex-col text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37]"
+        {projectsLoading ? (
+          <div className="mt-10 grid gap-6 md:grid-cols-3">
+            {[1, 2, 3].map((n) => (
+              <div
+                key={n}
+                className="h-80 animate-pulse rounded-2xl border border-[#1b2844] bg-[#0b1120]/70"
+              />
+            ))}
+          </div>
+        ) : featuredProjects.length === 0 ? (
+          <div className="mt-10 rounded-2xl border border-[#1b2844] bg-[#0b1120] p-10 text-center">
+            <h3 className="font-display text-2xl font-semibold text-[#F4F6FA]">
+              No featured projects published yet
+            </h3>
+            <p className="mt-2 text-sm text-[#A3B1C6]">
+              Published portfolio projects marked as featured in the CMS will appear here.
+            </p>
+          </div>
+        ) : (
+          <div className="mt-10 grid gap-6 md:grid-cols-3">
+            {featuredProjects.map((project) => {
+              const pSlug = project.slug || project.id;
+              return (
+                <article
+                  key={pSlug}
+                  className="group flex flex-col overflow-hidden rounded-2xl border border-[#1b2844] bg-[#0b1120] transition-all duration-200 hover:border-[#D4AF37]/45"
                 >
-                  <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#060911]">
-                    <ResilientImage
-                      src={project.image}
-                      alt={project.title}
-                      fallbackTitle={project.title}
-                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                      loading="lazy"
-                    />
-                  </div>
+                  <a
+                    href={`/portfolio/${pSlug}`}
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+                      e.preventDefault();
+                      onOpenProject(pSlug);
+                    }}
+                    className="flex h-full flex-col text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37]"
+                  >
+                    <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#060911]">
+                      <ResilientImage
+                        src={project.image}
+                        alt={project.title}
+                        fallbackTitle={project.title}
+                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                        loading="lazy"
+                      />
+                    </div>
 
-                  <div className="flex flex-1 flex-col justify-between p-6">
-                    <div>
-                      <p className="text-xs text-[#D4AF37]">
-                        {project.category} &nbsp;·&nbsp; {project.location}
-                      </p>
-                      <div className="mt-2 flex items-start justify-between gap-3">
-                        <h3 className="font-display text-2xl font-semibold text-[#F4F6FA] transition-colors group-hover:text-[#E7C65A]">
-                          {project.title}
-                        </h3>
-                        <ArrowUpRight className="mt-1 h-4 w-4 shrink-0 text-[#6C7C96] group-hover:text-[#E7C65A]" />
+                    <div className="flex flex-1 flex-col justify-between p-6">
+                      <div>
+                        <p className="text-xs text-[#D4AF37]">
+                          {project.category} &nbsp;·&nbsp; {project.location}
+                        </p>
+                        <div className="mt-2 flex items-start justify-between gap-3">
+                          <h3 className="font-display text-2xl font-semibold text-[#F4F6FA] transition-colors group-hover:text-[#E7C65A]">
+                            {project.title}
+                          </h3>
+                          <ArrowUpRight className="mt-1 h-4 w-4 shrink-0 text-[#6C7C96] group-hover:text-[#E7C65A]" />
+                        </div>
+                        <p className="mt-2.5 line-clamp-3 text-sm leading-relaxed text-[#A3B1C6]">
+                          {project.summary}
+                        </p>
                       </div>
-                      <p className="mt-2.5 line-clamp-3 text-sm leading-relaxed text-[#A3B1C6]">
-                        {project.summary}
-                      </p>
-                    </div>
 
-                    <div className="mt-5 flex items-center justify-between border-t border-[#1b2844]/80 pt-4 text-xs">
-                      <span className="font-mono text-[#CBD5E1] tabular-nums">
-                        {project.clientName}
-                      </span>
-                      <span className="font-medium text-[#E7C65A]">Case Study</span>
+                      <div className="mt-5 flex items-center justify-between border-t border-[#1b2844]/80 pt-4 text-xs">
+                        <span className="font-mono text-[#CBD5E1] tabular-nums">
+                          {project.clientName}
+                        </span>
+                        <span className="font-medium text-[#E7C65A]">Case Study</span>
+                      </div>
                     </div>
-                  </div>
-                </a>
-              </article>
-            );
-          })}
-        </div>
+                  </a>
+                </article>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       <div className="gold-hairline mx-auto max-w-7xl opacity-35" />

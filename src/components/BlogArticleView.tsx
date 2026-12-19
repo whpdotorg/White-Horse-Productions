@@ -56,7 +56,7 @@ export const BlogArticleView: React.FC<BlogArticleViewProps> = ({
     setNotFound(false);
 
     const qs = previewToken ? `?preview=${encodeURIComponent(previewToken)}` : '';
-    fetch(`/api/public/posts/${encodeURIComponent(slug)}${qs}`)
+    fetch(`/api/public/posts/${encodeURIComponent(slug)}${qs}`, {cache: 'no-store'})
       .then(async (res) => {
         if (!res.ok) {
           throw new Error(res.status === 404 ? 'not_found' : 'error');

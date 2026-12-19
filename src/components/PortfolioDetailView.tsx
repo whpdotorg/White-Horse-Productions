@@ -12,7 +12,6 @@ import {
   X,
 } from 'lucide-react';
 import type {PortfolioProjectRecord} from '../../worker/types.ts';
-import {PORTFOLIO_PROJECTS} from '../data/productions.ts';
 import {SERVICES_CATALOG} from '../data/services.ts';
 import type {BookingPrefill, ContactPrefill, PageRoute, PortfolioProject} from '../types.ts';
 import {mapCmsProjectToView} from '../utils/portfolioMapper.ts';
@@ -51,7 +50,7 @@ export const PortfolioDetailView: React.FC<PortfolioDetailViewProps> = ({
     setNotFound(false);
 
     const qs = previewToken ? `?preview=${encodeURIComponent(previewToken)}` : '';
-    fetch(`/api/public/portfolio/${encodeURIComponent(slug)}${qs}`)
+    fetch(`/api/public/portfolio/${encodeURIComponent(slug)}${qs}`, {cache: 'no-store'})
       .then(async (res) => {
         if (!res.ok) {
           throw new Error(res.status === 404 ? 'not_found' : 'fetch_error');
@@ -80,20 +79,9 @@ export const PortfolioDetailView: React.FC<PortfolioDetailViewProps> = ({
       )
       .catch(() => {
         if (!active) return;
-        // Fallback to static verified showcase data if local API didn't have this slug
-        const fallback = PORTFOLIO_PROJECTS.find((p) => (p.slug || p.id) === slug);
-        if (fallback && !previewToken) {
-          setProject(fallback);
-          setRelatedProjects(PORTFOLIO_PROJECTS.filter((p) => p.id !== fallback.id).slice(0, 3));
-          applyClientMeta({
-            title: `${fallback.title} — White Horse Productions`,
-            description: fallback.summary,
-            canonicalPath: `/portfolio/${fallback.id}`,
-            ogImage: fallback.image,
-          });
-        } else {
-          setNotFound(true);
-        }
+        setProject(null);
+        setRelatedProjects([]);
+        setNotFound(true);
       })
       .finally(() => {
         if (active) setLoading(false);

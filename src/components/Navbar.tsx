@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {Menu, X} from 'lucide-react';
+import {Instagram, Menu, X, Youtube} from 'lucide-react';
 import type {PageRoute} from '../types.ts';
 
 interface NavbarProps {
@@ -14,6 +14,19 @@ const NAV_ITEMS: {id: PageRoute; href: string; label: string}[] = [
   {id: 'portfolio', href: '/portfolio', label: 'Portfolio'},
   {id: 'blog', href: '/blog', label: 'Blog'},
   {id: 'contact', href: '/contact', label: 'Contact'},
+];
+
+const SOCIAL_LINKS = [
+  {
+    name: 'Instagram',
+    href: 'https://www.instagram.com/whitehorse_productions/',
+    Icon: Instagram,
+  },
+  {
+    name: 'YouTube',
+    href: 'https://www.youtube.com/channel/UCkf995i5p46-2IlErLPWrXg',
+    Icon: Youtube,
+  },
 ];
 
 export const Navbar: React.FC<NavbarProps> = ({currentPage, onNavigate}) => {
@@ -31,12 +44,12 @@ export const Navbar: React.FC<NavbarProps> = ({currentPage, onNavigate}) => {
 
   return (
     <header className="sticky top-0 z-40 border-b border-[#1b2844]/90 bg-[#060911]/90 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-8 px-6 lg:px-10">
+      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4 sm:h-16 sm:gap-8 sm:px-6 lg:px-10">
         {/* Zone 1: Single-line brand wordmark */}
         <a
           href="/"
           onClick={(e) => handleSelect(e, 'home')}
-          className="font-display text-xl font-semibold tracking-tight text-[#F4F6FA] transition-colors hover:text-[#E7C65A] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D4AF37] whitespace-nowrap shrink-0 sm:text-2xl"
+          className="font-display text-lg font-semibold tracking-tight text-[#F4F6FA] transition-colors hover:text-[#E7C65A] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D4AF37] whitespace-nowrap shrink-0 sm:text-2xl"
         >
           White Horse Productions
         </a>
@@ -67,24 +80,31 @@ export const Navbar: React.FC<NavbarProps> = ({currentPage, onNavigate}) => {
           })}
         </nav>
 
-        {/* Zone 3: 1 primary CTA + mobile drawer button */}
-        <div className="flex items-center gap-3 shrink-0">
-          <a
-            href="/contact"
-            onClick={(e) => handleSelect(e, 'contact')}
-            className="hidden min-h-[40px] items-center justify-center rounded-lg bg-[#D4AF37] px-5 py-2 text-xs font-semibold tracking-wide text-[#060911] transition-all duration-200 hover:bg-[#E7C65A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] whitespace-nowrap shrink-0 sm:inline-flex"
-          >
-            Enquire Now
-          </a>
+        {/* Zone 3: Social icons + mobile drawer button */}
+        <div className="flex items-center gap-2 shrink-0 sm:gap-2.5">
+          <div className="hidden items-center gap-2 sm:flex">
+            {SOCIAL_LINKS.map(({name, href, Icon}) => (
+              <a
+                key={name}
+                href={href}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`White Horse Productions on ${name}`}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#1d2b48] bg-[#0b1120] text-[#CBD5E1] transition-colors duration-200 hover:border-[#D4AF37]/60 hover:text-[#E7C65A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37]"
+              >
+                <Icon className="h-4 w-4" aria-hidden="true" />
+              </a>
+            ))}
+          </div>
 
           <button
             type="button"
             onClick={() => setMobileOpen((prev) => !prev)}
             aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
             aria-expanded={mobileOpen}
-            className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-[#1d2b48] bg-[#0b1120] text-[#F4F6FA] transition-colors hover:border-[#D4AF37]/50 md:hidden"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#1d2b48] bg-[#0b1120] text-[#F4F6FA] transition-colors hover:border-[#D4AF37]/50 md:hidden"
           >
-            {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
         </div>
       </div>
@@ -111,13 +131,21 @@ export const Navbar: React.FC<NavbarProps> = ({currentPage, onNavigate}) => {
                 </a>
               );
             })}
-            <a
-              href="/contact"
-              onClick={(e) => handleSelect(e, 'contact')}
-              className="mt-3 flex min-h-[44px] items-center justify-center rounded-lg bg-[#D4AF37] px-5 py-2.5 text-sm font-semibold text-[#060911]"
-            >
-              Enquire Now
-            </a>
+            <div className="mt-3 flex items-center gap-2.5 border-t border-[#1b2844] pt-3">
+              {SOCIAL_LINKS.map(({name, href, Icon}) => (
+                <a
+                  key={name}
+                  href={href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`White Horse Productions on ${name}`}
+                  className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg border border-[#1d2b48] bg-[#0b1120] px-4 text-sm font-medium text-[#CBD5E1] transition-colors hover:border-[#D4AF37]/60 hover:text-[#E7C65A]"
+                >
+                  <Icon className="h-4 w-4" aria-hidden="true" />
+                  <span>{name}</span>
+                </a>
+              ))}
+            </div>
           </nav>
         </div>
       )}

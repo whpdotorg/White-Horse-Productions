@@ -79,7 +79,7 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
 
   useEffect(() => {
     let active = true;
-    fetch('/api/public/categories')
+    fetch('/api/public/categories', {cache: 'no-store'})
       .then((r) => r.json())
       .then((data: {categories?: CategoryRecord[]}) => {
         if (active && Array.isArray(data.categories)) {
@@ -102,7 +102,7 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
     if (activeCategory) params.set('category', activeCategory);
     if (searchQuery) params.set('search', searchQuery);
 
-    fetch(`/api/public/posts?${params.toString()}`)
+    fetch(`/api/public/posts?${params.toString()}`, {cache: 'no-store'})
       .then(async (res) => {
         if (!res.ok) throw new Error('Unable to load articles.');
         return res.json();
@@ -286,7 +286,9 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
         ) : posts.length === 0 ? (
           <div className="mt-12 rounded-xl border border-[#1b2844] bg-[#0b1120] p-12 text-center">
             <h2 className="font-display text-2xl font-semibold text-[#F4F6FA]">
-              No matching articles found
+              {searchQuery || activeCategory
+                ? 'No matching articles found'
+                : 'No blog posts published yet'}
             </h2>
             <p className="mt-2 text-sm text-[#A3B1C6]">
               {searchQuery || activeCategory

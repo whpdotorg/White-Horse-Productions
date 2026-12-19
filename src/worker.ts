@@ -12,23 +12,7 @@ function isEdgeCacheablePublicGet(url: URL, method: string): boolean {
     return false;
   }
   const p = url.pathname;
-  return (
-    p.startsWith('/api/public/') ||
-    p === '/sitemap.xml' ||
-    p === '/robots.txt' ||
-    p === '/' ||
-    p === '/about' ||
-    p === '/services' ||
-    p.startsWith('/services/') ||
-    p === '/portfolio' ||
-    p.startsWith('/portfolio/') ||
-    p === '/blog' ||
-    p.startsWith('/blog/') ||
-    p === '/contact' ||
-    p === '/gifting' ||
-    p === '/downloads' ||
-    p === '/booking'
-  );
+  return p === '/robots.txt' || p.startsWith('/api/public/media/');
 }
 
 const DEFAULT_HELD_DATES = [
@@ -279,7 +263,7 @@ export default {
     if (apiResponse) {
       if (shouldCheckCache && edgeCache && apiResponse.status === 200) {
         const cc = apiResponse.headers.get('Cache-Control') || '';
-        if (!cc.includes('no-store')) {
+        if (!cc.includes('no-store') && !cc.includes('s-maxage=0') && !cc.includes('max-age=0')) {
           await edgeCache.put(request, apiResponse.clone());
         }
       }
@@ -330,7 +314,9 @@ export default {
             shouldCheckCache &&
             edgeCache &&
             seo.status === 200 &&
-            !seo.headers['Cache-Control']?.includes('no-store')
+            !seo.headers['Cache-Control']?.includes('no-store') &&
+            !seo.headers['Cache-Control']?.includes('s-maxage=0') &&
+            !seo.headers['Cache-Control']?.includes('max-age=0')
           ) {
             await edgeCache.put(request, response.clone());
           }

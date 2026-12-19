@@ -1,7 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import {ArrowLeft, ArrowRight, ArrowUpRight, CheckCircle2} from 'lucide-react';
 import type {PortfolioProjectRecord} from '../../worker/types.ts';
-import {PORTFOLIO_PROJECTS} from '../data/productions.ts';
 import {getServiceBySlug, SERVICES_CATALOG} from '../data/services.ts';
 import type {ContactPrefill, PageRoute, PortfolioProject} from '../types.ts';
 import {mapCmsProjectToView} from '../utils/portfolioMapper.ts';
@@ -23,17 +22,20 @@ export const ServiceDetailView: React.FC<ServiceDetailViewProps> = ({
   onEnquire,
 }) => {
   const service = getServiceBySlug(slug);
-  const [cmsProjects, setCmsProjects] = useState<PortfolioProject[] | null>(null);
+  const [cmsProjects, setCmsProjects] = useState<PortfolioProject[]>([]);
 
   useEffect(() => {
     let active = true;
-    fetch('/api/public/portfolio')
+    fetch('/api/public/portfolio', {cache: 'no-store'})
       .then((r) => (r.ok ? r.json() : null))
       .then((data: {projects?: PortfolioProjectRecord[]} | null) => {
-        if (!active || !data?.projects?.length) return;
-        setCmsProjects(data.projects.map(mapCmsProjectToView));
+        if (!active) return;
+        const rows = Array.isArray(data?.projects) ? data.projects : [];
+        setCmsProjects(rows.map(mapCmsProjectToView));
       })
-      .catch(() => {});
+      .catch(() => {
+        if (active) setCmsProjects([]);
+      });
     return () => {
       active = false;
     };
@@ -66,9 +68,8 @@ export const ServiceDetailView: React.FC<ServiceDetailViewProps> = ({
     );
   }
 
-  const allProjects = cmsProjects && cmsProjects.length > 0 ? cmsProjects : PORTFOLIO_PROJECTS;
   const relatedProjects = service.relatedProjectSlugs
-    .map((pslug) => allProjects.find((p) => (p.slug || p.id) === pslug))
+    .map((pslug) => cmsProjects.find((p) => (p.slug || p.id) === pslug))
     .filter((p): p is PortfolioProject => Boolean(p));
 
   const adjacentServices = SERVICES_CATALOG.filter((s) => s.slug !== service.slug).slice(0, 3);

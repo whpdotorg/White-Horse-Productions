@@ -1,7 +1,6 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import {ArrowUpRight, Images, Play} from 'lucide-react';
 import type {PortfolioProjectRecord} from '../../worker/types.ts';
-import {PORTFOLIO_PROJECTS} from '../data/productions.ts';
 import type {BookingPrefill, PortfolioCategory, PortfolioProject} from '../types.ts';
 import {mapCmsProjectToView} from '../utils/portfolioMapper.ts';
 import {PortfolioModal} from './PortfolioModal.tsx';
@@ -23,7 +22,9 @@ const FILTER_TABS: PortfolioCategory[] = ['All', ...EVENT_CATEGORIES];
 
 export const PortfolioView: React.FC<PortfolioViewProps> = ({onBookSimilar, onOpenProject}) => {
   const [selectedCategory, setSelectedCategory] = useState<PortfolioCategory>('All');
-  const [projects, setProjects] = useState<PortfolioProject[]>(PORTFOLIO_PROJECTS);
+  const [projects, setProjects] = useState<PortfolioProject[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [modalState, setModalState] = useState<{
     project: PortfolioProject;
     initialIndex: number;
@@ -31,13 +32,26 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({onBookSimilar, onOp
 
   useEffect(() => {
     let active = true;
-    fetch('/api/public/portfolio')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: {projects?: PortfolioProjectRecord[]} | null) => {
-        if (!active || !data?.projects?.length) return;
-        setProjects(data.projects.map(mapCmsProjectToView));
+    setLoading(true);
+    setError(null);
+    fetch('/api/public/portfolio', {cache: 'no-store'})
+      .then(async (res) => {
+        if (!res.ok) throw new Error('Unable to load portfolio projects.');
+        return res.json();
       })
-      .catch(() => {});
+      .then((data: {projects?: PortfolioProjectRecord[]}) => {
+        if (!active) return;
+        const rows = Array.isArray(data?.projects) ? data.projects : [];
+        setProjects(rows.map(mapCmsProjectToView));
+      })
+      .catch((err) => {
+        if (!active) return;
+        setProjects([]);
+        setError(err instanceof Error ? err.message : 'Unable to load portfolio projects.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
     return () => {
       active = false;
     };
@@ -98,44 +112,71 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({onBookSimilar, onOp
           </p>
         </div>
 
-        <p className="font-mono text-xs text-[#A3B1C6] tabular-nums shrink-0">
-          {projects.length} Completed Event{projects.length === 1 ? '' : 's'} ·{' '}
-          {projects.filter((p) => p.videoHighlight).length} Stage Reel
-          {projects.filter((p) => p.videoHighlight).length === 1 ? '' : 's'}
-        </p>
+        {!loading && !error && (
+          <p className="font-mono text-xs text-[#A3B1C6] tabular-nums shrink-0">
+            {projects.length} Completed Event{projects.length === 1 ? '' : 's'} ·{' '}
+            {projects.filter((p) => p.videoHighlight).length} Stage Reel
+            {projects.filter((p) => p.videoHighlight).length === 1 ? '' : 's'}
+          </p>
+        )}
       </div>
 
-      {/* Event Category Filter Bar */}
-      <div className="mt-8 flex flex-wrap items-center justify-between gap-4">
-        <div
-          role="tablist"
-          aria-label="Organize portfolio by event category"
-          className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[#1b2844] bg-[#0b1120] p-1.5"
-        >
-          {FILTER_TABS.map((category) => {
-            const active = selectedCategory === category;
-            return (
-              <button
-                key={category}
-                role="tab"
-                aria-selected={active}
-                type="button"
-                onClick={() => setSelectedCategory(category)}
-                className={`min-h-[40px] rounded-lg px-4 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] ${
-                  active
-                    ? 'border border-[#D4AF37]/35 bg-[#162340] text-[#E7C65A]'
-                    : 'text-[#A3B1C6] hover:text-[#F4F6FA]'
-                }`}
-              >
-                <span>{category}</span>
-                <span className="ml-1.5 font-mono text-[11px] opacity-75 tabular-nums">
-                  ({categoryCounts[category]})
-                </span>
-              </button>
-            );
-          })}
+      {loading ? (
+        <div className="mt-10 grid gap-7 md:grid-cols-2">
+          {[1, 2, 3, 4].map((n) => (
+            <div
+              key={n}
+              className="aspect-[16/10] animate-pulse rounded-2xl border border-[#1b2844] bg-[#0b1120]/70"
+            />
+          ))}
         </div>
-      </div>
+      ) : error ? (
+        <div className="mt-12 rounded-xl border border-rose-500/30 bg-[#0b1120] p-8 text-center">
+          <p className="text-sm text-rose-300">{error}</p>
+        </div>
+      ) : projects.length === 0 ? (
+        <div className="mt-12 rounded-xl border border-[#1b2844] bg-[#0b1120] p-12 text-center">
+          <h2 className="font-display text-2xl font-semibold text-[#F4F6FA]">
+            No portfolio projects published yet
+          </h2>
+          <p className="mt-2 text-sm text-[#A3B1C6]">
+            Completed productions, visual galleries, and case studies will appear here once
+            published from the CMS.
+          </p>
+        </div>
+      ) : (
+        <>
+          {/* Event Category Filter Bar */}
+          <div className="mt-8 flex flex-wrap items-center justify-between gap-4">
+            <div
+              role="tablist"
+              aria-label="Organize portfolio by event category"
+              className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[#1b2844] bg-[#0b1120] p-1.5"
+            >
+              {FILTER_TABS.map((category) => {
+                const active = selectedCategory === category;
+                return (
+                  <button
+                    key={category}
+                    role="tab"
+                    aria-selected={active}
+                    type="button"
+                    onClick={() => setSelectedCategory(category)}
+                    className={`min-h-[40px] rounded-lg px-4 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] ${
+                      active
+                        ? 'border border-[#D4AF37]/35 bg-[#162340] text-[#E7C65A]'
+                        : 'text-[#A3B1C6] hover:text-[#F4F6FA]'
+                    }`}
+                  >
+                    <span>{category}</span>
+                    <span className="ml-1.5 font-mono text-[11px] opacity-75 tabular-nums">
+                      ({categoryCounts[category]})
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
       {/* Stage Showreels & Video Thumbnails */}
       {videoReels.length > 0 && (
@@ -205,7 +246,24 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({onBookSimilar, onOp
 
       {/* Visual Galleries Grouped by Event Category */}
       <div className="mt-14 space-y-16">
-        {groupedCategories.map(({category, projects: categoryProjects}) => (
+        {groupedCategories.length === 0 ? (
+          <div className="rounded-xl border border-[#1b2844] bg-[#0b1120] p-10 text-center">
+            <h2 className="font-display text-2xl font-semibold text-[#F4F6FA]">
+              No published projects in this category
+            </h2>
+            <p className="mt-2 text-sm text-[#A3B1C6]">
+              Select another event category to view published productions.
+            </p>
+            <button
+              type="button"
+              onClick={() => setSelectedCategory('All')}
+              className="mt-6 inline-flex min-h-[40px] items-center rounded-lg border border-[#D4AF37]/50 px-5 text-xs font-semibold text-[#E7C65A] transition-colors hover:bg-[#D4AF37]/10"
+            >
+              View All Categories
+            </button>
+          </div>
+        ) : (
+          groupedCategories.map(({category, projects: categoryProjects}) => (
           <section key={category} aria-label={`${category} completed events`}>
             <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-[#1b2844] pb-4">
               <h2 className="font-display text-2xl font-semibold text-[#F4F6FA] sm:text-3xl">
@@ -316,8 +374,11 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({onBookSimilar, onOp
               })}
             </div>
           </section>
-        ))}
+          ))
+        )}
       </div>
+        </>
+      )}
 
       <PortfolioModal
         project={modalState?.project ?? null}

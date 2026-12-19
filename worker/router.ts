@@ -61,6 +61,15 @@ const PUBLIC_CACHE_HEADERS = {
   'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=600',
 };
 
+const PUBLIC_DYNAMIC_HEADERS = {
+  'Cache-Control': 'no-store, no-cache, must-revalidate',
+  Pragma: 'no-cache',
+};
+
+const PUBLIC_HTML_REVALIDATE_HEADERS = {
+  'Cache-Control': 'public, max-age=0, s-maxage=0, must-revalidate',
+};
+
 const PRIVATE_NO_STORE_HEADERS = {
   'Cache-Control': 'private, no-store, no-cache, must-revalidate',
   Pragma: 'no-cache',
@@ -127,10 +136,16 @@ export async function handleCmsApiRequest(
         const origin = getSiteUrl(env, url);
         await Promise.allSettled([
           edgeCache.delete(new Request(`${origin}/api/public/posts`)),
+          edgeCache.delete(new Request(`${origin}/api/public/posts?page=1`)),
           edgeCache.delete(new Request(`${origin}/api/public/portfolio`)),
+          edgeCache.delete(new Request(`${origin}/api/public/portfolio?featured=1`)),
           edgeCache.delete(new Request(`${origin}/api/public/categories`)),
+          edgeCache.delete(new Request(`${origin}/api/public/settings`)),
           edgeCache.delete(new Request(`${origin}/api/public/sitemap.xml`)),
           edgeCache.delete(new Request(`${origin}/sitemap.xml`)),
+          edgeCache.delete(new Request(`${origin}/`)),
+          edgeCache.delete(new Request(`${origin}/portfolio`)),
+          edgeCache.delete(new Request(`${origin}/blog`)),
         ]);
       }
     } catch {
@@ -173,7 +188,7 @@ export async function handleCmsApiRequest(
       status: 200,
       headers: {
         'Content-Type': 'application/xml; charset=utf-8',
-        ...PUBLIC_CACHE_HEADERS,
+        ...PUBLIC_DYNAMIC_HEADERS,
       },
     });
   }
@@ -212,7 +227,7 @@ export async function handleCmsApiRequest(
   /* ==================== PUBLIC BLOG API ==================== */
   if (path === '/api/public/settings' && method === 'GET') {
     const settings = await getBlogSettings(env.DB);
-    return jsonResponse({settings}, 200, PUBLIC_CACHE_HEADERS);
+    return jsonResponse({settings}, 200, PUBLIC_DYNAMIC_HEADERS);
   }
 
   if (path === '/api/public/posts' && method === 'GET') {
@@ -226,13 +241,13 @@ export async function handleCmsApiRequest(
       listPublicPosts(env.DB, {page, limit, categorySlug, search}),
       getBlogSettings(env.DB),
     ]);
-    return jsonResponse({...listing, settings}, 200, PUBLIC_CACHE_HEADERS);
+    return jsonResponse({...listing, settings}, 200, PUBLIC_DYNAMIC_HEADERS);
   }
 
   if (path.startsWith('/api/public/posts/') && method === 'GET') {
     const slug = decodeURIComponent(path.slice('/api/public/posts/'.length)).replace(/\/+$/, '');
     if (!slug) {
-      return jsonResponse({error: 'Article slug is required.'}, 400);
+      return jsonResponse({error: 'Article slug is required.'}, 400, PUBLIC_DYNAMIC_HEADERS);
     }
     const previewToken = url.searchParams.get('preview');
     const result = await getPublicPostBySlug(env.DB, slug, previewToken);
@@ -241,13 +256,13 @@ export async function handleCmsApiRequest(
     }
     const headers: Record<string, string> = result.isPreview
       ? {...PRIVATE_NO_STORE_HEADERS, 'X-Robots-Tag': 'noindex, nofollow'}
-      : PUBLIC_CACHE_HEADERS;
+      : PUBLIC_DYNAMIC_HEADERS;
     return jsonResponse(result, 200, headers);
   }
 
   if (path === '/api/public/categories' && method === 'GET') {
     const categories = await listCategories(env.DB, true);
-    return jsonResponse({categories}, 200, PUBLIC_CACHE_HEADERS);
+    return jsonResponse({categories}, 200, PUBLIC_DYNAMIC_HEADERS);
   }
 
   if (path.startsWith('/api/public/categories/') && method === 'GET') {
@@ -257,11 +272,11 @@ export async function handleCmsApiRequest(
     );
     const category = await getCategoryBySlug(env.DB, slug);
     if (!category) {
-      return jsonResponse({error: 'Category not found.'}, 404);
+      return jsonResponse({error: 'Category not found.'}, 404, PUBLIC_DYNAMIC_HEADERS);
     }
     const page = Number(url.searchParams.get('page') ?? 1);
     const listing = await listPublicPosts(env.DB, {page, categorySlug: slug});
-    return jsonResponse({category, ...listing}, 200, PUBLIC_CACHE_HEADERS);
+    return jsonResponse({category, ...listing}, 200, PUBLIC_DYNAMIC_HEADERS);
   }
 
   /* ==================== PUBLIC PORTFOLIO API ==================== */
@@ -269,7 +284,7 @@ export async function handleCmsApiRequest(
     const category = url.searchParams.get('category') ?? undefined;
     const featuredOnly = url.searchParams.get('featured') === '1';
     const projects = await listPublicPortfolioProjects(env.DB, {category, featuredOnly});
-    return jsonResponse({projects}, 200, PUBLIC_CACHE_HEADERS);
+    return jsonResponse({projects}, 200, PUBLIC_DYNAMIC_HEADERS);
   }
 
   if (path.startsWith('/api/public/portfolio/') && method === 'GET') {
@@ -278,7 +293,7 @@ export async function handleCmsApiRequest(
       '',
     );
     if (!slug) {
-      return jsonResponse({error: 'Project slug is required.'}, 400);
+      return jsonResponse({error: 'Project slug is required.'}, 400, PUBLIC_DYNAMIC_HEADERS);
     }
     const previewToken = url.searchParams.get('preview');
     const result = await getPublicPortfolioProjectBySlug(env.DB, slug, previewToken);
@@ -287,7 +302,7 @@ export async function handleCmsApiRequest(
     }
     const headers: Record<string, string> = result.isPreview
       ? {...PRIVATE_NO_STORE_HEADERS, 'X-Robots-Tag': 'noindex, nofollow'}
-      : PUBLIC_CACHE_HEADERS;
+      : PUBLIC_DYNAMIC_HEADERS;
     return jsonResponse(result, 200, headers);
   }
 
@@ -913,7 +928,7 @@ export async function resolveDynamicSeoHtml(
     return {
       html: injectMetaIntoHtml(baseHtml, meta),
       status: 200,
-      headers: PUBLIC_CACHE_HEADERS,
+      headers: PUBLIC_HTML_REVALIDATE_HEADERS,
     };
   }
 
@@ -935,7 +950,7 @@ export async function resolveDynamicSeoHtml(
     return {
       html: injectMetaIntoHtml(baseHtml, meta),
       status: 200,
-      headers: PUBLIC_CACHE_HEADERS,
+      headers: PUBLIC_HTML_REVALIDATE_HEADERS,
     };
   }
 
@@ -960,7 +975,7 @@ export async function resolveDynamicSeoHtml(
       status: 200,
       headers: result.isPreview
         ? {...PRIVATE_NO_STORE_HEADERS, 'X-Robots-Tag': 'noindex, nofollow'}
-        : PUBLIC_CACHE_HEADERS,
+        : PUBLIC_HTML_REVALIDATE_HEADERS,
     };
   }
 
@@ -971,7 +986,7 @@ export async function resolveDynamicSeoHtml(
     return {
       html: injectMetaIntoHtml(baseHtml, meta),
       status: 200,
-      headers: PUBLIC_CACHE_HEADERS,
+      headers: PUBLIC_HTML_REVALIDATE_HEADERS,
     };
   }
 
@@ -986,7 +1001,7 @@ export async function resolveDynamicSeoHtml(
     return {
       html: injectMetaIntoHtml(baseHtml, meta),
       status: category ? 200 : 404,
-      headers: category ? PUBLIC_CACHE_HEADERS : PRIVATE_NO_STORE_HEADERS,
+      headers: category ? PUBLIC_HTML_REVALIDATE_HEADERS : PRIVATE_NO_STORE_HEADERS,
     };
   }
 
@@ -1012,7 +1027,7 @@ export async function resolveDynamicSeoHtml(
       status: 200,
       headers: result.isPreview
         ? {...PRIVATE_NO_STORE_HEADERS, 'X-Robots-Tag': 'noindex, nofollow'}
-        : PUBLIC_CACHE_HEADERS,
+        : PUBLIC_HTML_REVALIDATE_HEADERS,
     };
   }
 
