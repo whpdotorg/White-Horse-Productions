@@ -23,6 +23,10 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
   const [error, setError] = useState<string | null>(errorMessage ?? null);
 
   if (session.mode === 'cloudflare-access') {
+    const isOnAdminHost =
+      typeof window !== 'undefined' &&
+      window.location.hostname === 'admin.whitehorseproductions.org';
+    const displayError = errorMessage ?? error;
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#060911] px-6 py-16 text-[#F4F6FA]">
         <div className="w-full max-w-md rounded-2xl border border-[#1b2844] bg-[#0b1120] p-8 shadow-2xl">
@@ -36,16 +40,24 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
             White Horse Productions CMS
           </h1>
           <p className="mt-3 text-sm leading-relaxed text-[#A3B1C6]">
-            {error ||
+            {displayError ||
               'Access to this dashboard is restricted to authorized administrators via Cloudflare Zero Trust.'}
           </p>
           <div className="mt-7 flex flex-col gap-3">
             <a
-              href="https://plain-mud-2ce2.cloudflareaccess.com/cdn-cgi/access/login/admin.whitehorseproductions.org"
+              href="https://admin.whitehorseproductions.org/"
               className="flex min-h-[44px] items-center justify-center rounded-lg bg-[#D4AF37] px-5 text-sm font-semibold text-[#060911] transition-colors hover:bg-[#E7C65A]"
             >
               Sign In via Cloudflare Access
             </a>
+            {isOnAdminHost && (
+              <a
+                href="/cdn-cgi/access/logout"
+                className="flex min-h-[42px] items-center justify-center rounded-lg border border-[#1d2b48] bg-[#060911] px-4 text-xs font-medium text-[#CBD5E1] transition-colors hover:border-[#D4AF37]/50 hover:text-[#F4F6FA]"
+              >
+                Reset Session &amp; Sign In Again
+              </a>
+            )}
             <button
               type="button"
               onClick={onExitToPublic}

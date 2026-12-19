@@ -235,10 +235,10 @@ interface JwkKey {
 
 const jwksCache = new Map<string, {keys: JwkKey[]; fetchedAt: number}>();
 
-async function getAccessJwks(teamDomain: string): Promise<JwkKey[]> {
+async function getAccessJwks(teamDomain: string, forceRefresh = false): Promise<JwkKey[]> {
   const cleanDomain = teamDomain.replace(/^https?:\/\//, '').replace(/\/+$/, '');
   const cached = jwksCache.get(cleanDomain);
-  if (cached && Date.now() - cached.fetchedAt < 5 * 60 * 1000) {
+  if (!forceRefresh && cached && Date.now() - cached.fetchedAt < 5 * 60 * 1000) {
     return cached.keys;
   }
   const resp = await fetch(`https://${cleanDomain}/cdn-cgi/access/certs`);
@@ -259,7 +259,12 @@ function getCookieValue(cookieHeader: string | null, name: string): string | nul
     if (idx === -1) continue;
     const key = part.slice(0, idx).trim();
     if (key === name) {
-      return decodeURIComponent(part.slice(idx + 1).trim());
+      const raw = part.slice(idx + 1).trim();
+      try {
+        return decodeURIComponent(raw);
+      } catch {
+        return raw;
+      }
     }
   }
   return null;
@@ -274,6 +279,14 @@ export async function verifyCloudflareAccessJwt(
     .replace(/^https?:\/\//, '')
     .replace(/\/+$/, '');
   const expectedAud = (env.CF_ACCESS_AUD ?? '').trim();
+
+  if (!teamDomain || !expectedAud) {
+    return {
+      ok: false,
+      status: 401,
+      error: 'Cloudflare Access is not fully configured.',
+    };
+  }
 
   const assertion =
     request.headers.get('Cf-Access-Jwt-Assertion') ||
@@ -310,8 +323,12 @@ export async function verifyCloudflareAccessJwt(
       return {ok: false, status: 401, error: 'Unsupported Access token algorithm.'};
     }
 
-    const keys = await getAccessJwks(teamDomain);
-    const jwk = keys.find((k) => k.kid === header.kid);
+    let keys = await getAccessJwks(teamDomain);
+    let jwk = keys.find((k) => k.kid === header.kid);
+    if (!jwk) {
+      keys = await getAccessJwks(teamDomain, true);
+      jwk = keys.find((k) => k.kid === header.kid);
+    }
     if (!jwk) {
       return {ok: false, status: 401, error: 'Unknown Cloudflare Access signing key.'};
     }
@@ -349,7 +366,15 @@ export async function verifyCloudflareAccessJwt(
       : typeof payload.aud === 'string'
         ? [payload.aud]
         : [];
-    if (!audList.includes(expectedAud)) {
+    const audMatched = audList.some(
+      (aud) => typeof aud === 'string' && constantTimeEqual(aud.trim(), expectedAud),
+    );
+    if (!audMatched) {
+      if (!/^[0-9a-f]{64}$/.test(expectedAud)) {
+        console.error(
+          `[AccessAuth] CF_ACCESS_AUD format mismatch (length=${expectedAud.length}, expected 64 lowercase hex characters).`,
+        );
+      }
       return {ok: false, status: 403, error: 'Access token audience mismatch.'};
     }
 

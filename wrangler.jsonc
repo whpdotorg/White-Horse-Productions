@@ -33,7 +33,7 @@
     "ADMIN_URL": "https://admin.whitehorseproductions.org",
     "MAX_UPLOAD_BYTES": "10485760",
     "CF_ACCESS_TEAM_DOMAIN": "plain-mud-2ce2.cloudflareaccess.com",
-    "CF_ACCESS_AUD": "90187e62d910fbc21171de72d36afa2e809f12d47aa579d0ba98578a704eb7d",
+    "CF_ACCESS_AUD": "90187e62d910fbc211771de72d36afa2e809f12d47aa579d0ba98578a704eb7d",
     "ADMIN_ALLOWED_EMAILS": "whpdotorg@gmail.com"
   },
   "d1_databases": [
