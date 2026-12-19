@@ -70,12 +70,20 @@ export const BlogArticleView: React.FC<BlogArticleViewProps> = ({
         setPost(data.post);
         setIsPreview(Boolean(data.isPreview));
         setRelatedPosts(data.relatedPosts || []);
+        const mediaObj = data.post.og_image?.url
+          ? data.post.og_image
+          : data.post.featured_image?.url
+            ? data.post.featured_image
+            : null;
         applyClientMeta({
           title: data.post.seo_title || `${data.post.title} — White Horse Productions`,
           description: data.post.seo_description || data.post.excerpt || data.post.title,
           canonicalPath: `/blog/${data.post.slug}`,
-          ogImage:
-            data.post.og_image?.url || data.post.featured_image?.url || undefined,
+          ogImage: mediaObj?.url || undefined,
+          ogImageAlt: mediaObj ? mediaObj.alt_text || data.post.title : undefined,
+          ogImageType: mediaObj?.mime_type || undefined,
+          ogImageWidth: mediaObj?.width && mediaObj.width > 0 ? mediaObj.width : undefined,
+          ogImageHeight: mediaObj?.height && mediaObj.height > 0 ? mediaObj.height : undefined,
         });
       })
       .catch(() => {

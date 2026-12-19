@@ -169,7 +169,6 @@ export default function App() {
           title: `${srv.title} — White Horse Productions`,
           description: srv.summary,
           canonicalPath: `/services/${srv.slug}`,
-          ogImage: srv.image,
         });
       }
     } else if (locationState.kind === 'not-found') {

@@ -7,6 +7,12 @@ import type {
   PostRecord,
 } from './types.ts';
 
+export const DEFAULT_OG_IMAGE_PATH = '/assets/brand/white-horse-og.png';
+export const DEFAULT_OG_IMAGE_ALT = 'White Horse Productions official logo.';
+export const DEFAULT_OG_IMAGE_TYPE = 'image/png';
+export const DEFAULT_OG_IMAGE_WIDTH = 1200;
+export const DEFAULT_OG_IMAGE_HEIGHT = 630;
+
 export interface PageMetaInput {
   title: string;
   description: string;
@@ -15,6 +21,10 @@ export interface PageMetaInput {
   ogTitle?: string;
   ogDescription?: string;
   ogImage?: string;
+  ogImageAlt?: string;
+  ogImageType?: string;
+  ogImageWidth?: number;
+  ogImageHeight?: number;
   robots?: string;
   publishedTime?: string | null;
   modifiedTime?: string | null;
@@ -79,57 +89,55 @@ export function buildStaticPageMeta(
     | 'gifting'
     | 'booking',
 ): PageMetaInput {
-  const defaultImg = resolveAbsoluteUrl(siteUrl, '/assets/brochure/akamai_summit.jpg');
+  const defaultImg = resolveAbsoluteUrl(siteUrl, DEFAULT_OG_IMAGE_PATH);
   const map: Record<
     typeof pageKey,
     {
       path: string;
       title: string;
       description: string;
-      ogImage?: string;
+      ogTitle?: string;
+      ogDescription?: string;
     }
   > = {
     home: {
       path: '/',
-      title: 'White Horse Productions — Event Management & Production Studio',
+      title: 'White Horse Productions | Event Management & Production',
       description:
-        'Premier event management and turnkey production studio in Bengaluru executing government summits, corporate events, international MICE, brand launches, and live concerts.',
-      ogImage: '/assets/brochure/akamai_summit.jpg',
+        'Premier event management and production services for government, corporate and institutional events.',
+      ogTitle: 'White Horse Productions | Event Management & Production',
+      ogDescription:
+        'Premier event management and production services for government, corporate and institutional events.',
     },
     about: {
       path: '/about',
       title: 'About Us — White Horse Productions Bengaluru',
       description:
         'Discover the story behind White Horse Productions in Bengaluru — our philosophy, founder Akshay, and the dedicated team bringing events to life.',
-      ogImage: '/assets/brochure/credai_conclave.jpg',
     },
     services: {
       path: '/services',
       title: 'What We Do — Event Management & Production Services | White Horse Productions',
       description:
         'Complete event management and production solutions including corporate gifting, artist management, brand identity, LED display and AV, technical execution, pyrotechnics, video production, hospitality, and logistics.',
-      ogImage: '/assets/services/event-management.jpg',
     },
     contact: {
       path: '/contact',
       title: 'Contact & Event Enquiries — White Horse Productions',
       description:
         'Connect with our Cunningham Road, Bengaluru studio for government, corporate, or large-scale event production enquiries, venue planning, and proposals.',
-      ogImage: '/assets/brochure/akamai_summit.jpg',
     },
     gifting: {
       path: '/gifting',
       title: 'Corporate Gifting & Custom Hampers — White Horse Productions',
       description:
         'Bespoke executive hampers, sustainable bamboo and cork delegate sets, and festive copperware gifting tailored for corporate conferences and VIP guests.',
-      ogImage: '/assets/brochure/gifting/executive_hamper.jpg',
     },
     booking: {
       path: '/booking',
       title: 'Consultation & Date Hold Booking — White Horse Productions',
       description:
         'Schedule a production consultation and reserve an event window with the White Horse Productions Bengaluru studio team.',
-      ogImage: '/assets/brochure/akamai_summit.jpg',
     },
   };
 
@@ -140,9 +148,13 @@ export function buildStaticPageMeta(
     description: entry.description,
     canonicalUrl,
     ogType: 'website',
-    ogTitle: entry.title,
-    ogDescription: entry.description,
-    ogImage: entry.ogImage ? resolveAbsoluteUrl(siteUrl, entry.ogImage) : defaultImg,
+    ogTitle: entry.ogTitle || entry.title,
+    ogDescription: entry.ogDescription || entry.description,
+    ogImage: defaultImg,
+    ogImageAlt: DEFAULT_OG_IMAGE_ALT,
+    ogImageType: DEFAULT_OG_IMAGE_TYPE,
+    ogImageWidth: DEFAULT_OG_IMAGE_WIDTH,
+    ogImageHeight: DEFAULT_OG_IMAGE_HEIGHT,
     robots: 'index, follow',
     jsonLd: [
       pageKey === 'home' || pageKey === 'about' || pageKey === 'contact'
@@ -168,7 +180,11 @@ export function buildServiceDetailMeta(siteUrl: string, service: ServiceItem): P
     ogType: 'website',
     ogTitle: title,
     ogDescription: service.summary,
-    ogImage: resolveAbsoluteUrl(siteUrl, service.fallbackImage || service.image),
+    ogImage: resolveAbsoluteUrl(siteUrl, DEFAULT_OG_IMAGE_PATH),
+    ogImageAlt: DEFAULT_OG_IMAGE_ALT,
+    ogImageType: DEFAULT_OG_IMAGE_TYPE,
+    ogImageWidth: DEFAULT_OG_IMAGE_WIDTH,
+    ogImageHeight: DEFAULT_OG_IMAGE_HEIGHT,
     robots: 'index, follow',
     jsonLd: [
       {
@@ -296,7 +312,7 @@ export function buildBlogIndexMeta(
   const canonicalUrl = category
     ? resolveAbsoluteUrl(siteUrl, `/works/category/${category.slug}`)
     : resolveAbsoluteUrl(siteUrl, '/works');
-  const defaultOgImage = resolveAbsoluteUrl(siteUrl, '/assets/brochure/akamai_summit.jpg');
+  const defaultOgImage = resolveAbsoluteUrl(siteUrl, DEFAULT_OG_IMAGE_PATH);
 
   const jsonLd: unknown[] = [
     {
@@ -349,6 +365,10 @@ export function buildBlogIndexMeta(
     ogTitle: title,
     ogDescription: description,
     ogImage: defaultOgImage,
+    ogImageAlt: DEFAULT_OG_IMAGE_ALT,
+    ogImageType: DEFAULT_OG_IMAGE_TYPE,
+    ogImageWidth: DEFAULT_OG_IMAGE_WIDTH,
+    ogImageHeight: DEFAULT_OG_IMAGE_HEIGHT,
     robots: 'index, follow',
     jsonLd,
   };
@@ -369,9 +389,26 @@ export function buildArticleMeta(
   const ogTitle = (post.og_title || post.seo_title || post.title).trim();
   const ogDescription = (post.og_description || description).trim();
 
-  const rawOgImage =
-    post.og_image?.url || post.featured_image?.url || '/assets/brochure/akamai_summit.jpg';
-  const ogImage = resolveAbsoluteUrl(siteUrl, rawOgImage);
+  const customOgMedia = post.og_image?.url
+    ? post.og_image
+    : post.featured_image?.url
+      ? post.featured_image
+      : null;
+  const ogImage = resolveAbsoluteUrl(siteUrl, customOgMedia?.url || DEFAULT_OG_IMAGE_PATH);
+  const ogImageAlt = customOgMedia
+    ? customOgMedia.alt_text || post.title
+    : DEFAULT_OG_IMAGE_ALT;
+  const ogImageType = customOgMedia ? customOgMedia.mime_type || undefined : DEFAULT_OG_IMAGE_TYPE;
+  const ogImageWidth = customOgMedia
+    ? customOgMedia.width && customOgMedia.width > 0
+      ? customOgMedia.width
+      : undefined
+    : DEFAULT_OG_IMAGE_WIDTH;
+  const ogImageHeight = customOgMedia
+    ? customOgMedia.height && customOgMedia.height > 0
+      ? customOgMedia.height
+      : undefined
+    : DEFAULT_OG_IMAGE_HEIGHT;
 
   const robots =
     isPreview || !post.allow_indexing || post.status !== 'published'
@@ -437,6 +474,10 @@ export function buildArticleMeta(
     ogTitle,
     ogDescription,
     ogImage,
+    ogImageAlt,
+    ogImageType,
+    ogImageWidth,
+    ogImageHeight,
     robots,
     publishedTime: post.published_at,
     modifiedTime: post.updated_at,
@@ -482,6 +523,22 @@ export function injectMetaIntoHtml(html: string, meta: PageMetaInput): string {
 
   if (safeOgImage) {
     tags.push(`<meta property="og:image" content="${safeOgImage}" />`);
+    if (meta.ogImage && meta.ogImage.startsWith('https://')) {
+      tags.push(`<meta property="og:image:secure_url" content="${safeOgImage}" />`);
+    }
+    if (meta.ogImageType) {
+      tags.push(`<meta property="og:image:type" content="${escapeHtml(meta.ogImageType)}" />`);
+    }
+    if (meta.ogImageWidth && meta.ogImageWidth > 0) {
+      tags.push(`<meta property="og:image:width" content="${meta.ogImageWidth}" />`);
+    }
+    if (meta.ogImageHeight && meta.ogImageHeight > 0) {
+      tags.push(`<meta property="og:image:height" content="${meta.ogImageHeight}" />`);
+    }
+    if (meta.ogImageAlt) {
+      tags.push(`<meta property="og:image:alt" content="${escapeHtml(meta.ogImageAlt)}" />`);
+      tags.push(`<meta name="twitter:image:alt" content="${escapeHtml(meta.ogImageAlt)}" />`);
+    }
     tags.push(`<meta name="twitter:image" content="${safeOgImage}" />`);
   }
 

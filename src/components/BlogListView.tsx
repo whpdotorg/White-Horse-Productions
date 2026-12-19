@@ -141,7 +141,6 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
               canonicalPath: activeCategory
                 ? `/works/category/${encodeURIComponent(activeCategory)}`
                 : '/works',
-              ogImage: data.posts?.[0]?.featured_image?.url || undefined,
             });
           }
         },
