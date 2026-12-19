@@ -59,23 +59,16 @@ export const STATIC_ROUTE_META: Record<
   about: {
     title: 'About Us — White Horse Productions Bengaluru',
     description:
-      'Learn about White Horse Productions, our vision, 5-stage execution methodology, dedicated transport & venue divisions, and institutional event capabilities.',
+      'Discover the story behind White Horse Productions in Bengaluru — our philosophy, founder Akshay, and the dedicated team bringing events to life.',
     canonicalPath: '/about',
     ogImage: '/assets/brochure/credai_conclave.jpg',
   },
   services: {
-    title: 'Event Production & Management Services — White Horse Productions',
+    title: 'What We Do — Event Management & Production Services | White Horse Productions',
     description:
-      'Government events, corporate summits, international MICE, LED stage production, audio and lighting, brand activations, and award galas under one roof.',
+      'Complete event management and production solutions including artist management, brand identity, LED display and AV, technical execution, pyrotechnics, video production, hospitality, logistics, and weddings.',
     canonicalPath: '/services',
-    ogImage: '/assets/brochure/oppo_luminous_launch.jpg',
-  },
-  portfolio: {
-    title: 'Completed Events & Production Portfolio — White Horse Productions',
-    description:
-      'Explore completed government conclaves, corporate leadership summits, brand launches, and outdoor concerts engineered by White Horse Productions.',
-    canonicalPath: '/portfolio',
-    ogImage: '/assets/brochure/oppo_gratitude_meet.jpg',
+    ogImage: '/assets/services/event-management.jpg',
   },
   contact: {
     title: 'Contact & Event Enquiries — White Horse Productions',

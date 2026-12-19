@@ -8,6 +8,7 @@ import {AboutView} from './components/AboutView.tsx';
 import {BlogArticleView} from './components/BlogArticleView.tsx';
 import {BlogListView} from './components/BlogListView.tsx';
 import {BookingView} from './components/BookingView.tsx';
+import {BrandLogo} from './components/BrandLogo.tsx';
 import {ContactView} from './components/ContactView.tsx';
 import {DownloadsView} from './components/DownloadsView.tsx';
 import {Footer} from './components/Footer.tsx';
@@ -15,8 +16,6 @@ import {GiftingView} from './components/GiftingView.tsx';
 import {HomeView} from './components/HomeView.tsx';
 import {Navbar} from './components/Navbar.tsx';
 import {NotFoundView} from './components/NotFoundView.tsx';
-import {PortfolioDetailView} from './components/PortfolioDetailView.tsx';
-import {PortfolioView} from './components/PortfolioView.tsx';
 import {ServiceDetailView} from './components/ServiceDetailView.tsx';
 import {ServicesView} from './components/ServicesView.tsx';
 import {getServiceBySlug} from './data/services.ts';
@@ -32,7 +31,6 @@ type ParsedAppLocation =
   | {kind: 'blog-list'; categorySlug: string | null}
   | {kind: 'blog-article'; slug: string; previewToken: string | null}
   | {kind: 'service-detail'; slug: string}
-  | {kind: 'portfolio-detail'; slug: string; previewToken: string | null}
   | {kind: 'page'; page: PageRoute}
   | {kind: 'not-found'};
 
@@ -40,7 +38,6 @@ const LEGACY_HASH_TO_PATH: Record<string, string> = {
   '#home': '/',
   '#about': '/about',
   '#services': '/services',
-  '#portfolio': '/portfolio',
   '#gifting': '/gifting',
   '#downloads': '/downloads',
   '#blog': '/blog',
@@ -52,7 +49,6 @@ const ROUTE_TO_PATH: Record<PageRoute, string> = {
   home: '/',
   about: '/about',
   services: '/services',
-  portfolio: '/portfolio',
   blog: '/blog',
   contact: '/contact',
   gifting: '/gifting',
@@ -65,7 +61,6 @@ const PATH_TO_ROUTE: Record<string, PageRoute> = {
   '/home': 'home',
   '/about': 'about',
   '/services': 'services',
-  '/portfolio': 'portfolio',
   '/gifting': 'gifting',
   '/downloads': 'downloads',
   '/booking': 'booking',
@@ -104,12 +99,6 @@ function parseCurrentLocation(): ParsedAppLocation {
   if (pathname.startsWith('/services/')) {
     const slug = decodeURIComponent(pathname.slice('/services/'.length));
     return slug ? {kind: 'service-detail', slug} : {kind: 'not-found'};
-  }
-
-  if (pathname.startsWith('/portfolio/')) {
-    const slug = decodeURIComponent(pathname.slice('/portfolio/'.length));
-    const previewToken = search.get('preview');
-    return slug ? {kind: 'portfolio-detail', slug, previewToken} : {kind: 'not-found'};
   }
 
   // Honor legacy hash if bookmarked on root
@@ -192,11 +181,9 @@ export default function App() {
       ? 'blog'
       : locationState.kind === 'service-detail'
         ? 'services'
-        : locationState.kind === 'portfolio-detail'
-          ? 'portfolio'
-          : locationState.kind === 'page'
-            ? locationState.page
-            : 'home';
+        : locationState.kind === 'page'
+          ? locationState.page
+          : 'home';
 
   const navigateTo = useCallback(
     (page: PageRoute) => {
@@ -246,17 +233,6 @@ export default function App() {
     [pushAndTransition],
   );
 
-  const handleOpenProject = useCallback(
-    (slug: string) => {
-      pushAndTransition(`/portfolio/${encodeURIComponent(slug)}`, {
-        kind: 'portfolio-detail',
-        slug,
-        previewToken: null,
-      });
-    },
-    [pushAndTransition],
-  );
-
   const handleOpenArticle = useCallback(
     (slug: string) => {
       pushAndTransition(`/blog/${encodeURIComponent(slug)}`, {
@@ -290,8 +266,9 @@ export default function App() {
     return (
       <Suspense
         fallback={
-          <div className="flex min-h-screen items-center justify-center bg-[#060911] text-sm text-[#A3B1C6]">
-            Loading White Horse Productions CMS...
+          <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#060911] px-6 text-center text-sm text-[#A3B1C6]">
+            <BrandLogo variant="full" size="loading" priority />
+            <span>Loading CMS...</span>
           </div>
         }
       >
@@ -330,26 +307,13 @@ export default function App() {
             slug={locationState.slug}
             onNavigate={navigateTo}
             onOpenService={handleOpenService}
-            onOpenProject={handleOpenProject}
             onEnquire={handleEnquire}
-          />
-        )}
-        {locationState.kind === 'portfolio-detail' && (
-          <PortfolioDetailView
-            slug={locationState.slug}
-            previewToken={locationState.previewToken}
-            onNavigate={navigateTo}
-            onOpenProject={handleOpenProject}
-            onOpenService={handleOpenService}
-            onEnquire={handleEnquire}
-            onBookSimilar={handleBookSimilar}
           />
         )}
         {locationState.kind === 'page' && locationState.page === 'home' && (
           <HomeView
             onNavigate={navigateTo}
-            onOpenService={handleOpenService}
-            onOpenProject={handleOpenProject}
+            onOpenArticle={handleOpenArticle}
             onEnquire={handleEnquire}
           />
         )}
@@ -361,12 +325,6 @@ export default function App() {
             onOpenService={handleOpenService}
             onNavigate={navigateTo}
             onEnquire={handleEnquire}
-          />
-        )}
-        {locationState.kind === 'page' && locationState.page === 'portfolio' && (
-          <PortfolioView
-            onBookSimilar={handleBookSimilar}
-            onOpenProject={handleOpenProject}
           />
         )}
         {locationState.kind === 'page' && locationState.page === 'gifting' && <GiftingView />}

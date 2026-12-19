@@ -1,6 +1,7 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {
   Archive,
+  BookOpen,
   Briefcase,
   CheckCircle2,
   Edit3,
@@ -23,6 +24,8 @@ import type {
   DashboardStats,
   PostRecord,
 } from '../../worker/types.ts';
+import {BrandLogo} from '../components/BrandLogo.tsx';
+import {AboutPageEditor} from './AboutPageEditor.tsx';
 import {AdminAuthGate} from './AdminAuthGate.tsx';
 import {adminApi, clearMemoryAdminToken} from './adminApi.ts';
 import {CategoriesView} from './CategoriesView.tsx';
@@ -40,6 +43,7 @@ type AdminSection =
   | 'portfolio-editor'
   | 'categories'
   | 'media'
+  | 'about'
   | 'settings';
 
 interface AdminAppProps {
@@ -155,9 +159,14 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
 
   const navigateSection = (target: AdminSection, targetId: string | null = null) => {
     setMobileMenuOpen(false);
-    const inEditor = section === 'editor' || section === 'portfolio-editor';
+    const inEditor =
+      section === 'editor' || section === 'portfolio-editor' || section === 'about';
     const currentId = section === 'editor' ? editingPostId : editingProjectId;
-    if (inEditor && editorDirty && (target !== section || targetId !== currentId)) {
+    if (
+      inEditor &&
+      editorDirty &&
+      (target !== section || (section !== 'about' && targetId !== currentId))
+    ) {
       setPendingNav({section: target, targetId});
       return;
     }
@@ -229,8 +238,9 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
 
   if (checkingAuth) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#060911] text-sm text-[#A3B1C6]">
-        Verifying administrator session...
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#060911] px-6 text-center text-sm text-[#A3B1C6]">
+        <BrandLogo variant="full" size="loading" priority />
+        <span>Verifying administrator session...</span>
       </div>
     );
   }
@@ -261,6 +271,7 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
     {id: 'portfolio', label: 'Portfolio Projects', icon: <Briefcase className="h-4 w-4" />},
     {id: 'categories', label: 'Categories', icon: <FolderKanban className="h-4 w-4" />},
     {id: 'media', label: 'Media Library', icon: <ImageIcon className="h-4 w-4" />},
+    {id: 'about', label: 'About Page', icon: <BookOpen className="h-4 w-4" />},
     {id: 'settings', label: 'Settings', icon: <SettingsIcon className="h-4 w-4" />},
   ];
 
@@ -268,11 +279,9 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
     <div className="flex h-full flex-col justify-between p-5">
       <div>
         <div className="border-b border-[#1b2844] pb-5">
-          <p className="text-[10px] font-medium uppercase tracking-[0.22em] text-[#D4AF37]">
+          <BrandLogo variant="full" size="sidebar" priority />
+          <p className="mt-2.5 text-[10px] font-medium uppercase tracking-[0.22em] text-[#D4AF37]">
             Studio Editorial CMS
-          </p>
-          <p className="mt-1 font-display text-xl font-semibold text-[#F4F6FA]">
-            White Horse Productions
           </p>
         </div>
 
@@ -341,10 +350,13 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
 
       {/* Mobile Header + Drawer */}
       <div className="flex flex-1 flex-col min-w-0">
-        <header className="flex h-16 items-center justify-between border-b border-[#1b2844] bg-[#070b15] px-5 lg:hidden">
-          <span className="font-display text-lg font-semibold text-[#F4F6FA]">
-            White Horse CMS
-          </span>
+        <header className="flex h-16 items-center justify-between border-b border-[#1b2844] bg-[#070b15] px-4 lg:hidden">
+          <div className="flex items-center gap-2.5">
+            <BrandLogo variant="full" size="header-mobile" priority />
+            <span className="border-l border-[#1b2844] pl-2.5 text-[10px] font-medium uppercase tracking-[0.18em] text-[#D4AF37]">
+              CMS
+            </span>
+          </div>
           <button
             type="button"
             onClick={() => setMobileMenuOpen((v) => !v)}
@@ -749,6 +761,11 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
 
             {/* MEDIA LIBRARY */}
             {section === 'media' && <MediaLibraryView onNotify={notify} />}
+
+            {/* ABOUT PAGE */}
+            {section === 'about' && (
+              <AboutPageEditor onNotify={notify} onDirtyChange={setEditorDirty} />
+            )}
 
             {/* SETTINGS */}
             {section === 'settings' && <SettingsView onNotify={notify} />}

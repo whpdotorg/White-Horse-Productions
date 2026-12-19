@@ -1,9 +1,7 @@
-import React, {useMemo, useState} from 'react';
-import {ArrowRight, ArrowUpRight} from 'lucide-react';
-import {MICE_DESTINATIONS} from '../data/productions.ts';
-import {SERVICES_CATALOG, type ServiceItem} from '../data/services.ts';
+import React from 'react';
+import {ArrowRight} from 'lucide-react';
+import {SERVICES_CATALOG} from '../data/services.ts';
 import type {ContactPrefill, PageRoute} from '../types.ts';
-import {ResilientImage} from './ResilientImage.tsx';
 
 interface ServicesViewProps {
   onOpenService: (slug: string) => void;
@@ -11,186 +9,102 @@ interface ServicesViewProps {
   onEnquire?: (prefill: ContactPrefill) => void;
 }
 
-type ServiceFilter =
-  | 'All'
-  | 'Institutional & Corporate'
-  | 'Technical Production'
-  | 'Brand & Experiential';
-
-const SERVICE_FILTERS: ServiceFilter[] = [
-  'All',
-  'Institutional & Corporate',
-  'Technical Production',
-  'Brand & Experiential',
-];
-
 export const ServicesView: React.FC<ServicesViewProps> = ({
   onOpenService,
   onNavigate,
   onEnquire,
 }) => {
-  const [selectedGroup, setSelectedGroup] = useState<ServiceFilter>('All');
-
-  const filteredServices: ServiceItem[] = useMemo(() => {
-    if (selectedGroup === 'All') return SERVICES_CATALOG;
-    return SERVICES_CATALOG.filter((s) => s.categoryGroup === selectedGroup);
-  }, [selectedGroup]);
-
   return (
-    <div className="page-transition-enter mx-auto max-w-7xl px-6 py-16 lg:px-10 lg:py-20">
-      {/* Header */}
-      <div className="flex flex-col gap-6 border-b border-[#1b2844] pb-10 lg:flex-row lg:items-end lg:justify-between">
-        <div className="max-w-3xl">
-          <p className="text-xs font-medium uppercase tracking-[0.22em] text-[#D4AF37]">
-            Production &amp; Event Management Capabilities
+    <div className="page-transition-enter">
+      {/* Page Introduction */}
+      <section className="mx-auto max-w-7xl px-4 pt-12 pb-8 sm:px-6 sm:pt-16 sm:pb-10 lg:px-10 lg:pt-20 lg:pb-12">
+        <div className="max-w-2xl">
+          <p className="text-[11px] font-medium uppercase tracking-[0.22em] text-[#D4AF37] sm:text-xs">
+            Our Services
           </p>
-          <h1 className="mt-3 font-display text-4xl font-semibold text-[#F4F6FA] sm:text-5xl [text-wrap:balance]">
-            Turnkey Services Under One Roof
+          <h1 className="mt-2.5 font-display text-[clamp(2.25rem,5vw,3.75rem)] font-semibold leading-[1.06] tracking-[-0.02em] text-[#F4F6FA] [text-wrap:balance]">
+            What We Do
           </h1>
-          <p className="mt-4 text-base leading-relaxed text-[#A3B1C6]">
-            From protocol-led government conclaves and international MICE conferences to concert-grade
-            audio, lighting, and custom LED stage engineering—select any discipline to review deliverables
-            and related productions.
+          <p className="mt-3.5 text-sm leading-relaxed text-[#A3B1C6] sm:text-base">
+            Complete event management and production solutions, from concept to execution.
           </p>
         </div>
+      </section>
 
-        <a
-          href="/contact"
-          onClick={(e) => {
-            e.preventDefault();
-            if (onEnquire) {
-              onEnquire({inquiryType: 'Corporate Events & Conferences'});
-            } else {
-              onNavigate('contact');
-            }
-          }}
-          className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-lg bg-[#D4AF37] px-6 text-sm font-semibold text-[#060911] transition-colors hover:bg-[#E7C65A] whitespace-nowrap"
-        >
-          Request Service Proposal <ArrowRight className="h-4 w-4" />
-        </a>
-      </div>
-
-      {/* Category Filter Tabs */}
-      <div className="mt-8 flex flex-wrap items-center gap-2 border-b border-[#1b2844]/80 pb-3">
-        {SERVICE_FILTERS.map((group) => {
-          const active = selectedGroup === group;
-          return (
-            <button
-              key={group}
-              type="button"
-              onClick={() => setSelectedGroup(group)}
-              className={`border-b-2 px-3 py-2 text-xs font-medium tracking-wide transition-colors whitespace-nowrap shrink-0 ${
-                active
-                  ? 'border-[#D4AF37] text-[#E7C65A]'
-                  : 'border-transparent text-[#A3B1C6] hover:text-[#F4F6FA]'
-              }`}
+      {/* Mobile-First Visual Photographic Service Grid */}
+      <section
+        aria-label="Event management and production services"
+        className="mx-auto max-w-[1440px] px-4 pb-16 sm:px-6 sm:pb-20 lg:px-10 lg:pb-24"
+      >
+        <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 sm:gap-4 md:grid-cols-3 lg:grid-cols-4 lg:gap-5">
+          {SERVICES_CATALOG.map((service, index) => (
+            <a
+              key={service.slug}
+              href={`/services/${service.slug}`}
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+                e.preventDefault();
+                onOpenService(service.slug);
+              }}
+              aria-label={`${service.title} — View service details`}
+              className="group relative block aspect-[4/3] w-full overflow-hidden rounded-lg border border-white/10 bg-[#0b1120] transition-[border-color] duration-200 hover:border-[#D4AF37]/65 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] sm:rounded-xl"
             >
-              {group}
-            </button>
-          );
-        })}
-      </div>
+              <picture className="block h-full w-full">
+                <source type="image/webp" srcSet={service.image} />
+                <img
+                  src={service.fallbackImage}
+                  alt={service.imageAlt}
+                  width={960}
+                  height={720}
+                  loading={index < 4 ? 'eager' : 'lazy'}
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  className="h-full w-full object-cover object-center transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-105"
+                />
+              </picture>
 
-      {/* Structured Services Grid */}
-      <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-        {filteredServices.map((service) => (
+              {/* Strong bottom-weighted gradient scrim for crisp white typography */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#050810]/92 via-[#050810]/30 to-transparent transition-opacity duration-200 group-hover:from-[#050810]/95"
+              />
+
+              {/* Subtle gold bottom hairline accent on desktop hover */}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute right-0 bottom-0 left-0 h-[2px] origin-left scale-x-0 bg-[#D4AF37] transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-x-100"
+              />
+
+              <h2 className="absolute right-3 bottom-3 left-3 font-sans text-[11px] font-semibold uppercase leading-[1.3] tracking-[0.06em] text-[#FFFFFF] [text-wrap:balance] sm:right-4 sm:bottom-4 sm:left-4 sm:text-xs lg:right-5 lg:bottom-4 lg:left-5 lg:text-[13px]">
+                {service.title}
+              </h2>
+            </a>
+          ))}
+        </div>
+      </section>
+
+      {/* Closing CTA */}
+      <section className="border-t border-[#1b2844] bg-[#070b14]">
+        <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-6 px-4 py-14 sm:flex-row sm:items-center sm:px-6 sm:py-16 lg:px-10">
+          <h2 className="max-w-xl font-display text-2xl font-semibold leading-snug text-[#F4F6FA] [text-wrap:balance] sm:text-3xl lg:text-4xl">
+            Planning an event? Let&apos;s make it happen.
+          </h2>
           <a
-            key={service.slug}
-            href={`/services/${service.slug}`}
+            href="/contact"
             onClick={(e) => {
               if (e.metaKey || e.ctrlKey || e.shiftKey) return;
               e.preventDefault();
-              onOpenService(service.slug);
+              if (onEnquire) {
+                onEnquire({inquiryType: 'Event Management'});
+              } else {
+                onNavigate('contact');
+              }
             }}
-            className="group flex flex-col overflow-hidden rounded-2xl border border-[#1b2844] bg-[#0b1120] transition-colors duration-200 hover:border-[#D4AF37]/45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37]"
+            className="inline-flex min-h-[46px] shrink-0 items-center justify-center gap-2 rounded-lg bg-[#D4AF37] px-7 py-3 text-sm font-semibold text-[#060911] transition-colors duration-200 hover:bg-[#E7C65A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] whitespace-nowrap"
           >
-            <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#060911]">
-              <ResilientImage
-                src={service.image}
-                alt={service.title}
-                fallbackTitle={service.title}
-                className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                loading="lazy"
-              />
-              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#060911]/80 via-[#060911]/20 to-transparent" />
-              <div className="absolute right-4 bottom-3 left-4 flex items-center justify-between">
-                <span className="text-[11px] font-medium uppercase tracking-[0.16em] text-[#D4AF37]">
-                  {service.categoryGroup}
-                </span>
-                <ArrowUpRight className="h-4 w-4 text-[#E7C65A] transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-              </div>
-            </div>
-
-            <div className="flex flex-1 flex-col justify-between p-6">
-              <div>
-                <h2 className="font-display text-2xl font-semibold text-[#F4F6FA] transition-colors group-hover:text-[#E7C65A]">
-                  {service.title}
-                </h2>
-                <p className="mt-2.5 text-sm leading-relaxed text-[#A3B1C6]">
-                  {service.summary}
-                </p>
-              </div>
-
-              <div className="mt-5 border-t border-[#1b2844]/80 pt-4">
-                <p className="text-xs font-medium text-[#E7C65A] inline-flex items-center gap-1.5">
-                  View Service Scope &amp; Deliverables
-                  <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
-                </p>
-              </div>
-            </div>
+            Discuss Your Event
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </a>
-        ))}
-      </div>
-
-      {/* International MICE & Complementary Divisions */}
-      <section className="mt-16 rounded-2xl border border-[#1b2844] bg-[#0b1120] p-7 sm:p-10">
-        <div className="grid gap-8 lg:grid-cols-12 lg:items-center">
-          <div className="lg:col-span-5">
-            <p className="text-xs font-medium uppercase tracking-[0.2em] text-[#D4AF37]">
-              International MICE Desk
-            </p>
-            <h2 className="mt-2 font-display text-3xl font-semibold text-[#F4F6FA]">
-              Cross-Border Incentive Travel &amp; Global Conventions
-            </h2>
-            <p className="mt-3 text-sm leading-relaxed text-[#A3B1C6]">
-              Our MICE division manages venue sourcing, hotel blocks, airport fleets, and gala stage
-              production across eight international destinations as well as major cities across India.
-            </p>
-            <div className="mt-6 flex flex-wrap gap-3">
-              <a
-                href="/gifting"
-                onClick={(e) => {
-                  e.preventDefault();
-                  onNavigate('gifting');
-                }}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#243456] bg-[#060911] px-4 text-xs font-medium text-[#CBD5E1] hover:border-[#D4AF37]/50 hover:text-[#E7C65A]"
-              >
-                Explore Corporate Gifting
-              </a>
-              <a
-                href="/downloads"
-                onClick={(e) => {
-                  e.preventDefault();
-                  onNavigate('downloads');
-                }}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#243456] bg-[#060911] px-4 text-xs font-medium text-[#CBD5E1] hover:border-[#D4AF37]/50 hover:text-[#E7C65A]"
-              >
-                Download Capabilities Brochure
-              </a>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:col-span-7">
-            {MICE_DESTINATIONS.map((dest) => (
-              <div
-                key={dest.name}
-                className="rounded-xl border border-[#1d2b48] bg-[#070b15] p-3.5"
-              >
-                <p className="font-display text-lg font-semibold text-[#E7C65A]">{dest.name}</p>
-                <p className="mt-1 text-[11px] leading-snug text-[#A3B1C6]">{dest.focus}</p>
-              </div>
-            ))}
-          </div>
         </div>
       </section>
     </div>

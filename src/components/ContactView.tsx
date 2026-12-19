@@ -9,6 +9,7 @@ import {
   Send,
 } from 'lucide-react';
 import {COMPANY_INFO} from '../data/productions.ts';
+import {SERVICES_CATALOG} from '../data/services.ts';
 import type {ContactPrefill, EmailConfirmation} from '../types.ts';
 import {EmailConfirmationCard} from './EmailConfirmationCard.tsx';
 
@@ -18,14 +19,7 @@ interface ContactViewProps {
 }
 
 const EVENT_TYPE_OPTIONS = [
-  'Government & Institutional Events',
-  'Corporate Events & Conferences',
-  'International MICE & Offsites',
-  'Stage, LED & Audio-Visual Production',
-  'Brand Launches & Activations',
-  'Award Ceremonies & Gala Nights',
-  'Concerts & Live Entertainment Shows',
-  'Cultural & Heritage Programs',
+  ...SERVICES_CATALOG.map((service) => service.title),
   'Corporate Gifting & Custom Hampers',
 ];
 
@@ -200,7 +194,7 @@ export const ContactView: React.FC<ContactViewProps> = ({prefill, onClearPrefill
             </div>
             <p className="mt-2 text-xs leading-relaxed text-[#A3B1C6]">
               Review our complete 32-page capabilities deck covering MICE execution, transport
-              fleets, stage designs, and event portfolio.
+              fleets, stage designs, and event production services.
             </p>
             <a
               href={COMPANY_INFO.brochurePath}

@@ -1,6 +1,7 @@
 import React from 'react';
 import {ArrowLeft} from 'lucide-react';
 import type {PageRoute} from '../types.ts';
+import {BrandLogo} from './BrandLogo.tsx';
 
 interface NotFoundViewProps {
   onNavigate: (page: PageRoute) => void;
@@ -9,13 +10,16 @@ interface NotFoundViewProps {
 export const NotFoundView: React.FC<NotFoundViewProps> = ({onNavigate}) => {
   return (
     <section className="mx-auto max-w-3xl px-6 py-24 text-center">
+      <div className="mb-6 flex justify-center">
+        <BrandLogo variant="full" size="empty" />
+      </div>
       <p className="text-xs font-medium uppercase tracking-[0.22em] text-[#D4AF37]">404 Error</p>
       <h1 className="mt-3 font-display text-4xl font-semibold text-[#F4F6FA] sm:text-5xl">
         Page Not Found
       </h1>
       <p className="mt-4 text-sm leading-relaxed text-[#A3B1C6]">
         The requested URL could not be found on White Horse Productions. Return to the homepage or
-        explore our services, portfolio, and studio blog.
+        explore our services and studio blog.
       </p>
       <div className="mt-8 flex flex-wrap justify-center gap-3">
         <a

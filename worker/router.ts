@@ -11,27 +11,28 @@ import {
   deleteMedia,
   deletePortfolioProject,
   deletePost,
+  getAboutPageContent,
   getAdminPortfolioProjectById,
   getAdminPostById,
   getBlogSettings,
   getCategoryBySlug,
   getDashboardStats,
-  getPublicPortfolioProjectBySlug,
+  getHeroFeaturedMedia,
   getPublicPostBySlug,
   listAdminPortfolioProjects,
   listAdminPosts,
   listAuditLogs,
   listCategories,
-  listIndexableSitemapPortfolioProjects,
   listIndexableSitemapPosts,
   listMedia,
-  listPublicPortfolioProjects,
   listPublicPosts,
   mapMediaRow,
   recordAuditLog,
   transitionPostStatus,
+  updateAboutPageContent,
   updateBlogSettings,
   updateCategory,
+  updateHeroFeaturedMedia,
   updateMediaMetadata,
   updatePortfolioProject,
   updatePost,
@@ -49,7 +50,6 @@ import {ensureInitialEditorialSeed} from './seed.ts';
 import {
   buildArticleMeta,
   buildBlogIndexMeta,
-  buildPortfolioProjectMeta,
   buildServiceDetailMeta,
   buildSitemapXml,
   buildStaticPageMeta,
@@ -137,14 +137,15 @@ export async function handleCmsApiRequest(
         await Promise.allSettled([
           edgeCache.delete(new Request(`${origin}/api/public/posts`)),
           edgeCache.delete(new Request(`${origin}/api/public/posts?page=1`)),
-          edgeCache.delete(new Request(`${origin}/api/public/portfolio`)),
-          edgeCache.delete(new Request(`${origin}/api/public/portfolio?featured=1`)),
+          edgeCache.delete(new Request(`${origin}/api/public/posts?limit=3&sort=recent`)),
           edgeCache.delete(new Request(`${origin}/api/public/categories`)),
           edgeCache.delete(new Request(`${origin}/api/public/settings`)),
+          edgeCache.delete(new Request(`${origin}/api/public/hero-media`)),
+          edgeCache.delete(new Request(`${origin}/api/public/about`)),
           edgeCache.delete(new Request(`${origin}/api/public/sitemap.xml`)),
           edgeCache.delete(new Request(`${origin}/sitemap.xml`)),
           edgeCache.delete(new Request(`${origin}/`)),
-          edgeCache.delete(new Request(`${origin}/portfolio`)),
+          edgeCache.delete(new Request(`${origin}/about`)),
           edgeCache.delete(new Request(`${origin}/blog`)),
         ]);
       }
@@ -178,12 +179,11 @@ export async function handleCmsApiRequest(
 
   if ((path === '/sitemap.xml' || path === '/api/public/sitemap.xml') && method === 'GET') {
     const siteUrl = getSiteUrl(env, url);
-    const [posts, categories, projects] = await Promise.all([
+    const [posts, categories] = await Promise.all([
       listIndexableSitemapPosts(env.DB),
       listCategories(env.DB, true),
-      listIndexableSitemapPortfolioProjects(env.DB),
     ]);
-    const xml = buildSitemapXml(siteUrl, posts, categories, projects);
+    const xml = buildSitemapXml(siteUrl, posts, categories);
     return new Response(xml, {
       status: 200,
       headers: {
@@ -230,15 +230,31 @@ export async function handleCmsApiRequest(
     return jsonResponse({settings}, 200, PUBLIC_DYNAMIC_HEADERS);
   }
 
+  if (path === '/api/public/hero-media' && method === 'GET') {
+    const media = await getHeroFeaturedMedia(env.DB);
+    return jsonResponse({media}, 200, {
+      'Cache-Control': 'no-store, no-cache, must-revalidate',
+    });
+  }
+
+  if (path === '/api/public/about' && method === 'GET') {
+    const about = await getAboutPageContent(env.DB);
+    return jsonResponse({about}, 200, {
+      'Cache-Control': 'no-store, no-cache, must-revalidate',
+    });
+  }
+
   if (path === '/api/public/posts' && method === 'GET') {
     const page = Number(url.searchParams.get('page') ?? 1);
     const limitParam = url.searchParams.get('limit');
     const limit = limitParam ? Number(limitParam) : undefined;
     const categorySlug = url.searchParams.get('category') ?? undefined;
     const search = url.searchParams.get('search') ?? undefined;
+    const sortParam = url.searchParams.get('sort');
+    const sort = sortParam === 'recent' ? 'recent' : 'featured';
 
     const [listing, settings] = await Promise.all([
-      listPublicPosts(env.DB, {page, limit, categorySlug, search}),
+      listPublicPosts(env.DB, {page, limit, categorySlug, search, sort}),
       getBlogSettings(env.DB),
     ]);
     return jsonResponse({...listing, settings}, 200, PUBLIC_DYNAMIC_HEADERS);
@@ -279,31 +295,9 @@ export async function handleCmsApiRequest(
     return jsonResponse({category, ...listing}, 200, PUBLIC_DYNAMIC_HEADERS);
   }
 
-  /* ==================== PUBLIC PORTFOLIO API ==================== */
-  if (path === '/api/public/portfolio' && method === 'GET') {
-    const category = url.searchParams.get('category') ?? undefined;
-    const featuredOnly = url.searchParams.get('featured') === '1';
-    const projects = await listPublicPortfolioProjects(env.DB, {category, featuredOnly});
-    return jsonResponse({projects}, 200, PUBLIC_DYNAMIC_HEADERS);
-  }
-
-  if (path.startsWith('/api/public/portfolio/') && method === 'GET') {
-    const slug = decodeURIComponent(path.slice('/api/public/portfolio/'.length)).replace(
-      /\/+$/,
-      '',
-    );
-    if (!slug) {
-      return jsonResponse({error: 'Project slug is required.'}, 400, PUBLIC_DYNAMIC_HEADERS);
-    }
-    const previewToken = url.searchParams.get('preview');
-    const result = await getPublicPortfolioProjectBySlug(env.DB, slug, previewToken);
-    if (!result) {
-      return jsonResponse({error: 'Portfolio project not found.'}, 404, PRIVATE_NO_STORE_HEADERS);
-    }
-    const headers: Record<string, string> = result.isPreview
-      ? {...PRIVATE_NO_STORE_HEADERS, 'X-Robots-Tag': 'noindex, nofollow'}
-      : PUBLIC_DYNAMIC_HEADERS;
-    return jsonResponse(result, 200, headers);
+  /* ==================== REMOVED PUBLIC PORTFOLIO API ==================== */
+  if (path === '/api/public/portfolio' || path.startsWith('/api/public/portfolio/')) {
+    return jsonResponse({error: 'Not found.'}, 404, PRIVATE_NO_STORE_HEADERS);
   }
 
   /* ==================== ADMIN AUTH ROUTES ==================== */
@@ -755,6 +749,37 @@ export async function handleCmsApiRequest(
       }
     }
 
+    // Homepage Hero Featured Media
+    if (path === '/api/admin/hero-media' && method === 'GET') {
+      const media = await getHeroFeaturedMedia(env.DB);
+      return jsonResponse({media}, 200, PRIVATE_NO_STORE_HEADERS);
+    }
+
+    if (path === '/api/admin/hero-media' && method === 'PUT') {
+      const body = await parseJsonBody<{media_ids?: unknown}>(request);
+      if (!body || !Array.isArray(body.media_ids)) {
+        return jsonResponse({error: 'media_ids array is required.'}, 400, PRIVATE_NO_STORE_HEADERS);
+      }
+      const mediaIds = body.media_ids.filter((id): id is string => typeof id === 'string');
+      const media = await updateHeroFeaturedMedia(env.DB, mediaIds, admin);
+      await invalidateCache();
+      return jsonResponse({media}, 200, PRIVATE_NO_STORE_HEADERS);
+    }
+
+    // About Page Content
+    if (path === '/api/admin/about' && method === 'GET') {
+      const about = await getAboutPageContent(env.DB);
+      return jsonResponse({about}, 200, PRIVATE_NO_STORE_HEADERS);
+    }
+
+    if (path === '/api/admin/about' && method === 'PUT') {
+      const body = await parseJsonBody<Record<string, unknown>>(request);
+      if (!body) return jsonResponse({error: 'Invalid JSON body.'}, 400, PRIVATE_NO_STORE_HEADERS);
+      const about = await updateAboutPageContent(env.DB, body, admin);
+      await invalidateCache();
+      return jsonResponse({about}, 200, PRIVATE_NO_STORE_HEADERS);
+    }
+
     // Settings
     if (path === '/api/admin/settings' && method === 'GET') {
       const settings = await getBlogSettings(env.DB);
@@ -910,13 +935,12 @@ export async function resolveDynamicSeoHtml(
   // Top-level static public routes
   const staticRouteMap: Record<
     string,
-    'home' | 'about' | 'services' | 'portfolio' | 'contact' | 'gifting' | 'downloads' | 'booking'
+    'home' | 'about' | 'services' | 'contact' | 'gifting' | 'downloads' | 'booking'
   > = {
     '/': 'home',
     '/home': 'home',
     '/about': 'about',
     '/services': 'services',
-    '/portfolio': 'portfolio',
     '/contact': 'contact',
     '/gifting': 'gifting',
     '/downloads': 'downloads',
@@ -954,29 +978,16 @@ export async function resolveDynamicSeoHtml(
     };
   }
 
-  // /portfolio/:slug
-  if (path.startsWith('/portfolio/')) {
-    const slug = decodeURIComponent(path.slice('/portfolio/'.length));
-    const previewToken = requestUrl.searchParams.get('preview');
-    const result = await getPublicPortfolioProjectBySlug(env.DB, slug, previewToken);
-    if (!result) {
-      const html = injectMetaIntoHtml(baseHtml, {
-        title: 'Project Not Found — White Horse Productions',
-        description: 'The requested portfolio project could not be found.',
-        canonicalUrl: `${siteUrl}/portfolio/${slug}`,
-        ogType: 'website',
-        robots: 'noindex, nofollow',
-      });
-      return {html, status: 404, headers: PRIVATE_NO_STORE_HEADERS};
-    }
-    const meta = buildPortfolioProjectMeta(siteUrl, result.project, result.isPreview);
-    return {
-      html: injectMetaIntoHtml(baseHtml, meta),
-      status: 200,
-      headers: result.isPreview
-        ? {...PRIVATE_NO_STORE_HEADERS, 'X-Robots-Tag': 'noindex, nofollow'}
-        : PUBLIC_HTML_REVALIDATE_HEADERS,
-    };
+  // /portfolio and /portfolio/:slug removed from public site — return proper 404
+  if (path === '/portfolio' || path.startsWith('/portfolio/')) {
+    const html = injectMetaIntoHtml(baseHtml, {
+      title: 'Page Not Found — White Horse Productions',
+      description: 'The requested page could not be found on White Horse Productions.',
+      canonicalUrl: `${siteUrl}${path}`,
+      ogType: 'website',
+      robots: 'noindex, nofollow',
+    });
+    return {html, status: 404, headers: PRIVATE_NO_STORE_HEADERS};
   }
 
   // /blog

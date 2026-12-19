@@ -1,256 +1,464 @@
+export interface ServiceGalleryImage {
+  src: string;
+  alt: string;
+}
+
 export interface ServiceItem {
   slug: string;
   title: string;
   shortTitle: string;
-  categoryGroup: 'Institutional & Corporate' | 'Technical Production' | 'Brand & Experiential';
   image: string;
+  fallbackImage: string;
+  imageAlt: string;
   summary: string;
   overview: string;
   deliverables: string[];
   idealFor: string[];
-  relatedProjectSlugs: string[];
+  gallery: ServiceGalleryImage[];
 }
 
 export const SERVICES_CATALOG: ServiceItem[] = [
   {
-    slug: 'government-events',
-    title: 'Government & Institutional Events',
-    shortTitle: 'Government Events',
-    categoryGroup: 'Institutional & Corporate',
-    image: '/assets/brochure/karnataka_tourism_summit.jpg',
+    slug: 'event-management',
+    title: 'Event Management',
+    shortTitle: 'Event Management',
+    image: '/assets/services/event-management.webp',
+    fallbackImage: '/assets/services/event-management.jpg',
+    imageAlt: 'Grand ballroom conference stage managed by White Horse Productions',
     summary:
-      'Protocol-compliant public summits, ministerial conclaves, tourism showcases, and official civic ceremonies delivered with structured venue and delegate control.',
+      'End-to-end event planning, scheduling, venue coordination, and on-site show management for corporate, institutional, and public programs.',
     overview:
-      'Institutional and public-sector programs require disciplined scheduling, clear security coordination, ceremonial protocol, and dignified visual presentation. Our Bengaluru production team manages venue approvals, ministerial dais builds, exhibition stalls, VIP transport fleets, and traditional delegate welcomes.',
+      'From initial creative briefing to final show-day wrap-up, our Bengaluru team manages every operational layer under single-point accountability. We follow a structured five-stage workflow—Discover, Design, Organize, Execute, and Review—keeping venues, vendors, budgets, and run-of-show timelines aligned.',
     deliverables: [
-      'Ministerial dais engineering, formal lectern staging, and press-zone lighting',
-      'Departmental exhibition pavilions and trade-show booth fabrication',
-      'Protocol-aligned airport reception, VIP convoy scheduling, and delegate accreditation',
-      'Classical and folk cultural showcase programming for visiting delegations',
+      'Concept planning, event budgeting, and master run-of-show scheduling',
+      'Venue scouting, layout planning, and statutory permission coordination',
+      'Vendor onboarding, technical crew management, and backstage control desks',
+      'On-site stage management, show calling, and post-event wrap-up review',
     ],
     idealFor: [
-      'Tourism & Trade Conclaves',
-      'State & Ministry Summits',
-      'Public Infrastructure Launches',
-      'Civic & Institutional Conventions',
+      'Corporate Summits & Annual Gatherings',
+      'Government & Institutional Programs',
+      'Industry Conclaves & Conventions',
+      'Large-Scale Public & Brand Events',
     ],
-    relatedProjectSlugs: ['incredible-india-karnataka-tourism', 'credai-conclave-series'],
+    gallery: [
+      {
+        src: '/assets/brochure/credai_conclave.jpg',
+        alt: 'CREDAI Conclave plenary hall and panel stage executed by White Horse Productions',
+      },
+      {
+        src: '/assets/brochure/karnataka_tourism_summit.jpg',
+        alt: 'Delegation seating and official summit coordination in Bengaluru',
+      },
+    ],
   },
   {
-    slug: 'corporate-events',
-    title: 'Corporate Events & International MICE',
-    shortTitle: 'Corporate & MICE',
-    categoryGroup: 'Institutional & Corporate',
-    image: '/assets/brochure/credai_conclave.jpg',
+    slug: 'artist-management',
+    title: 'Artist Management',
+    shortTitle: 'Artist Management',
+    image: '/assets/services/artist-management.webp',
+    fallbackImage: '/assets/services/artist-management.jpg',
+    imageAlt: 'Live musicians performing on stage coordinated by White Horse Productions',
     summary:
-      'Executive summits, annual general gatherings, dealer meets, and international incentive offsites managed under a single accountable studio.',
+      'Curation, booking, technical rider management, and on-ground hospitality for celebrities, live bands, DJs, speakers, and cultural ensembles.',
     overview:
-      'From regional dealer conventions in India to multi-day corporate incentive itineraries across Singapore, Dubai, Sri Lanka, Thailand, Europe, the UK, Malaysia, and Bhutan, we handle hotel contracting, air and ground logistics, stage production, and delegate hospitality.',
+      'The right talent shapes the energy of any stage. White Horse Productions handles artist shortlisting, contract negotiation, technical rider coordination, travel and greenroom logistics, and show-day cueing across contemporary entertainers, keynote speakers, and traditional cultural troupes.',
     deliverables: [
-      'Destination research, 5-star hotel room-block contracting, and venue audits',
-      'Luxury coaches, chauffeur-driven airport transfers, and route dispatch management',
-      'Plenary stage direction, breakout room AV, and executive dining experiences',
-      'Custom corporate delegate kits, travel hampers, and room-drop coordination',
+      'Talent curation for celebrities, live bands, stand-up comedians, and DJs',
+      'Classical and traditional regional performance troupe programming',
+      'Technical rider coordination, soundcheck scheduling, and backstage greenrooms',
+      'Artist travel, accommodation, security escort, and hospitality management',
     ],
     idealFor: [
-      'Annual Leadership Summits',
-      'International MICE Offsites',
-      'Channel Partner & Dealer Meets',
-      'Executive Board Retreats',
+      'Gala Evenings & Annual Nights',
+      'Live Concerts & Cultural Festivals',
+      'Celebrity-Anchored Product Launches',
+      'Keynote Speaker & Host Programs',
     ],
-    relatedProjectSlugs: ['akamai-digital-india-summit', 'credai-conclave-series'],
+    gallery: [
+      {
+        src: '/assets/brochure/vivo_v25_unveil.jpg',
+        alt: 'Celebrity guest appearance and media interaction at product unveil',
+      },
+      {
+        src: '/assets/brochure/live_confetti_concert.jpg',
+        alt: 'Live band finale with audience energy and full stage production',
+      },
+    ],
   },
   {
-    slug: 'conferences-and-conventions',
-    title: 'Conferences & Conventions',
-    shortTitle: 'Conferences',
-    categoryGroup: 'Institutional & Corporate',
-    image: '/assets/brochure/akamai_summit.jpg',
+    slug: 'brand-identity-development',
+    title: 'Brand Identity Development',
+    shortTitle: 'Brand Identity',
+    image: '/assets/services/brand-identity-development.webp',
+    fallbackImage: '/assets/services/brand-identity-development.jpg',
+    imageAlt: 'Architectural branded leadership series stage backdrop by White Horse Productions',
     summary:
-      'Multi-track industry conventions, leadership forums, and enterprise symposiums engineered for uninterrupted keynote flow and delegate engagement.',
+      'Cohesive event identities, visual themes, campaign lockups, and spatial branding systems built to carry a unified story across every touchpoint.',
     overview:
-      'Large conferences succeed when registration lobbies, main plenary halls, sponsor booths, and panel transitions run to the second. We integrate stage architecture, multi-camera show calling, delegate check-in counters, and sponsor branding into a unified environment.',
+      'Every flagship summit, launch, or anniversary deserves a recognizable visual signature. We translate brand guidelines and program themes into cohesive event identities that scale consistently across stages, digital screens, signage, print collateral, and delegate materials.',
     deliverables: [
-      'Plenary main-stage design with confidence monitors and speaker timers',
-      'Structured registration desks, badge distribution, and directional LED standees',
-      'Sponsor identity pillars, networking lounges, and exhibition walkways',
-      'Multi-mic panel audio engineering and synchronized presentation switching',
+      'Event naming, theme articulation, and visual identity guidelines',
+      'Stage graphics, title cards, keynote templates, and motion lockups',
+      'Wayfinding systems, directional signage, and branded venue zoning',
+      'Consistent application across invitations, lanyards, dossiers, and gifting',
     ],
     idealFor: [
-      'Technology & Enterprise Summits',
-      'Real Estate & Industry Conclaves',
-      'Annual Association Conventions',
-      'Partner & Ecosystem Forums',
+      'Flagship Leadership Series & Forums',
+      'Company Milestones & Anniversaries',
+      'Multi-City Corporate Roadshows',
+      'Product & Brand Reveal Campaigns',
     ],
-    relatedProjectSlugs: ['akamai-digital-india-summit', 'credai-conclave-series'],
+    gallery: [
+      {
+        src: '/assets/brochure/oppo_gratitude_meet.jpg',
+        alt: 'Golden branded stage identity and digital podium for partner gratitude meet',
+      },
+      {
+        src: '/assets/brochure/oppo_luminous_launch.jpg',
+        alt: 'Custom campaign stage environment aligned with product launch identity',
+      },
+    ],
   },
   {
-    slug: 'stage-and-event-production',
-    title: 'Stage & Event Production',
-    shortTitle: 'Stage Production',
-    categoryGroup: 'Technical Production',
-    image: '/assets/brochure/oppo_luminous_launch.jpg',
+    slug: 'design-and-branding',
+    title: 'Design & Branding',
+    shortTitle: 'Design & Branding',
+    image: '/assets/services/design-and-branding.webp',
+    fallbackImage: '/assets/services/design-and-branding.jpg',
+    imageAlt: 'Custom architectural exhibition stall and spatial branding installation',
     summary:
-      'Architectural stage design, custom carpentry, LED entrance arches, step-riser illumination, and show-calling built from CAD blueprint to ballroom floor.',
+      'Spatial event design, custom exhibition pavilions, LED entrance arches, step-and-repeat walls, and print-to-physical venue branding.',
     overview:
-      'We bridge creative spatial concepts and physical fabrication. Whether fabricating a 90-degree corner ballroom stage or an outdoor covered concert roof structure, our crew oversees structural rigging, perimeter lighting, backstage masking, and technical rehearsals.',
+      'Our design and fabrication teams turn empty ballrooms and exhibition halls into cohesive branded environments. We manage 2D/3D spatial layouts, custom carpentry, fabric printing, entrance arches, display plinths, and sponsor visibility walls from blueprint through installation.',
     deliverables: [
-      'Custom architectural backdrops, tiered platforms, and concealed cable pathways',
-      'LED entrance tunnels, sponsor step-and-repeat walls, and digital lecterns',
-      'Pre-event venue sightline verification and load-in / strike scheduling',
-      'Show caller, stage managers, and technical cue synchronization on show day',
+      '3D stage and spatial layouts with venue sightline verification',
+      'Custom exhibition stalls, modular pavilions, and brand display plinths',
+      'Entrance arches, photo walls, checkered media backdrops, and podium wraps',
+      'On-site print branding, rigging supervision, and finish quality checks',
     ],
     idealFor: [
-      'Flagship Keynote Ballrooms',
-      'Modular Exhibition Pavilions',
-      'Multi-Act Cultural Stages',
-      'Outdoor Festival Structures',
+      'Trade Shows & Exhibition Pavilions',
+      'Corporate Conferences & Summits',
+      'Retail & Product Launch Installations',
+      'Media & Press Backdrop Environments',
     ],
-    relatedProjectSlugs: ['akamai-digital-india-summit', 'oppo-partners-gratitude-meet'],
+    gallery: [
+      {
+        src: '/assets/brochure/akamai_summit.jpg',
+        alt: 'Corner wrap-around branded stage design for leadership summit',
+      },
+      {
+        src: '/assets/brochure/oppo_luminous_launch.jpg',
+        alt: 'Layered geometric frame installation surrounding product launch LED screen',
+      },
+    ],
   },
   {
-    slug: 'led-walls-and-visual-displays',
-    title: 'LED Walls & Visual Displays',
-    shortTitle: 'LED & Visuals',
-    categoryGroup: 'Technical Production',
-    image: '/assets/brochure/akamai_summit.jpg',
+    slug: 'digital-marketing',
+    title: 'Digital Marketing',
+    shortTitle: 'Digital Marketing',
+    image: '/assets/services/digital-marketing.webp',
+    fallbackImage: '/assets/services/digital-marketing.jpg',
+    imageAlt: 'Brand launch stage crafted for digital campaign amplification and social media coverage',
     summary:
-      'Seamless fine-pitch indoor LED walls, 90-degree wrap-around canvases, side IMAG screens, and dynamic motion content switching.',
+      'Pre-event buzz, social media campaign assets, live event digital amplification, and post-event highlight distribution for maximum audience reach.',
     overview:
-      'High-brightness LED engineering transforms static ballrooms into panoramic visual environments. We deploy corner-joined LED walls, widescreen keynote backdrops, outdoor weather-rated festival screens, and multi-input media servers tailored to each room’s viewing distance.',
+      'A well-produced event continues working long after the lights dim. We align event storytelling with digital touchpoints—designing teaser visuals, social-ready launch moments, media backdrops, and rapid post-event reels so audiences engage before, during, and after show day.',
     deliverables: [
-      'Seamless 90-degree corner and ultra-wide fine-pitch ballroom LED walls',
-      'Multi-layer graphic switching for presentations, videos, and live IMAG feeds',
-      'LED archways, digital totem standees, and branded podium displays',
-      'Pre-show content formatting, resolution mapping, and backup playback redundancy',
+      'Pre-event launch teasers, digital invitations, and countdown creative suites',
+      'Social-ready stage framing, photo booths, and branded backdrop zones',
+      'On-site story capture coordination for real-time social media publishing',
+      'Post-event digital recap assets for web, LinkedIn, Instagram, and YouTube',
     ],
     idealFor: [
-      'Panoramic Executive Keynotes',
-      'Dealer Meet Visual Showcases',
-      'Gala Backdrop Storytelling',
-      'Outdoor Festival Side Screens',
+      'Product Launches & Brand Reveals',
+      'Flagship Public & Industry Summits',
+      'Cultural Shows & Concert Promotions',
+      'Corporate Campaign Activations',
     ],
-    relatedProjectSlugs: ['akamai-digital-india-summit', 'credai-conclave-series'],
+    gallery: [
+      {
+        src: '/assets/brochure/oppo_luminous_launch.jpg',
+        alt: 'Visual campaign stage designed for photography and digital coverage',
+      },
+      {
+        src: '/assets/brochure/vivo_v25_unveil.jpg',
+        alt: 'Red-carpet media backdrop supporting press and social amplification',
+      },
+    ],
   },
   {
-    slug: 'audio-and-lighting',
-    title: 'Audio, Lighting & Concert Rigs',
-    shortTitle: 'Audio & Lighting',
-    categoryGroup: 'Technical Production',
-    image: '/assets/brochure/concert_light_array.jpg',
+    slug: 'hospitality-and-catering',
+    title: 'Hospitality & Catering',
+    shortTitle: 'Hospitality & Catering',
+    image: '/assets/services/hospitality-and-catering.webp',
+    fallbackImage: '/assets/services/hospitality-and-catering.jpg',
+    imageAlt: 'Curated champagne wall hospitality service at a White Horse Productions event',
     summary:
-      'Clear conference voice reinforcement, flown line-array concert sound, intelligent beam arrays, and programmable stage atmospheres.',
+      'Thoughtful guest hospitality, VIP reception desks, banquet styling, curated beverage walls, and seamless catering coordination.',
     overview:
-      'From crystal-clear ministerial speeches in cavernous convention halls to arena-grade live band mixing, our audio and lighting systems match acoustic clarity with dynamic visual mood across corporate, gala, and entertainment formats.',
+      'From the moment delegates arrive to the final gala toast, warm and well-paced hospitality defines guest experience. We coordinate traditional welcomes, dedicated VIP lounges, themed banquet setups, beverage installations, and catering service flows matched to your audience.',
     deliverables: [
-      'Flown line-array PA systems, monitor wedges, and wireless microphone racks',
-      'Overhead box-truss intelligent moving heads, washes, and warm architectural uplighting',
-      'Dedicated broadcast/press audio feeds and red-carpet media illumination',
-      'Synchronized special effects including CO2 cryo jets and cold pyrotechnics',
+      'Welcome desks, guest check-in hosts, and VIP reception coordination',
+      'Curated champagne walls, cocktail stations, and formal banquet styling',
+      'Multi-cuisine catering vendor coordination and dietary schedule management',
+      'Custom delegate hampers, room drops, and corporate gifting fulfillment',
     ],
     idealFor: [
-      'Live Music Concerts & Festivals',
-      'Ballroom Award Galas',
-      'Multi-Speaker Conventions',
-      'Product Reveal Sequences',
-    ],
-    relatedProjectSlugs: ['oppo-partners-gratitude-meet', 'live-festival-pyro-concert'],
-  },
-  {
-    slug: 'brand-activations',
-    title: 'Brand Activations & Product Launches',
-    shortTitle: 'Brand Activations',
-    categoryGroup: 'Brand & Experiential',
-    image: '/assets/brochure/vivo_v25_unveil.jpg',
-    summary:
-      'Flagship product unveils, celebrity-anchored reveals, interactive engagement zones, and red-carpet media backdrops built for memorable brand impact.',
-    overview:
-      'We orchestrate high-visibility product launches and experiential showcases where lighting cues, celebrity appearances, hands-on demonstration zones, 360-degree photo booths, and press backdrops align cleanly around the brand story.',
-    deliverables: [
-      'Choreographed product reveal cues paired with lighting, audio, and SFX triggers',
-      'Checkered press walls, red-carpet arrival stanchions, and media interview zones',
-      'Interactive experience zones, product display plinths, and 360° camera booths',
-      'Celebrity guest logistics, security coordination, and VIP hospitality',
-    ],
-    idealFor: [
-      'Smartphone & Tech Unveilings',
-      'Automotive & Retail Launches',
-      'Trade-Show Brand Pavilions',
-      'Experiential Consumer Zones',
-    ],
-    relatedProjectSlugs: ['vivo-v25-pro-celebrity-unveil', 'oppo-partners-gratitude-meet'],
-  },
-  {
-    slug: 'award-ceremonies',
-    title: 'Award Ceremonies & Gala Nights',
-    shortTitle: 'Award Ceremonies',
-    categoryGroup: 'Brand & Experiential',
-    image: '/assets/brochure/oppo_gratitude_meet.jpg',
-    summary:
-      'Formal recognition evenings, partner gratitude meets, and gala banquets with choreographed winner walk-ups, trophy logistics, and live entertainment.',
-    overview:
-      'Recognizing top distributors, partners, and organizational leaders calls for refined staging and disciplined backstage pacing. We manage nominee cueing, celebratory stings, graphic award cards, formal banquet hospitality, and keepsake gifting.',
-    deliverables: [
-      'Golden gala stage themes, dynamic winner graphics, and walk-up stings',
-      'Backstage trophy marshaling, script running order, and MC show calling',
-      'Champagne walls, curated banquet table styling, and VIP host tables',
-      'Live band or artist sets transitioning seamlessly after formal awards',
-    ],
-    idealFor: [
-      'Channel Partner Gratitude Meets',
-      'Annual Corporate Excellence Awards',
-      'Company Milestone Anniversaries',
-      'Champions Nights & Dealer Galas',
-    ],
-    relatedProjectSlugs: ['oppo-partners-gratitude-meet', 'vivo-v25-pro-celebrity-unveil'],
-  },
-  {
-    slug: 'cultural-and-entertainment-events',
-    title: 'Cultural & Entertainment Events',
-    shortTitle: 'Cultural & Live Shows',
-    categoryGroup: 'Brand & Experiential',
-    image: '/assets/brochure/live_confetti_concert.jpg',
-    summary:
-      'Live concerts, festival productions, traditional regional arts showcases, and full artist & celebrity management under experienced show direction.',
-    overview:
-      'Whether curating classical Karnataka dance and folk troupes for international dignitaries or producing outdoor concerts with headline bands, DJs, CO2 cannons, and golden confetti finales, we manage artists, technical riders, and venue crowds safely.',
-    deliverables: [
-      'Booking and hospitality for celebrities, live bands, comedians, and DJs',
-      'Classical and traditional cultural troupe curation (including Dollu Kunitha & folk ensembles)',
-      'Outdoor aluminum festival trussing, barricading, greenrooms, and crowd flow',
-      'Concert confetti cannons, cryo jets, and celebratory finale programming',
-    ],
-    idealFor: [
-      'Corporate Gala Entertainment',
-      'Outdoor Music Festivals',
-      'International Cultural Receptions',
-      'Milestone Concert Evenings',
-    ],
-    relatedProjectSlugs: ['live-festival-pyro-concert', 'incredible-india-karnataka-tourism'],
-  },
-  {
-    slug: 'event-planning-and-management',
-    title: 'Turnkey Event Planning & Logistics',
-    shortTitle: 'Planning & Logistics',
-    categoryGroup: 'Institutional & Corporate',
-    image: '/assets/brochure/festival_pyro_finale.jpg',
-    summary:
-      'End-to-end 5-stage project management covering concept planning, venue sourcing, material warehousing, ground fleets, corporate gifting, and post-event review.',
-    overview:
-      'Our five-stage execution framework—Discover & Conceptualize, Design & Plan, Organize & Coordinate, Execute & Elevate, Review & Celebrate—keeps vendors, venue schedules, permissions, transport fleets, and gifting fulfillment synchronized under one team.',
-    deliverables: [
-      'Single-point production management from initial creative brief through wrap-up',
-      'Venue scouting across 5-star business hotels, convention centres, and heritage resorts',
-      'Freight warehousing, crew scheduling, safety permissions, and on-site control desks',
-      'Custom sustainable and executive corporate gifting hampers for delegates',
-    ],
-    idealFor: [
-      'Multi-City Corporate Programs',
-      'Turnkey Institutional Summits',
+      'Gala Banquets & Award Evenings',
+      'VIP Corporate & Ministerial Receptions',
       'Destination Weddings & Celebrations',
-      'Complex Logistics Productions',
+      'Multi-Day Summits & Conferences',
     ],
-    relatedProjectSlugs: ['credai-conclave-series', 'incredible-india-karnataka-tourism'],
+    gallery: [
+      {
+        src: '/assets/brochure/gifting/executive_hamper.jpg',
+        alt: 'Custom executive hospitality hamper and delegate welcome kit',
+      },
+      {
+        src: '/assets/brochure/gifting/festive_copper_box.jpg',
+        alt: 'Curated festive copperware hospitality gift box',
+      },
+    ],
+  },
+  {
+    slug: 'ip-curation',
+    title: 'IP Curation',
+    shortTitle: 'IP Curation',
+    image: '/assets/services/ip-curation.webp',
+    fallbackImage: '/assets/services/ip-curation.jpg',
+    imageAlt: 'Illuminated signature stage environment curated for a live event IP',
+    summary:
+      'Original event property development, signature show formats, programming architecture, and recurring annual franchise execution.',
+    overview:
+      'We partner with brands, associations, and institutions to turn bold ideas into signature recurring properties. From initial format design and audience journey mapping to stage language, annual programming calendars, and multi-edition production consistency, we help build enduring event IPs.',
+    deliverables: [
+      'Original event concept development, format structure, and edition blueprints',
+      'Signature stage architecture and recurring visual identity systems',
+      'Annual programming schedules combining content, awards, and live entertainment',
+      'Turnkey multi-city and multi-year production continuity',
+    ],
+    idealFor: [
+      'Annual Industry Leadership Forums',
+      'Signature Brand Festivals & Concerts',
+      'Recurring Award & Recognition Shows',
+      'Cultural & Tourism Showcase Properties',
+    ],
+    gallery: [
+      {
+        src: '/assets/brochure/concert_light_array.jpg',
+        alt: 'Warm architectural lighting rig framing a live concert IP stage',
+      },
+      {
+        src: '/assets/brochure/live_confetti_concert.jpg',
+        alt: 'Packed outdoor festival audience during signature live finale',
+      },
+    ],
+  },
+  {
+    slug: 'led-display-and-av-solutions',
+    title: 'LED Display & AV Solutions',
+    shortTitle: 'LED & AV Solutions',
+    image: '/assets/services/led-display-and-av-solutions.webp',
+    fallbackImage: '/assets/services/led-display-and-av-solutions.jpg',
+    imageAlt: 'Seamless 90-degree wrap-around LED display wall engineered by White Horse Productions',
+    summary:
+      'Fine-pitch indoor LED walls, 90-degree corner wrap-around screens, IMAG displays, professional sound systems, and redundant playback switching.',
+    overview:
+      'High-brightness LED engineering and calibrated audio transform venues into crisp, commanding visual environments. We deploy corner-joined ballroom LED canvases, outdoor festival screens, flown line-array sound reinforcement, confidence monitors, and backup media servers tailored to each room.',
+    deliverables: [
+      'Seamless fine-pitch indoor and 90-degree wrap-around LED video walls',
+      'Outdoor weather-rated festival screens, IMAG wings, and digital totems',
+      'Line-array PA reinforcement, wireless mic racks, and press audio feeds',
+      'Multi-input video switching, resolution mapping, and backup redundancy',
+    ],
+    idealFor: [
+      'Keynote Summits & Executive Plenaries',
+      'Dealer Meets & Product Reveals',
+      'Gala Backdrop Storytelling',
+      'Concerts & Outdoor Live Venues',
+    ],
+    gallery: [
+      {
+        src: '/assets/brochure/akamai_summit.jpg',
+        alt: 'Fine-pitch wrap-around LED screen and illuminated stage edge at Akamai Summit',
+      },
+      {
+        src: '/assets/brochure/oppo_gratitude_meet.jpg',
+        alt: 'Wide ballroom LED backdrop paired with digital lectern display',
+      },
+    ],
+  },
+  {
+    slug: 'logistics-and-accommodation',
+    title: 'Logistics & Accommodation',
+    shortTitle: 'Logistics & Stay',
+    image: '/assets/services/logistics-and-accommodation.webp',
+    fallbackImage: '/assets/services/logistics-and-accommodation.jpg',
+    imageAlt: 'Dedicated fleet of luxury white coaches for event delegate transport',
+    summary:
+      'Hotel room-block contracting, airport transfers, chauffeur-driven VIP fleets, luxury coaches, freight warehousing, and route dispatch control.',
+    overview:
+      'Complex multi-day programs rely on precision behind the scenes. White Horse Productions coordinates venue and 5-star hotel room blocks, airport meet-and-greets, luxury coaches and executive vehicles, pre-event material warehousing, and real-time ground movement dispatch.',
+    deliverables: [
+      'Hotel room-block contracting, rooming lists, and check-in hospitality desks',
+      'Luxury coaches, shuttle loops, chauffeur-driven cars, and VIP airport transfers',
+      'Material movement, freight warehousing, load-in and strike crew scheduling',
+      'On-ground transport coordinators and contingency route management',
+    ],
+    idealFor: [
+      'Multi-Day Corporate Conferences',
+      'Large Delegation & Summit Movements',
+      'Destination Weddings & Guest Transfers',
+      'Multi-City Production Tours',
+    ],
+    gallery: [
+      {
+        src: '/assets/brochure/karnataka_tourism_summit.jpg',
+        alt: 'Visiting domestic and international delegates hosted across multi-venue schedules',
+      },
+      {
+        src: '/assets/brochure/credai_conclave.jpg',
+        alt: 'Full-scale ballroom operations backed by coordinated freight and crew dispatch',
+      },
+    ],
+  },
+  {
+    slug: 'production-and-technical-execution',
+    title: 'Production & Technical Execution',
+    shortTitle: 'Technical Production',
+    image: '/assets/services/production-and-technical-execution.webp',
+    fallbackImage: '/assets/services/production-and-technical-execution.jpg',
+    imageAlt: 'Outdoor aluminum concert truss rig, line-array audio stacks, and LED screens',
+    summary:
+      'Heavy-duty stage fabrication, aluminum trussing, intelligent lighting rigs, power distribution, structural rigging, and disciplined show calling.',
+    overview:
+      'We bridge creative spatial concepts and physical engineering. From custom ballroom carpentry to covered outdoor festival structures, our production crews manage rigging plots, overhead moving-head lighting arrays, acoustic checks, backstage masking, and technical rehearsals.',
+    deliverables: [
+      'Custom stage platforms, tiered risers, and concealed cable management',
+      'Heavy outdoor aluminum trussing, roof structures, and safety barricading',
+      'Intelligent beam, wash, and architectural stage lighting programming',
+      'Technical direction, cue rehearsals, power backup, and site safety checks',
+    ],
+    idealFor: [
+      'Outdoor Concerts & Festivals',
+      'Architectural Keynote Stages',
+      'Grand Award Shows & Galas',
+      'Large-Scale Institutional Productions',
+    ],
+    gallery: [
+      {
+        src: '/assets/brochure/concert_light_array.jpg',
+        alt: 'Intelligent overhead box-truss beam lighting programmed for live performance',
+      },
+      {
+        src: '/assets/brochure/oppo_gratitude_meet.jpg',
+        alt: 'Clean stage riser finishing, lectern build, and beam lighting alignment',
+      },
+    ],
+  },
+  {
+    slug: 'pyrotechnics-and-special-effects',
+    title: 'Pyrotechnics & Special Effects',
+    shortTitle: 'Pyro & Special FX',
+    image: '/assets/services/pyrotechnics-and-special-effects.webp',
+    fallbackImage: '/assets/services/pyrotechnics-and-special-effects.jpg',
+    imageAlt: 'CO2 cryo jets and golden confetti finale illuminating a live festival stage',
+    summary:
+      'Synchronized CO2 cryo jets, cold spark fountains, golden confetti cannons, atmospheric haze, and cue-triggered reveal effects.',
+    overview:
+      'High-impact moments deserve crisp timing and strict safety protocols. We integrate cold pyrotechnics, CO2 cryo plumes, confetti launches, and low-lying stage fog directly into the lighting and audio show-call so product reveals, award walk-ups, and concert finales land right on the beat.',
+    deliverables: [
+      'Cold spark fountains suitable for indoor ballrooms and grand entrances',
+      'Synchronized CO2 cryo jets and high-volume golden confetti cannons',
+      'Controlled atmospheric haze and low-fog staging for dramatic reveals',
+      'Safety clearance checks, licensed operators, and cue-synced firing',
+    ],
+    idealFor: [
+      'Concert & Festival Grand Finales',
+      'Flagship Product Reveals',
+      'Award Winner Walk-Up Moments',
+      'Wedding Sangeet & Reception Entries',
+    ],
+    gallery: [
+      {
+        src: '/assets/brochure/festival_pyro_finale.jpg',
+        alt: 'High-plume CO2 jets and streamers during live band finale',
+      },
+      {
+        src: '/assets/brochure/live_confetti_concert.jpg',
+        alt: 'Golden confetti shower synchronized with stage lights and audience applause',
+      },
+    ],
+  },
+  {
+    slug: 'video-production-and-content-creation',
+    title: 'Video Production & Content Creation',
+    shortTitle: 'Video Production',
+    image: '/assets/services/video-production-and-content-creation.webp',
+    fallbackImage: '/assets/services/video-production-and-content-creation.jpg',
+    imageAlt: 'Multi-camera video crew filming a grand illuminated stage event',
+    summary:
+      'Multi-camera live event coverage, show films, highlight reels, stage motion graphics, and 360-degree capture experiences.',
+    overview:
+      'From crisp widescreen LED graphics running onstage to multi-camera live capture and fast-turnaround highlight edits, our content teams document every key moment cleanly for keynote playback, institutional archives, and social distribution.',
+    deliverables: [
+      'Multi-camera event documentation, live IMAG camera feeds, and sound capture',
+      'Aftermovies, corporate highlight reels, and executive soundbite edits',
+      'On-screen keynote openers, award sting animations, and stage motion visuals',
+      'Interactive 360-degree camera booths and red-carpet media video capture',
+    ],
+    idealFor: [
+      'Corporate Summits & Keynotes',
+      'Concerts, Galas & Award Nights',
+      'Product Launches & Brand Unveilings',
+      'Wedding Films & Celebration Recaps',
+    ],
+    gallery: [
+      {
+        src: '/assets/brochure/live_confetti_concert.jpg',
+        alt: 'On-stage camera operators documenting a packed live concert',
+      },
+      {
+        src: '/assets/brochure/vivo_v25_unveil.jpg',
+        alt: 'Red-carpet interview capture and media wall filming',
+      },
+    ],
+  },
+  {
+    slug: 'wedding-planning-and-execution',
+    title: 'Wedding Planning & Execution',
+    shortTitle: 'Wedding Planning',
+    image: '/assets/services/wedding-planning-and-execution.webp',
+    fallbackImage: '/assets/services/wedding-planning-and-execution.jpg',
+    imageAlt: 'Candlelit outdoor banquet dining tables prepared for a luxury wedding reception',
+    summary:
+      'Thoughtfully planned weddings and milestone celebrations covering venue sourcing, décor styling, sangeet production, hospitality, and guest logistics.',
+    overview:
+      'Whether hosting an intimate heritage courtyard ceremony or a grand multi-day celebration, we coordinate venue contracting, floral and lighting aesthetics, sangeet stage production, entertainment booking, guest hospitality, and airport transfers so families stay fully present in every moment.',
+    deliverables: [
+      'Venue scouting across heritage resorts, luxury hotels, and outdoor estates',
+      'Décor direction, mandap and reception staging, and warm ambient lighting',
+      'Sangeet AV production, live bands, DJs, and cold-pyro couple entry cues',
+      'Guest RSVP desks, hotel blocks, airport fleets, and bespoke welcome hampers',
+    ],
+    idealFor: [
+      'Destination & Heritage Resort Weddings',
+      'Sangeet, Cocktail & Reception Nights',
+      'Traditional Multi-Day Ceremonies',
+      'Milestone Family Celebrations',
+    ],
+    gallery: [
+      {
+        src: '/assets/brochure/concert_light_array.jpg',
+        alt: 'Warm golden stage lighting design adapted for evening sangeet celebrations',
+      },
+      {
+        src: '/assets/brochure/gifting/festive_copper_box.jpg',
+        alt: 'Curated traditional gift boxes for wedding guests and family welcomes',
+      },
+    ],
   },
 ];
 

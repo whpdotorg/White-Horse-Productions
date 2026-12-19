@@ -11,6 +11,7 @@ import {
 import type {PostRecord} from '../../worker/types.ts';
 import type {PageRoute} from '../types.ts';
 import {applyClientMeta} from '../utils/seoClient.ts';
+import {BrandLogo} from './BrandLogo.tsx';
 import {EmbeddedMediaSection} from './EmbeddedMediaSection.tsx';
 import {ResilientImage} from './ResilientImage.tsx';
 import {TipTapRenderer} from './TipTapRenderer.tsx';
@@ -74,9 +75,7 @@ export const BlogArticleView: React.FC<BlogArticleViewProps> = ({
           description: data.post.seo_description || data.post.excerpt || data.post.title,
           canonicalPath: `/blog/${data.post.slug}`,
           ogImage:
-            data.post.og_image?.url ||
-            data.post.featured_image?.url ||
-            '/assets/brochure/covers/cover_2.jpg',
+            data.post.og_image?.url || data.post.featured_image?.url || undefined,
         });
       })
       .catch(() => {
@@ -427,12 +426,18 @@ export const BlogArticleView: React.FC<BlogArticleViewProps> = ({
                   className="flex h-full flex-col"
                 >
                   <div className="aspect-[16/10] overflow-hidden bg-[#060911]">
-                    <ResilientImage
-                      src={rel.featured_image?.url || '/assets/brochure/covers/cover_2.jpg'}
-                      alt={rel.featured_image?.alt_text || rel.title}
-                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                      loading="lazy"
-                    />
+                    {rel.featured_image?.url ? (
+                      <ResilientImage
+                        src={rel.featured_image.url}
+                        alt={rel.featured_image.alt_text || rel.title}
+                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center bg-[#070c18] p-6">
+                        <BrandLogo variant="emblem" size="empty" decorative />
+                      </div>
+                    )}
                   </div>
                   <div className="p-5">
                     <time

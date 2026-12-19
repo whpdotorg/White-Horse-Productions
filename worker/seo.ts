@@ -41,6 +41,7 @@ function buildOrganizationSchema(siteUrl: string) {
     additionalType: 'https://schema.org/ProfessionalService',
     name: 'White Horse Productions',
     url: siteUrl,
+    logo: resolveAbsoluteUrl(siteUrl, '/assets/brand/white-horse-logo.png'),
     telephone: '+91-93431-11115',
     email: 'whitehorseproductions@gmail.com',
     address: {
@@ -60,7 +61,6 @@ export function buildStaticPageMeta(
     | 'home'
     | 'about'
     | 'services'
-    | 'portfolio'
     | 'contact'
     | 'gifting'
     | 'downloads'
@@ -87,22 +87,15 @@ export function buildStaticPageMeta(
       path: '/about',
       title: 'About Us — White Horse Productions Bengaluru',
       description:
-        'Learn about White Horse Productions, our vision, 5-stage execution methodology, dedicated transport & venue divisions, and institutional event capabilities.',
+        'Discover the story behind White Horse Productions in Bengaluru — our philosophy, founder Akshay, and the dedicated team bringing events to life.',
       ogImage: '/assets/brochure/credai_conclave.jpg',
     },
     services: {
       path: '/services',
-      title: 'Event Production & Management Services — White Horse Productions',
+      title: 'What We Do — Event Management & Production Services | White Horse Productions',
       description:
-        'Government events, corporate summits, international MICE, LED stage production, audio and lighting, brand activations, and award galas under one roof.',
-      ogImage: '/assets/brochure/oppo_luminous_launch.jpg',
-    },
-    portfolio: {
-      path: '/portfolio',
-      title: 'Completed Events & Production Portfolio — White Horse Productions',
-      description:
-        'Explore completed government conclaves, corporate leadership summits, brand launches, and outdoor concerts engineered by White Horse Productions.',
-      ogImage: '/assets/brochure/oppo_gratitude_meet.jpg',
+        'Complete event management and production solutions including artist management, brand identity, LED display and AV, technical execution, pyrotechnics, video production, hospitality, logistics, and weddings.',
+      ogImage: '/assets/services/event-management.jpg',
     },
     contact: {
       path: '/contact',
@@ -150,7 +143,7 @@ export function buildStaticPageMeta(
         ? buildOrganizationSchema(siteUrl)
         : {
             '@context': 'https://schema.org',
-            '@type': pageKey === 'portfolio' ? 'CollectionPage' : 'WebPage',
+            '@type': 'WebPage',
             name: entry.title,
             description: entry.description,
             url: canonicalUrl,
@@ -169,7 +162,7 @@ export function buildServiceDetailMeta(siteUrl: string, service: ServiceItem): P
     ogType: 'website',
     ogTitle: title,
     ogDescription: service.summary,
-    ogImage: resolveAbsoluteUrl(siteUrl, service.image),
+    ogImage: resolveAbsoluteUrl(siteUrl, service.fallbackImage || service.image),
     robots: 'index, follow',
     jsonLd: [
       {
@@ -518,14 +511,12 @@ export function buildSitemapXml(
   siteUrl: string,
   posts: Array<{slug: string; updated_at: string; published_at: string | null}>,
   categories: Array<{slug: string; created_at: string}>,
-  projects: Array<{slug: string; updated_at: string}> = [],
 ): string {
   const base = siteUrl.replace(/\/+$/, '');
   const staticUrls = [
     '/',
     '/about',
     '/services',
-    '/portfolio',
     '/blog',
     '/contact',
     '/gifting',
@@ -537,23 +528,13 @@ export function buildSitemapXml(
     (path) => `  <url>
     <loc>${escapeHtml(`${base}${path === '/' ? '' : path}`)}</loc>
     <changefreq>${path === '/blog' ? 'daily' : 'weekly'}</changefreq>
-    <priority>${path === '/' ? '1.0' : path === '/services' || path === '/portfolio' || path === '/blog' ? '0.9' : '0.8'}</priority>
+    <priority>${path === '/' ? '1.0' : path === '/services' || path === '/blog' ? '0.9' : '0.8'}</priority>
   </url>`,
   );
 
   for (const service of SERVICES_CATALOG) {
     entries.push(`  <url>
     <loc>${escapeHtml(`${base}/services/${service.slug}`)}</loc>
-    <changefreq>monthly</changefreq>
-    <priority>0.8</priority>
-  </url>`);
-  }
-
-  for (const proj of projects) {
-    const lastmod = (proj.updated_at || new Date().toISOString()).split('T')[0];
-    entries.push(`  <url>
-    <loc>${escapeHtml(`${base}/portfolio/${proj.slug}`)}</loc>
-    <lastmod>${escapeHtml(lastmod)}</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>`);

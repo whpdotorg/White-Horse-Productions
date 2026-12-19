@@ -2,6 +2,7 @@ import React, {useEffect, useState} from 'react';
 import {ArrowRight, Search, X} from 'lucide-react';
 import type {BlogSettings, CategoryRecord, PostRecord} from '../../worker/types.ts';
 import {applyClientMeta} from '../utils/seoClient.ts';
+import {BrandLogo} from './BrandLogo.tsx';
 import {ResilientImage} from './ResilientImage.tsx';
 
 interface BlogListViewProps {
@@ -132,7 +133,7 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
               canonicalPath: activeCategory
                 ? `/blog/category/${encodeURIComponent(activeCategory)}`
                 : '/blog',
-              ogImage: '/assets/brochure/covers/cover_2.jpg',
+              ogImage: data.posts?.[0]?.featured_image?.url || undefined,
             });
           }
         },
@@ -285,6 +286,9 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
           </div>
         ) : posts.length === 0 ? (
           <div className="mt-12 rounded-xl border border-[#1b2844] bg-[#0b1120] p-12 text-center">
+            <div className="mb-4 flex justify-center">
+              <BrandLogo variant="emblem" size="empty" decorative />
+            </div>
             <h2 className="font-display text-2xl font-semibold text-[#F4F6FA]">
               {searchQuery || activeCategory
                 ? 'No matching articles found'
@@ -324,13 +328,17 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
                   className="grid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] lg:grid-cols-12"
                 >
                   <div className="relative aspect-[16/10] overflow-hidden bg-[#060911] lg:col-span-6 lg:aspect-auto lg:min-h-[340px]">
-                    <ResilientImage
-                      src={
-                        featuredPost.featured_image?.url || '/assets/brochure/covers/cover_2.jpg'
-                      }
-                      alt={featuredPost.featured_image?.alt_text || featuredPost.title}
-                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
-                    />
+                    {featuredPost.featured_image?.url ? (
+                      <ResilientImage
+                        src={featuredPost.featured_image.url}
+                        alt={featuredPost.featured_image.alt_text || featuredPost.title}
+                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center bg-[#070c18] p-8">
+                        <BrandLogo variant="emblem" size="empty" decorative />
+                      </div>
+                    )}
                     <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#060911]/60 via-transparent to-transparent lg:bg-gradient-to-r lg:from-transparent lg:to-[#0b1120]/35" />
                   </div>
                   <div className="flex flex-col justify-between p-7 sm:p-10 lg:col-span-6">
@@ -391,12 +399,18 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
                       className="flex h-full flex-col focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37]"
                     >
                       <div className="relative aspect-[16/10] overflow-hidden bg-[#060911]">
-                        <ResilientImage
-                          src={post.featured_image?.url || '/assets/brochure/covers/cover_6.jpg'}
-                          alt={post.featured_image?.alt_text || post.title}
-                          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                          loading="lazy"
-                        />
+                        {post.featured_image?.url ? (
+                          <ResilientImage
+                            src={post.featured_image.url}
+                            alt={post.featured_image.alt_text || post.title}
+                            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                            loading="lazy"
+                          />
+                        ) : (
+                          <div className="flex h-full w-full items-center justify-center bg-[#070c18] p-6">
+                            <BrandLogo variant="emblem" size="empty" decorative />
+                          </div>
+                        )}
                       </div>
                       <div className="flex flex-1 flex-col justify-between p-6">
                         <div>

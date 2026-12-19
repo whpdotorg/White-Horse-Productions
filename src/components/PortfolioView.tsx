@@ -3,6 +3,7 @@ import {ArrowUpRight, Images, Play} from 'lucide-react';
 import type {PortfolioProjectRecord} from '../../worker/types.ts';
 import type {BookingPrefill, PortfolioCategory, PortfolioProject} from '../types.ts';
 import {mapCmsProjectToView} from '../utils/portfolioMapper.ts';
+import {BrandLogo} from './BrandLogo.tsx';
 import {PortfolioModal} from './PortfolioModal.tsx';
 import {ResilientImage} from './ResilientImage.tsx';
 
@@ -136,6 +137,9 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({onBookSimilar, onOp
         </div>
       ) : projects.length === 0 ? (
         <div className="mt-12 rounded-xl border border-[#1b2844] bg-[#0b1120] p-12 text-center">
+          <div className="mb-4 flex justify-center">
+            <BrandLogo variant="emblem" size="empty" decorative />
+          </div>
           <h2 className="font-display text-2xl font-semibold text-[#F4F6FA]">
             No portfolio projects published yet
           </h2>

@@ -1,4 +1,6 @@
 import type {
+  AboutPageContent,
+  AboutPageInput,
   AdminSessionInfo,
   AuditLogRecord,
   BlogSettings,
@@ -295,6 +297,28 @@ export const adminApi = {
   deleteMedia(id: string) {
     return adminFetch<{deleted: boolean}>(`/api/admin/media/${encodeURIComponent(id)}`, {
       method: 'DELETE',
+    });
+  },
+
+  getHeroMedia() {
+    return adminFetch<{media: MediaRecord[]}>('/api/admin/hero-media');
+  },
+
+  updateHeroMedia(mediaIds: string[]) {
+    return adminFetch<{media: MediaRecord[]}>('/api/admin/hero-media', {
+      method: 'PUT',
+      body: JSON.stringify({media_ids: mediaIds}),
+    });
+  },
+
+  getAboutPage() {
+    return adminFetch<{about: AboutPageContent}>('/api/admin/about');
+  },
+
+  updateAboutPage(payload: Partial<AboutPageInput>) {
+    return adminFetch<{about: AboutPageContent}>('/api/admin/about', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
     });
   },
 

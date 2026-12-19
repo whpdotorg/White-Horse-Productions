@@ -139,6 +139,36 @@ export interface BlogSettings {
   default_author: string;
 }
 
+export interface AboutPageInput {
+  intro_eyebrow: string;
+  intro_heading: string;
+  intro_description: string;
+  intro_image_id: string | null;
+  motto_eyebrow: string;
+  motto_heading: string;
+  motto_description: string;
+  founder_eyebrow: string;
+  founder_heading: string;
+  founder_name: string;
+  founder_role: string;
+  founder_bio: string;
+  founder_image_id: string | null;
+  team_eyebrow: string;
+  team_heading: string;
+  team_description: string;
+  team_image_id: string | null;
+  closing_heading: string;
+  closing_description: string;
+  closing_cta_label: string;
+  closing_cta_href: string;
+}
+
+export interface AboutPageContent extends AboutPageInput {
+  intro_image: MediaRecord | null;
+  founder_image: MediaRecord | null;
+  team_image: MediaRecord | null;
+}
+
 export interface AuditLogRecord {
   id: string;
   administrator: string;

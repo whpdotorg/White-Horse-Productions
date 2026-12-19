@@ -1,20 +1,21 @@
 import React from 'react';
 import {COMPANY_INFO} from '../data/productions.ts';
 import type {PageRoute} from '../types.ts';
+import {BrandLogo} from './BrandLogo.tsx';
 
 interface FooterProps {
   onNavigate: (page: PageRoute) => void;
 }
 
 const FOOTER_LINKS: {id: PageRoute; href: string; label: string}[] = [
-  {id: 'about', href: '/about', label: 'About Company'},
-  {id: 'services', href: '/services', label: 'Services Overview'},
-  {id: 'portfolio', href: '/portfolio', label: 'Completed Portfolio'},
-  {id: 'blog', href: '/blog', label: 'Blog & Updates'},
+  {id: 'home', href: '/', label: 'Home'},
+  {id: 'services', href: '/services', label: 'Services'},
+  {id: 'blog', href: '/blog', label: 'Blog'},
+  {id: 'about', href: '/about', label: 'About'},
+  {id: 'contact', href: '/contact', label: 'Contact'},
   {id: 'gifting', href: '/gifting', label: 'Corporate Gifting'},
   {id: 'downloads', href: '/downloads', label: 'Report Books & Brochure'},
   {id: 'booking', href: '/booking', label: 'Consultation Booking'},
-  {id: 'contact', href: '/contact', label: 'Contact & Enquiries'},
 ];
 
 export const Footer: React.FC<FooterProps> = ({onNavigate}) => {
@@ -35,11 +36,12 @@ export const Footer: React.FC<FooterProps> = ({onNavigate}) => {
             <a
               href="/"
               onClick={(e) => handleLink(e, 'home')}
-              className="font-display text-2xl font-semibold text-[#F4F6FA] transition-colors hover:text-[#E7C65A]"
+              aria-label="White Horse Productions — Home"
+              className="inline-flex items-center transition-opacity duration-200 hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D4AF37]"
             >
-              White Horse Productions
+              <BrandLogo variant="full" size="footer" />
             </a>
-            <p className="mt-3 max-w-sm text-sm leading-relaxed text-[#A3B1C6]">
+            <p className="mt-5 max-w-sm text-sm leading-relaxed text-[#A3B1C6]">
               {COMPANY_INFO.tagline} Government summits, corporate conferences, international MICE,
               architectural stages, brand launches, and live event production.
             </p>

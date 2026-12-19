@@ -140,14 +140,14 @@ export const PortfolioDetailView: React.FC<PortfolioDetailViewProps> = ({
           The requested portfolio project could not be located or its preview token has expired.
         </p>
         <a
-          href="/portfolio"
+          href="/"
           onClick={(e) => {
             e.preventDefault();
-            onNavigate('portfolio');
+            onNavigate('home');
           }}
           className="mt-8 inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#D4AF37] px-6 text-sm font-semibold text-[#060911] hover:bg-[#E7C65A]"
         >
-          <ArrowLeft className="h-4 w-4" /> Back to Portfolio
+          <ArrowLeft className="h-4 w-4" /> Back to Home
         </a>
       </section>
     );
@@ -176,14 +176,14 @@ export const PortfolioDetailView: React.FC<PortfolioDetailViewProps> = ({
           </a>
           <span>/</span>
           <a
-            href="/portfolio"
+            href="/services"
             onClick={(e) => {
               e.preventDefault();
-              onNavigate('portfolio');
+              onNavigate('services');
             }}
             className="hover:text-[#E7C65A]"
           >
-            Portfolio
+            Services
           </a>
           <span>/</span>
           <span className="text-[#D4AF37]">{project.category}</span>
@@ -439,14 +439,14 @@ export const PortfolioDetailView: React.FC<PortfolioDetailViewProps> = ({
               More Completed Productions
             </h2>
             <a
-              href="/portfolio"
+              href="/services"
               onClick={(e) => {
                 e.preventDefault();
-                onNavigate('portfolio');
+                onNavigate('services');
               }}
               className="inline-flex items-center gap-1.5 text-xs font-medium text-[#E7C65A] hover:underline"
             >
-              All Projects <ArrowRight className="h-3.5 w-3.5" />
+              View Services <ArrowRight className="h-3.5 w-3.5" />
             </a>
           </div>
           <div className="mt-6 grid gap-6 md:grid-cols-3">

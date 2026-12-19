@@ -1,5 +1,16 @@
-import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {Check, ImagePlus, Search, Trash2, Upload, X} from 'lucide-react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  GripVertical,
+  ImagePlus,
+  Search,
+  Sparkles,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
 import type {MediaRecord} from '../../worker/types.ts';
 import {adminApi} from './adminApi.ts';
 
@@ -32,7 +43,96 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
   const [editCaption, setEditCaption] = useState('');
   const [savingMeta, setSavingMeta] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<MediaRecord | null>(null);
+  const [heroMedia, setHeroMedia] = useState<MediaRecord[]>([]);
+  const [heroLoading, setHeroLoading] = useState(false);
+  const [heroSaving, setHeroSaving] = useState(false);
+  const [draggingHeroId, setDraggingHeroId] = useState<string | null>(null);
+  const [dragOverHeroId, setDragOverHeroId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const heroOrderMap = useMemo(() => {
+    const map = new Map<string, number>();
+    heroMedia.forEach((item, index) => map.set(item.id, index));
+    return map;
+  }, [heroMedia]);
+
+  const loadHeroMedia = useCallback(async () => {
+    if (pickerMode) return;
+    setHeroLoading(true);
+    try {
+      const res = await adminApi.getHeroMedia();
+      setHeroMedia(Array.isArray(res.media) ? res.media : []);
+    } catch (err) {
+      onNotify?.(
+        err instanceof Error ? err.message : 'Unable to load homepage hero selection.',
+        'error',
+      );
+    } finally {
+      setHeroLoading(false);
+    }
+  }, [pickerMode, onNotify]);
+
+  const persistHeroOrder = useCallback(
+    async (next: MediaRecord[], successMessage?: string) => {
+      const previous = heroMedia;
+      setHeroMedia(next);
+      setHeroSaving(true);
+      try {
+        const res = await adminApi.updateHeroMedia(next.map((m) => m.id));
+        if (Array.isArray(res.media)) setHeroMedia(res.media);
+        if (successMessage) onNotify?.(successMessage, 'success');
+      } catch (err) {
+        setHeroMedia(previous);
+        onNotify?.(
+          err instanceof Error ? err.message : 'Unable to update homepage hero carousel.',
+          'error',
+        );
+      } finally {
+        setHeroSaving(false);
+      }
+    },
+    [heroMedia, onNotify],
+  );
+
+  const handleToggleHero = async (item: MediaRecord) => {
+    if (heroSaving) return;
+    const isFeatured = heroOrderMap.has(item.id);
+    if (isFeatured) {
+      const next = heroMedia.filter((m) => m.id !== item.id);
+      await persistHeroOrder(next, `Removed "${item.filename}" from the hero carousel.`);
+    } else {
+      if (heroMedia.length >= 20) {
+        onNotify?.('You can feature up to 20 images in the homepage hero carousel.', 'error');
+        return;
+      }
+      const next = [...heroMedia, item];
+      await persistHeroOrder(next, `Added "${item.filename}" to the hero carousel.`);
+    }
+  };
+
+  const handleMoveHero = async (index: number, direction: -1 | 1) => {
+    if (heroSaving) return;
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= heroMedia.length) return;
+    const next = [...heroMedia];
+    const [moved] = next.splice(index, 1);
+    next.splice(targetIndex, 0, moved);
+    await persistHeroOrder(next, 'Homepage hero carousel order saved.');
+  };
+
+  const handleDropHero = async (targetId: string) => {
+    const sourceId = draggingHeroId;
+    setDraggingHeroId(null);
+    setDragOverHeroId(null);
+    if (!sourceId || sourceId === targetId || heroSaving) return;
+    const fromIndex = heroMedia.findIndex((m) => m.id === sourceId);
+    const toIndex = heroMedia.findIndex((m) => m.id === targetId);
+    if (fromIndex === -1 || toIndex === -1) return;
+    const next = [...heroMedia];
+    const [moved] = next.splice(fromIndex, 1);
+    next.splice(toIndex, 0, moved);
+    await persistHeroOrder(next, 'Homepage hero carousel order saved.');
+  };
 
   const loadMedia = useCallback(async (query = '') => {
     setLoading(true);
@@ -49,6 +149,10 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
   useEffect(() => {
     loadMedia(search);
   }, [loadMedia, search]);
+
+  useEffect(() => {
+    loadHeroMedia();
+  }, [loadHeroMedia]);
 
   const handleUploadFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -97,6 +201,7 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
         caption: editCaption,
       });
       setItems((prev) => prev.map((m) => (m.id === res.media.id ? res.media : m)));
+      setHeroMedia((prev) => prev.map((m) => (m.id === res.media.id ? res.media : m)));
       setSelected(res.media);
       onNotify?.('Media metadata saved.', 'success');
     } catch (err) {
@@ -113,6 +218,7 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
     try {
       await adminApi.deleteMedia(target.id);
       setItems((prev) => prev.filter((m) => m.id !== target.id));
+      setHeroMedia((prev) => prev.filter((m) => m.id !== target.id));
       if (selected?.id === target.id) setSelected(null);
       onNotify?.(`Deleted "${target.filename}".`, 'success');
     } catch (err) {
@@ -201,6 +307,150 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
         </div>
       </div>
 
+      {/* Homepage Hero Carousel Management Panel */}
+      {!pickerMode && (
+        <section
+          aria-label="Homepage Hero Carousel"
+          className="rounded-xl border border-[#1b2844] bg-[#0b1120] p-4 sm:p-5"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-[#D4AF37]" aria-hidden="true" />
+                <h3 className="text-sm font-semibold text-[#F4F6FA]">Homepage Hero Carousel</h3>
+              </div>
+              <p className="mt-1 text-xs text-[#A3B1C6]">
+                Select and order photographs from the media library to feature in the layered
+                homepage hero. Removing an image here keeps the original file in your library.
+              </p>
+            </div>
+            <span className="font-mono text-[11px] font-medium text-[#D4AF37] tabular-nums whitespace-nowrap">
+              {heroSaving
+                ? 'Saving...'
+                : heroMedia.length === 0
+                  ? 'Using approved default hero image'
+                  : `${heroMedia.length} selected`}
+            </span>
+          </div>
+
+          {heroLoading ? (
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-6">
+              {[1, 2, 3].map((n) => (
+                <div
+                  key={n}
+                  className="aspect-[16/10] animate-pulse rounded-lg border border-[#1b2844] bg-[#060911]"
+                />
+              ))}
+            </div>
+          ) : heroMedia.length === 0 ? (
+            <div className="mt-4 rounded-lg border border-dashed border-[#1d2b48] bg-[#060911]/60 px-4 py-5 text-center text-xs text-[#A3B1C6]">
+              No hero images selected yet. Choose any uploaded photograph below and click{' '}
+              <strong className="text-[#F4F6FA]">Add to Hero Carousel</strong> to populate the
+              homepage gallery.
+            </div>
+          ) : (
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-6">
+              {heroMedia.map((item, index) => {
+                const isFirst = index === 0;
+                const isLast = index === heroMedia.length - 1;
+                const isDragTarget = dragOverHeroId === item.id && draggingHeroId !== item.id;
+                const positionLabel = String(index + 1).padStart(2, '0');
+
+                return (
+                  <div
+                    key={item.id}
+                    draggable={!heroSaving}
+                    onDragStart={(e) => {
+                      setDraggingHeroId(item.id);
+                      e.dataTransfer.effectAllowed = 'move';
+                      e.dataTransfer.setData('text/plain', item.id);
+                    }}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = 'move';
+                      if (dragOverHeroId !== item.id) setDragOverHeroId(item.id);
+                    }}
+                    onDragLeave={() => {
+                      if (dragOverHeroId === item.id) setDragOverHeroId(null);
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      handleDropHero(item.id);
+                    }}
+                    onDragEnd={() => {
+                      setDraggingHeroId(null);
+                      setDragOverHeroId(null);
+                    }}
+                    className={`group relative overflow-hidden rounded-lg border bg-[#060911] transition-colors ${
+                      isDragTarget
+                        ? 'border-[#D4AF37] ring-2 ring-[#D4AF37]/40'
+                        : 'border-[#1d2b48] hover:border-[#D4AF37]/50'
+                    } ${draggingHeroId === item.id ? 'opacity-50' : ''}`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleSelectCard(item)}
+                      className="block aspect-[16/10] w-full overflow-hidden focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#D4AF37]"
+                      title={item.filename}
+                    >
+                      <img
+                        src={item.url}
+                        alt={item.alt_text || item.filename}
+                        className="h-full w-full object-cover"
+                        draggable={false}
+                      />
+                    </button>
+
+                    <span className="pointer-events-none absolute top-1.5 left-1.5 inline-flex items-center gap-0.5 rounded bg-[#060911]/90 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#D4AF37] tabular-nums">
+                      <GripVertical
+                        className="hidden h-2.5 w-2.5 text-[#A3B1C6] sm:inline"
+                        aria-hidden="true"
+                      />
+                      {positionLabel}
+                    </span>
+
+                    <button
+                      type="button"
+                      disabled={heroSaving}
+                      onClick={() => handleToggleHero(item)}
+                      aria-label={`Remove ${item.filename} from homepage hero carousel`}
+                      title="Remove from hero carousel (keeps original media)"
+                      className="absolute top-1.5 right-1.5 inline-flex h-6 w-6 items-center justify-center rounded bg-[#060911]/90 text-[#CBD5E1] transition-colors hover:bg-rose-950 hover:text-rose-200 disabled:opacity-50"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+
+                    <div className="flex items-center justify-between gap-1 border-t border-[#1b2844] bg-[#0b1120] px-1.5 py-1">
+                      <button
+                        type="button"
+                        disabled={isFirst || heroSaving}
+                        onClick={() => handleMoveHero(index, -1)}
+                        aria-label={`Move ${item.filename} left`}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded border border-[#1d2b48] text-[#CBD5E1] transition-colors hover:border-[#D4AF37]/60 hover:text-[#E7C65A] disabled:opacity-35"
+                      >
+                        <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                      <span className="min-w-0 truncate px-1 text-[10px] text-[#A3B1C6]">
+                        {item.filename}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={isLast || heroSaving}
+                        onClick={() => handleMoveHero(index, 1)}
+                        aria-label={`Move ${item.filename} right`}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded border border-[#1d2b48] text-[#CBD5E1] transition-colors hover:border-[#D4AF37]/60 hover:text-[#E7C65A] disabled:opacity-35"
+                      >
+                        <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
+
       {/* Grid + Inspector */}
       <div className="grid gap-6 lg:grid-cols-12">
         <div className={selected ? 'lg:col-span-8' : 'lg:col-span-12'}>
@@ -221,6 +471,8 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
               {items.map((item) => {
                 const isSelected = selected?.id === item.id;
+                const heroIndex = heroOrderMap.get(item.id);
+                const isHeroFeatured = heroIndex !== undefined;
                 return (
                   <div
                     key={item.id}
@@ -246,6 +498,12 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
                         {formatFileSize(item.file_size)}
                       </p>
                     </div>
+                    {!pickerMode && isHeroFeatured && (
+                      <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded bg-[#060911]/90 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#D4AF37] ring-1 ring-[#D4AF37]/50 tabular-nums">
+                        <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
+                        Hero #{heroIndex + 1}
+                      </span>
+                    )}
                     {isSelected && (
                       <span className="absolute top-2 right-2 flex h-6 w-6 items-center justify-center rounded-full bg-[#D4AF37] text-[#060911]">
                         <Check className="h-3.5 w-3.5" />
@@ -301,6 +559,28 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
                 Use Selected Image
               </button>
             )}
+
+            {!pickerMode && (() => {
+              const featuredIndex = heroOrderMap.get(selected.id);
+              const isFeatured = featuredIndex !== undefined;
+              return (
+                <button
+                  type="button"
+                  disabled={heroSaving}
+                  onClick={() => handleToggleHero(selected)}
+                  className={`mt-4 flex min-h-[40px] w-full items-center justify-center gap-2 rounded-lg border px-4 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                    isFeatured
+                      ? 'border-[#D4AF37]/60 bg-[#D4AF37]/15 text-[#F8E7A6] hover:bg-[#D4AF37]/25'
+                      : 'border-[#D4AF37] bg-[#D4AF37] text-[#060911] hover:bg-[#E7C65A]'
+                  }`}
+                >
+                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                  {isFeatured
+                    ? `Remove from Hero Carousel (#${featuredIndex + 1})`
+                    : 'Add to Hero Carousel'}
+                </button>
+              );
+            })()}
 
             <form onSubmit={handleSaveMeta} className="mt-5 space-y-3 border-t border-[#1b2844] pt-4">
               <div>

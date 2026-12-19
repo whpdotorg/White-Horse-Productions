@@ -1,6 +1,7 @@
 import React, {useState} from 'react';
 import {Instagram, Menu, X, Youtube} from 'lucide-react';
 import type {PageRoute} from '../types.ts';
+import {BrandLogo} from './BrandLogo.tsx';
 
 interface NavbarProps {
   currentPage: PageRoute;
@@ -9,10 +10,9 @@ interface NavbarProps {
 
 const NAV_ITEMS: {id: PageRoute; href: string; label: string}[] = [
   {id: 'home', href: '/', label: 'Home'},
-  {id: 'about', href: '/about', label: 'About'},
   {id: 'services', href: '/services', label: 'Services'},
-  {id: 'portfolio', href: '/portfolio', label: 'Portfolio'},
   {id: 'blog', href: '/blog', label: 'Blog'},
+  {id: 'about', href: '/about', label: 'About'},
   {id: 'contact', href: '/contact', label: 'Contact'},
 ];
 
@@ -44,14 +44,15 @@ export const Navbar: React.FC<NavbarProps> = ({currentPage, onNavigate}) => {
 
   return (
     <header className="sticky top-0 z-40 border-b border-[#1b2844]/90 bg-[#060911]/90 backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4 sm:h-16 sm:gap-8 sm:px-6 lg:px-10">
-        {/* Zone 1: Single-line brand wordmark */}
+      <div className="relative mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:h-[72px] sm:px-6 md:gap-8 lg:px-10">
+        {/* Zone 1: Centered on mobile, left-aligned on tablet/desktop */}
         <a
           href="/"
           onClick={(e) => handleSelect(e, 'home')}
-          className="font-display text-lg font-semibold tracking-tight text-[#F4F6FA] transition-colors hover:text-[#E7C65A] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D4AF37] whitespace-nowrap shrink-0 sm:text-2xl"
+          aria-label="White Horse Productions — Home"
+          className="absolute left-1/2 top-1/2 inline-flex -translate-x-1/2 -translate-y-1/2 shrink-0 items-center py-1 transition-opacity duration-200 hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D4AF37] md:static md:translate-x-0 md:translate-y-0"
         >
-          White Horse Productions
+          <BrandLogo variant="full" size="header" priority />
         </a>
 
         {/* Zone 2: Clean URL single-line navigation links */}
@@ -81,7 +82,7 @@ export const Navbar: React.FC<NavbarProps> = ({currentPage, onNavigate}) => {
         </nav>
 
         {/* Zone 3: Social icons + mobile drawer button */}
-        <div className="flex items-center gap-2 shrink-0 sm:gap-2.5">
+        <div className="ml-auto flex items-center gap-2 shrink-0 sm:gap-2.5 md:ml-0">
           <div className="hidden items-center gap-2 sm:flex">
             {SOCIAL_LINKS.map(({name, href, Icon}) => (
               <a
@@ -145,6 +146,9 @@ export const Navbar: React.FC<NavbarProps> = ({currentPage, onNavigate}) => {
                   <span>{name}</span>
                 </a>
               ))}
+            </div>
+            <div className="mt-4 flex items-center justify-center border-t border-[#1b2844]/70 pt-4">
+              <BrandLogo variant="full" size="header-mobile" />
             </div>
           </nav>
         </div>

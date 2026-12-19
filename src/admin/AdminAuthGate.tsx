@@ -1,6 +1,7 @@
 import React, {useState} from 'react';
-import {ArrowLeft, Lock, ShieldCheck} from 'lucide-react';
+import {ArrowLeft} from 'lucide-react';
 import type {AdminSessionInfo} from '../../worker/types.ts';
+import {BrandLogo} from '../components/BrandLogo.tsx';
 import {adminApi} from './adminApi.ts';
 
 interface AdminAuthGateProps {
@@ -30,8 +31,8 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#060911] px-6 py-16 text-[#F4F6FA]">
         <div className="w-full max-w-md rounded-2xl border border-[#1b2844] bg-[#0b1120] p-8 shadow-2xl">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-[#D4AF37]/30 bg-[#10192e] text-[#E7C65A]">
-            <ShieldCheck className="h-6 w-6" />
+          <div className="flex justify-center border-b border-[#1b2844] pb-6">
+            <BrandLogo variant="full" size="auth" priority />
           </div>
           <p className="mt-6 text-xs font-medium uppercase tracking-[0.2em] text-[#D4AF37]">
             Cloudflare Access Required
@@ -104,14 +105,12 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
   return (
     <div className="flex min-h-screen items-center justify-center bg-[#060911] px-6 py-16 text-[#F4F6FA]">
       <div className="w-full max-w-md rounded-2xl border border-[#1b2844] bg-[#0b1120] p-8 shadow-2xl">
-        <div className="flex items-center justify-between">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#D4AF37]/30 bg-[#10192e] text-[#E7C65A]">
-            <Lock className="h-5 w-5" />
-          </div>
+        <div className="flex items-center justify-between border-b border-[#1b2844] pb-5">
+          <BrandLogo variant="full" size="sidebar" priority />
           <button
             type="button"
             onClick={onExitToPublic}
-            className="inline-flex items-center gap-1.5 text-xs text-[#A3B1C6] transition-colors hover:text-[#E7C65A]"
+            className="inline-flex shrink-0 items-center gap-1.5 text-xs text-[#A3B1C6] transition-colors hover:text-[#E7C65A]"
           >
             <ArrowLeft className="h-3.5 w-3.5" /> View Website
           </button>

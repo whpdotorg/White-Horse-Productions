@@ -8,8 +8,11 @@ import {
   sha256Hex,
   slugify,
 } from './security.ts';
+import {DEFAULT_ABOUT_INPUT} from '../src/data/aboutDefaults.ts';
 import {sanitizeEmbeddedMediaArray} from '../src/utils/embeddedMedia.ts';
 import type {
+  AboutPageContent,
+  AboutPageInput,
   AuditLogRecord,
   BlogSettings,
   CategoryRecord,
@@ -405,9 +408,383 @@ export async function updateBlogSettings(
   return next;
 }
 
+export const HERO_FEATURED_MEDIA_KEY = 'hero_featured_media_ids';
+const MAX_HERO_FEATURED_MEDIA = 20;
+
+export async function getHeroFeaturedMediaIds(db: CmsD1Database): Promise<string[]> {
+  const row = await db
+    .prepare('SELECT value FROM settings WHERE key = ?')
+    .bind(HERO_FEATURED_MEDIA_KEY)
+    .first<{value: string}>();
+  if (!row?.value) return [];
+  const parsed = parseJsonArrayStrings(row.value);
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const id of parsed) {
+    const trimmed = id.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    unique.push(trimmed);
+    if (unique.length >= MAX_HERO_FEATURED_MEDIA) break;
+  }
+  return unique;
+}
+
+export async function getHeroFeaturedMedia(db: CmsD1Database): Promise<MediaRecord[]> {
+  const ids = await getHeroFeaturedMediaIds(db);
+  if (ids.length === 0) return [];
+  const placeholders = ids.map(() => '?').join(', ');
+  const rows = await db
+    .prepare(`SELECT * FROM media WHERE id IN (${placeholders})`)
+    .bind(...ids)
+    .all<RawMediaRow>();
+  const byId = new Map<string, MediaRecord>();
+  for (const row of rows.results) {
+    byId.set(row.id, mapMediaRow(row));
+  }
+  return ids.map((id) => byId.get(id)).filter((item): item is MediaRecord => Boolean(item));
+}
+
+export async function updateHeroFeaturedMedia(
+  db: CmsD1Database,
+  mediaIds: string[],
+  administrator: string,
+): Promise<MediaRecord[]> {
+  const seen = new Set<string>();
+  const requested: string[] = [];
+  for (const rawId of mediaIds) {
+    if (typeof rawId !== 'string') continue;
+    const trimmed = rawId.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    requested.push(trimmed);
+    if (requested.length >= MAX_HERO_FEATURED_MEDIA) break;
+  }
+
+  let validMedia: MediaRecord[] = [];
+  if (requested.length > 0) {
+    const placeholders = requested.map(() => '?').join(', ');
+    const rows = await db
+      .prepare(`SELECT * FROM media WHERE id IN (${placeholders})`)
+      .bind(...requested)
+      .all<RawMediaRow>();
+    const byId = new Map<string, MediaRecord>();
+    for (const row of rows.results) {
+      byId.set(row.id, mapMediaRow(row));
+    }
+    validMedia = requested
+      .map((id) => byId.get(id))
+      .filter((item): item is MediaRecord => Boolean(item));
+  }
+
+  const orderedIds = validMedia.map((m) => m.id);
+  const now = new Date().toISOString();
+  await db
+    .prepare(
+      `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    )
+    .bind(HERO_FEATURED_MEDIA_KEY, JSON.stringify(orderedIds), now)
+    .run();
+
+  await recordAuditLog(
+    db,
+    administrator,
+    'hero_media.update',
+    'settings',
+    HERO_FEATURED_MEDIA_KEY,
+    `${orderedIds.length} featured hero image${orderedIds.length === 1 ? '' : 's'}`,
+  );
+
+  return validMedia;
+}
+
+export const ABOUT_PAGE_CONTENT_KEY = 'about_page_content';
+
+function sanitizeTextField(val: unknown, fallback: string, maxLen: number): string {
+  if (typeof val !== 'string') return fallback;
+  const trimmed = val.trim();
+  return trimmed.slice(0, maxLen);
+}
+
+function sanitizeCtaHref(val: unknown, fallback: string): string {
+  if (typeof val !== 'string') return fallback;
+  const trimmed = val.trim();
+  if (!trimmed) return fallback;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return trimmed.slice(0, 200);
+  }
+  if (/^https:\/\//i.test(trimmed)) {
+    return trimmed.slice(0, 300);
+  }
+  return fallback;
+}
+
+function sanitizeNullableId(val: unknown): string | null {
+  if (val === null) return null;
+  if (typeof val !== 'string') return null;
+  const trimmed = val.trim();
+  return trimmed.length > 0 ? trimmed.slice(0, 128) : null;
+}
+
+async function readRawAboutInput(db: CmsD1Database): Promise<AboutPageInput> {
+  const row = await db
+    .prepare('SELECT value FROM settings WHERE key = ?')
+    .bind(ABOUT_PAGE_CONTENT_KEY)
+    .first<{value: string}>();
+
+  if (!row?.value) return {...DEFAULT_ABOUT_INPUT};
+
+  try {
+    const parsed = JSON.parse(row.value) as Record<string, unknown>;
+    return {
+      intro_eyebrow: sanitizeTextField(parsed.intro_eyebrow, DEFAULT_ABOUT_INPUT.intro_eyebrow, 160),
+      intro_heading: sanitizeTextField(parsed.intro_heading, DEFAULT_ABOUT_INPUT.intro_heading, 220),
+      intro_description: sanitizeTextField(
+        parsed.intro_description,
+        DEFAULT_ABOUT_INPUT.intro_description,
+        2500,
+      ),
+      intro_image_id: sanitizeNullableId(parsed.intro_image_id),
+      motto_eyebrow: sanitizeTextField(parsed.motto_eyebrow, DEFAULT_ABOUT_INPUT.motto_eyebrow, 160),
+      motto_heading: sanitizeTextField(parsed.motto_heading, DEFAULT_ABOUT_INPUT.motto_heading, 220),
+      motto_description: sanitizeTextField(
+        parsed.motto_description,
+        DEFAULT_ABOUT_INPUT.motto_description,
+        2500,
+      ),
+      founder_eyebrow: sanitizeTextField(
+        parsed.founder_eyebrow,
+        DEFAULT_ABOUT_INPUT.founder_eyebrow,
+        160,
+      ),
+      founder_heading: sanitizeTextField(
+        parsed.founder_heading,
+        DEFAULT_ABOUT_INPUT.founder_heading,
+        220,
+      ),
+      founder_name: sanitizeTextField(parsed.founder_name, DEFAULT_ABOUT_INPUT.founder_name, 140),
+      founder_role: sanitizeTextField(parsed.founder_role, DEFAULT_ABOUT_INPUT.founder_role, 180),
+      founder_bio: sanitizeTextField(parsed.founder_bio, DEFAULT_ABOUT_INPUT.founder_bio, 4000),
+      founder_image_id: sanitizeNullableId(parsed.founder_image_id),
+      team_eyebrow: sanitizeTextField(parsed.team_eyebrow, DEFAULT_ABOUT_INPUT.team_eyebrow, 160),
+      team_heading: sanitizeTextField(parsed.team_heading, DEFAULT_ABOUT_INPUT.team_heading, 220),
+      team_description: sanitizeTextField(
+        parsed.team_description,
+        DEFAULT_ABOUT_INPUT.team_description,
+        2500,
+      ),
+      team_image_id: sanitizeNullableId(parsed.team_image_id),
+      closing_heading: sanitizeTextField(
+        parsed.closing_heading,
+        DEFAULT_ABOUT_INPUT.closing_heading,
+        220,
+      ),
+      closing_description: sanitizeTextField(
+        parsed.closing_description,
+        DEFAULT_ABOUT_INPUT.closing_description,
+        2000,
+      ),
+      closing_cta_label: sanitizeTextField(
+        parsed.closing_cta_label,
+        DEFAULT_ABOUT_INPUT.closing_cta_label,
+        100,
+      ),
+      closing_cta_href: sanitizeCtaHref(
+        parsed.closing_cta_href,
+        DEFAULT_ABOUT_INPUT.closing_cta_href,
+      ),
+    };
+  } catch {
+    return {...DEFAULT_ABOUT_INPUT};
+  }
+}
+
+async function hydrateAboutContent(
+  db: CmsD1Database,
+  input: AboutPageInput,
+): Promise<AboutPageContent> {
+  const ids = [input.intro_image_id, input.founder_image_id, input.team_image_id].filter(
+    (id): id is string => Boolean(id),
+  );
+  const uniqueIds = Array.from(new Set(ids));
+  const byId = new Map<string, MediaRecord>();
+
+  if (uniqueIds.length > 0) {
+    const placeholders = uniqueIds.map(() => '?').join(', ');
+    const rows = await db
+      .prepare(`SELECT * FROM media WHERE id IN (${placeholders})`)
+      .bind(...uniqueIds)
+      .all<RawMediaRow>();
+    for (const row of rows.results) {
+      byId.set(row.id, mapMediaRow(row));
+    }
+  }
+
+  const intro_image = input.intro_image_id ? byId.get(input.intro_image_id) ?? null : null;
+  const founder_image = input.founder_image_id ? byId.get(input.founder_image_id) ?? null : null;
+  const team_image = input.team_image_id ? byId.get(input.team_image_id) ?? null : null;
+
+  return {
+    ...input,
+    intro_image_id: intro_image ? intro_image.id : null,
+    founder_image_id: founder_image ? founder_image.id : null,
+    team_image_id: team_image ? team_image.id : null,
+    intro_image,
+    founder_image,
+    team_image,
+  };
+}
+
+export async function getAboutPageContent(db: CmsD1Database): Promise<AboutPageContent> {
+  const raw = await readRawAboutInput(db);
+  return hydrateAboutContent(db, raw);
+}
+
+export async function updateAboutPageContent(
+  db: CmsD1Database,
+  patch: Record<string, unknown>,
+  administrator: string,
+): Promise<AboutPageContent> {
+  const current = await readRawAboutInput(db);
+
+  const next: AboutPageInput = {
+    intro_eyebrow:
+      'intro_eyebrow' in patch
+        ? sanitizeTextField(patch.intro_eyebrow, current.intro_eyebrow, 160)
+        : current.intro_eyebrow,
+    intro_heading:
+      'intro_heading' in patch
+        ? sanitizeTextField(patch.intro_heading, current.intro_heading, 220)
+        : current.intro_heading,
+    intro_description:
+      'intro_description' in patch
+        ? sanitizeTextField(patch.intro_description, current.intro_description, 2500)
+        : current.intro_description,
+    intro_image_id:
+      'intro_image_id' in patch ? sanitizeNullableId(patch.intro_image_id) : current.intro_image_id,
+    motto_eyebrow:
+      'motto_eyebrow' in patch
+        ? sanitizeTextField(patch.motto_eyebrow, current.motto_eyebrow, 160)
+        : current.motto_eyebrow,
+    motto_heading:
+      'motto_heading' in patch
+        ? sanitizeTextField(patch.motto_heading, current.motto_heading, 220)
+        : current.motto_heading,
+    motto_description:
+      'motto_description' in patch
+        ? sanitizeTextField(patch.motto_description, current.motto_description, 2500)
+        : current.motto_description,
+    founder_eyebrow:
+      'founder_eyebrow' in patch
+        ? sanitizeTextField(patch.founder_eyebrow, current.founder_eyebrow, 160)
+        : current.founder_eyebrow,
+    founder_heading:
+      'founder_heading' in patch
+        ? sanitizeTextField(patch.founder_heading, current.founder_heading, 220)
+        : current.founder_heading,
+    founder_name:
+      'founder_name' in patch
+        ? sanitizeTextField(patch.founder_name, current.founder_name, 140)
+        : current.founder_name,
+    founder_role:
+      'founder_role' in patch
+        ? sanitizeTextField(patch.founder_role, current.founder_role, 180)
+        : current.founder_role,
+    founder_bio:
+      'founder_bio' in patch
+        ? sanitizeTextField(patch.founder_bio, current.founder_bio, 4000)
+        : current.founder_bio,
+    founder_image_id:
+      'founder_image_id' in patch
+        ? sanitizeNullableId(patch.founder_image_id)
+        : current.founder_image_id,
+    team_eyebrow:
+      'team_eyebrow' in patch
+        ? sanitizeTextField(patch.team_eyebrow, current.team_eyebrow, 160)
+        : current.team_eyebrow,
+    team_heading:
+      'team_heading' in patch
+        ? sanitizeTextField(patch.team_heading, current.team_heading, 220)
+        : current.team_heading,
+    team_description:
+      'team_description' in patch
+        ? sanitizeTextField(patch.team_description, current.team_description, 2500)
+        : current.team_description,
+    team_image_id:
+      'team_image_id' in patch ? sanitizeNullableId(patch.team_image_id) : current.team_image_id,
+    closing_heading:
+      'closing_heading' in patch
+        ? sanitizeTextField(patch.closing_heading, current.closing_heading, 220)
+        : current.closing_heading,
+    closing_description:
+      'closing_description' in patch
+        ? sanitizeTextField(patch.closing_description, current.closing_description, 2000)
+        : current.closing_description,
+    closing_cta_label:
+      'closing_cta_label' in patch
+        ? sanitizeTextField(patch.closing_cta_label, current.closing_cta_label, 100)
+        : current.closing_cta_label,
+    closing_cta_href:
+      'closing_cta_href' in patch
+        ? sanitizeCtaHref(patch.closing_cta_href, current.closing_cta_href)
+        : current.closing_cta_href,
+  };
+
+  const hydrated = await hydrateAboutContent(db, next);
+  const persisted: AboutPageInput = {
+    intro_eyebrow: hydrated.intro_eyebrow,
+    intro_heading: hydrated.intro_heading,
+    intro_description: hydrated.intro_description,
+    intro_image_id: hydrated.intro_image_id,
+    motto_eyebrow: hydrated.motto_eyebrow,
+    motto_heading: hydrated.motto_heading,
+    motto_description: hydrated.motto_description,
+    founder_eyebrow: hydrated.founder_eyebrow,
+    founder_heading: hydrated.founder_heading,
+    founder_name: hydrated.founder_name,
+    founder_role: hydrated.founder_role,
+    founder_bio: hydrated.founder_bio,
+    founder_image_id: hydrated.founder_image_id,
+    team_eyebrow: hydrated.team_eyebrow,
+    team_heading: hydrated.team_heading,
+    team_description: hydrated.team_description,
+    team_image_id: hydrated.team_image_id,
+    closing_heading: hydrated.closing_heading,
+    closing_description: hydrated.closing_description,
+    closing_cta_label: hydrated.closing_cta_label,
+    closing_cta_href: hydrated.closing_cta_href,
+  };
+
+  await db
+    .prepare(
+      `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    )
+    .bind(ABOUT_PAGE_CONTENT_KEY, JSON.stringify(persisted), new Date().toISOString())
+    .run();
+
+  await recordAuditLog(
+    db,
+    administrator,
+    'about_page.update',
+    'settings',
+    ABOUT_PAGE_CONTENT_KEY,
+    'Updated About page copy and media selections',
+  );
+
+  return hydrated;
+}
+
 export async function listPublicPosts(
   db: CmsD1Database,
-  opts: {page?: number; limit?: number; categorySlug?: string; search?: string},
+  opts: {
+    page?: number;
+    limit?: number;
+    categorySlug?: string;
+    search?: string;
+    sort?: 'featured' | 'recent';
+  },
 ): Promise<{
   posts: PostRecord[];
   total: number;
@@ -443,10 +820,15 @@ export async function listPublicPosts(
     .first<{total: number}>();
   const total = Number(countRow?.total ?? 0);
 
+  const orderBy =
+    opts.sort === 'recent'
+      ? 'COALESCE(p.published_at, p.created_at) DESC, p.created_at DESC'
+      : 'p.is_featured DESC, COALESCE(p.published_at, p.created_at) DESC';
+
   const rows = await db
     .prepare(
       `SELECT p.* FROM posts p WHERE ${whereSql}
-       ORDER BY p.is_featured DESC, COALESCE(p.published_at, p.created_at) DESC
+       ORDER BY ${orderBy}
        LIMIT ? OFFSET ?`,
     )
     .bind(...binds, limit, offset)
@@ -1423,6 +1805,39 @@ export async function deleteMedia(
     const filtered = parseJsonArrayStrings(row.gallery_json).filter((gid) => gid !== id);
     await env.DB.prepare('UPDATE portfolio_projects SET gallery_json = ? WHERE id = ?')
       .bind(JSON.stringify(filtered), row.id)
+      .run();
+  }
+
+  // Remove deleted media id from homepage hero featured selection
+  const heroIds = await getHeroFeaturedMediaIds(env.DB);
+  if (heroIds.includes(id)) {
+    const nextHeroIds = heroIds.filter((hid) => hid !== id);
+    await env.DB.prepare(
+      `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    )
+      .bind(HERO_FEATURED_MEDIA_KEY, JSON.stringify(nextHeroIds), new Date().toISOString())
+      .run();
+  }
+
+  // Clear deleted media id from About page image slots
+  const aboutRaw = await readRawAboutInput(env.DB);
+  if (
+    aboutRaw.intro_image_id === id ||
+    aboutRaw.founder_image_id === id ||
+    aboutRaw.team_image_id === id
+  ) {
+    const nextAbout: AboutPageInput = {
+      ...aboutRaw,
+      intro_image_id: aboutRaw.intro_image_id === id ? null : aboutRaw.intro_image_id,
+      founder_image_id: aboutRaw.founder_image_id === id ? null : aboutRaw.founder_image_id,
+      team_image_id: aboutRaw.team_image_id === id ? null : aboutRaw.team_image_id,
+    };
+    await env.DB.prepare(
+      `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    )
+      .bind(ABOUT_PAGE_CONTENT_KEY, JSON.stringify(nextAbout), new Date().toISOString())
       .run();
   }
 
