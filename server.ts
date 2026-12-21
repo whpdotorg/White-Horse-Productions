@@ -363,7 +363,7 @@ async function createServer() {
       `Warm regards,`,
       `White Horse Productions`,
       `Ground Floor, KSCMF Guest House Building, #8 Cunningham Road, Bangalore`,
-      `+91 93431 11115 · whitehorseproductions868@gmail.com · whpdotorg@gmail.com`,
+      `+91 93431 11115 · whpdotorg@gmail.com`,
     ].join('\n');
 
     res.status(201).json({
@@ -372,7 +372,7 @@ async function createServer() {
         messageId,
         reference,
         to: email,
-        from: 'White Horse Productions <whitehorseproductions868@gmail.com>',
+        from: 'White Horse Productions <whpdotorg@gmail.com>',
         subject: `Production Hold Confirmed — ${eventType} (${reference})`,
         sentAt: createdAt,
         slaWindow: 'Consultation slot locked · Venue & stage dossier in preparation',
@@ -446,7 +446,7 @@ async function createServer() {
       `Warm regards,`,
       `White Horse Productions`,
       `Ground Floor, KSCMF Guest House Building, #8 Cunningham Road, Bangalore`,
-      `+91 93431 11115 · whitehorseproductions868@gmail.com · whpdotorg@gmail.com`,
+      `+91 93431 11115 · whpdotorg@gmail.com`,
     ].join('\n');
 
     res.status(201).json({
@@ -455,7 +455,7 @@ async function createServer() {
         messageId,
         reference,
         to: email,
-        from: 'White Horse Productions <whitehorseproductions868@gmail.com>',
+        from: 'White Horse Productions <whpdotorg@gmail.com>',
         subject: `Enquiry Confirmation — ${inquiry.inquiryType} (${reference})`,
         sentAt: createdAt,
         slaWindow: 'Enquiry logged · Bengaluru production desk reply within 1 business day',

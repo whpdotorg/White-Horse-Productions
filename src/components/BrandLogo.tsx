@@ -1,10 +1,10 @@
 import React from 'react';
 
 export const BRAND_ASSETS = {
-  logoWebp: '/assets/brand/white-horse-logo.webp',
-  logoPng: '/assets/brand/white-horse-logo.png',
-  logoSmallWebp: '/assets/brand/white-horse-logo-sm.webp',
-  logoSmallPng: '/assets/brand/white-horse-logo-sm.png',
+  logoWebp: '/assets/brand/white-horse-logo-gold.webp',
+  logoPng: '/assets/brand/white-horse-logo-gold.png',
+  logoSmallWebp: '/assets/brand/white-horse-logo-gold-sm.webp',
+  logoSmallPng: '/assets/brand/white-horse-logo-gold-sm.png',
   emblemWebp: '/assets/brand/white-horse-emblem.webp',
   emblemPng: '/assets/brand/white-horse-emblem.png',
 } as const;
@@ -33,9 +33,9 @@ interface BrandLogoProps {
 
 const SIZE_CLASSES: Record<BrandLogoSize, string> = {
   hero: 'h-36 w-auto sm:h-48 md:h-56 lg:h-64',
-  header: 'h-12 w-auto sm:h-[54px]',
-  'header-mobile': 'h-10 w-auto',
-  footer: 'h-20 w-auto sm:h-24',
+  header: 'h-[46px] w-auto sm:h-[56px] md:h-[58px]',
+  'header-mobile': 'h-12 w-auto',
+  footer: 'h-16 w-auto min-[600px]:h-[72px] min-[1025px]:h-[84px]',
   sidebar: 'h-16 w-auto',
   auth: 'h-20 w-auto sm:h-24',
   loading: 'h-16 w-auto sm:h-20',

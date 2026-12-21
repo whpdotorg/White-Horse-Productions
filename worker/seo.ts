@@ -53,14 +53,8 @@ function buildOrganizationSchema(siteUrl: string) {
     url: siteUrl,
     logo: resolveAbsoluteUrl(siteUrl, '/assets/brand/white-horse-logo.png'),
     telephone: '+91-93431-11115',
-    email: 'whitehorseproductions868@gmail.com',
+    email: 'whpdotorg@gmail.com',
     contactPoint: [
-      {
-        '@type': 'ContactPoint',
-        contactType: 'customer service',
-        telephone: '+91-93431-11115',
-        email: 'whitehorseproductions868@gmail.com',
-      },
       {
         '@type': 'ContactPoint',
         contactType: 'inquiries',

@@ -7,8 +7,8 @@ export const COMPANY_INFO = {
   city: 'Bengaluru, Karnataka',
   address: 'Ground Floor, KSCMF Guest House Building, #8 Cunningham Road, Bangalore',
   phone: '+91 93431 11115',
-  email: 'whitehorseproductions868@gmail.com',
-  emails: ['whitehorseproductions868@gmail.com', 'whpdotorg@gmail.com'],
+  email: 'whpdotorg@gmail.com',
+  emails: ['whpdotorg@gmail.com'],
   gstin: '29GILPK2313D1ZD',
   stateCode: '29 - Karnataka',
 };

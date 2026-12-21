@@ -126,7 +126,7 @@ async function handleLegacyStudioEndpoints(request: Request): Promise<Response |
       '',
       `Warm regards,`,
       `White Horse Productions`,
-      `+91 93431 11115 · whitehorseproductions868@gmail.com · whpdotorg@gmail.com`,
+      `+91 93431 11115 · whpdotorg@gmail.com`,
     ].join('\n');
 
     return jsonOut(
@@ -136,7 +136,7 @@ async function handleLegacyStudioEndpoints(request: Request): Promise<Response |
           messageId: `<${reference.toLowerCase()}.${Date.now()}@mail.whitehorseproductions.org>`,
           reference,
           to: email,
-          from: 'White Horse Productions <whitehorseproductions868@gmail.com>',
+          from: 'White Horse Productions <whpdotorg@gmail.com>',
           subject: `Production Hold Confirmed — ${eventType} (${reference})`,
           sentAt: createdAt,
           slaWindow: 'Consultation slot locked · Venue & stage dossier in preparation',
@@ -207,7 +207,7 @@ async function handleLegacyStudioEndpoints(request: Request): Promise<Response |
       '',
       `Warm regards,`,
       `White Horse Productions`,
-      `+91 93431 11115 · whitehorseproductions868@gmail.com · whpdotorg@gmail.com`,
+      `+91 93431 11115 · whpdotorg@gmail.com`,
     ].join('\n');
 
     return jsonOut(
@@ -217,7 +217,7 @@ async function handleLegacyStudioEndpoints(request: Request): Promise<Response |
           messageId: `<${reference.toLowerCase()}.${Date.now()}@mail.whitehorseproductions.org>`,
           reference,
           to: email,
-          from: 'White Horse Productions <whitehorseproductions868@gmail.com>',
+          from: 'White Horse Productions <whpdotorg@gmail.com>',
           subject: `Enquiry Confirmation — ${inquiry.inquiryType} (${reference})`,
           sentAt: createdAt,
           slaWindow: 'Enquiry logged · Bengaluru production desk reply within 1 business day',

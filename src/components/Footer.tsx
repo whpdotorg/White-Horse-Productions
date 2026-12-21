@@ -65,7 +65,6 @@ export const Footer: React.FC<FooterProps> = ({onNavigate}) => {
               <BrandLogo
                 variant="full"
                 size="footer"
-                className="!h-14 min-[600px]:!h-16 min-[1025px]:!h-[72px]"
               />
             </a>
 

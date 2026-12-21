@@ -148,7 +148,14 @@ export const Navbar: React.FC<NavbarProps> = ({currentPage, onNavigate}) => {
               ))}
             </div>
             <div className="mt-4 flex items-center justify-center border-t border-[#1b2844]/70 pt-4">
-              <BrandLogo variant="full" size="header-mobile" />
+              <a
+                href="/"
+                onClick={(e) => handleSelect(e, 'home')}
+                aria-label="White Horse Productions — Home"
+                className="inline-flex items-center rounded p-1 transition-opacity duration-200 hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37]"
+              >
+                <BrandLogo variant="full" size="header-mobile" />
+              </a>
             </div>
           </nav>
         </div>
