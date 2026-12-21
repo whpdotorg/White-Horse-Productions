@@ -2,6 +2,7 @@ import React, {useEffect, useState} from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  Calendar,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -10,6 +11,7 @@ import {
 } from 'lucide-react';
 import type {PostRecord} from '../../worker/types.ts';
 import type {PageRoute} from '../types.ts';
+import {formatEventDateRange, getEventDateTimeAttr} from '../utils/eventDate.ts';
 import {applyClientMeta} from '../utils/seoClient.ts';
 import {BrandLogo} from './BrandLogo.tsx';
 import {EmbeddedMediaSection} from './EmbeddedMediaSection.tsx';
@@ -22,19 +24,6 @@ interface BlogArticleViewProps {
   onBackToBlog: (categorySlug?: string | null) => void;
   onOpenArticle: (slug: string) => void;
   onNavigate: (page: PageRoute) => void;
-}
-
-function formatDate(iso: string | null | undefined): string {
-  if (!iso) return '';
-  try {
-    return new Intl.DateTimeFormat('en-IN', {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-    }).format(new Date(iso));
-  } catch {
-    return iso.slice(0, 10);
-  }
 }
 
 export const BlogArticleView: React.FC<BlogArticleViewProps> = ({
@@ -163,6 +152,7 @@ export const BlogArticleView: React.FC<BlogArticleViewProps> = ({
   }
 
   const shareUrl = typeof window !== 'undefined' ? window.location.href.split('?')[0] : '';
+  const eventDateLabel = formatEventDateRange(post.event_start_date, post.event_end_date);
 
   return (
     <article className="page-transition-enter pb-20">
@@ -228,13 +218,18 @@ export const BlogArticleView: React.FC<BlogArticleViewProps> = ({
         <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-y border-[#1b2844] py-4 text-xs text-[#A3B1C6]">
           <div className="flex flex-wrap items-center gap-3">
             <span className="font-medium text-[#F4F6FA]">{post.author}</span>
-            <span className="text-[#6C7C96]">·</span>
-            <time
-              dateTime={post.published_at || post.created_at}
-              className="font-mono tabular-nums"
-            >
-              {formatDate(post.published_at || post.created_at)}
-            </time>
+            {eventDateLabel && (
+              <>
+                <span className="text-[#6C7C96]">·</span>
+                <time
+                  dateTime={getEventDateTimeAttr(post.event_start_date)}
+                  className="inline-flex items-center gap-1.5 font-mono text-[#E7C65A] tabular-nums"
+                >
+                  <Calendar className="h-3.5 w-3.5 text-[#D4AF37]" aria-hidden="true" />
+                  {eventDateLabel}
+                </time>
+              </>
+            )}
             {post.categories.length > 0 && (
               <>
                 <span className="text-[#6C7C96]">·</span>
@@ -448,13 +443,16 @@ export const BlogArticleView: React.FC<BlogArticleViewProps> = ({
                     )}
                   </div>
                   <div className="p-5">
-                    <time
-                      dateTime={rel.published_at || rel.created_at}
-                      className="font-mono text-xs text-[#6C7C96] tabular-nums"
-                    >
-                      {formatDate(rel.published_at || rel.created_at)}
-                    </time>
-                    <h3 className="mt-2 font-display text-xl font-semibold text-[#F4F6FA] group-hover:text-[#E7C65A]">
+                    {formatEventDateRange(rel.event_start_date, rel.event_end_date) && (
+                      <time
+                        dateTime={getEventDateTimeAttr(rel.event_start_date)}
+                        className="mb-2 inline-flex items-center gap-1.5 font-mono text-xs text-[#A3B1C6] tabular-nums"
+                      >
+                        <Calendar className="h-3 w-3 text-[#D4AF37]" aria-hidden="true" />
+                        {formatEventDateRange(rel.event_start_date, rel.event_end_date)}
+                      </time>
+                    )}
+                    <h3 className="font-display text-xl font-semibold text-[#F4F6FA] group-hover:text-[#E7C65A]">
                       {rel.title}
                     </h3>
                   </div>

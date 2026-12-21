@@ -73,6 +73,21 @@ export class LocalSqliteD1Adapter implements CmsD1Database {
           );
         }
       }
+      if (name === '0005_event_dates.sql') {
+        const postCols = this.db.prepare('PRAGMA table_info(posts)').all() as Array<{name?: string}>;
+        if (postCols.some((c) => c.name === 'event_start_date')) {
+          effectiveSql = effectiveSql.replace(
+            /ALTER\s+TABLE\s+posts\s+ADD\s+COLUMN\s+event_start_date[^;]*;/i,
+            '',
+          );
+        }
+        if (postCols.some((c) => c.name === 'event_end_date')) {
+          effectiveSql = effectiveSql.replace(
+            /ALTER\s+TABLE\s+posts\s+ADD\s+COLUMN\s+event_end_date[^;]*;/i,
+            '',
+          );
+        }
+      }
 
       if (effectiveSql.trim()) {
         this.db.exec(effectiveSql);

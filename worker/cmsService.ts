@@ -10,6 +10,7 @@ import {
 } from './security.ts';
 import {DEFAULT_ABOUT_INPUT} from '../src/data/aboutDefaults.ts';
 import {sanitizeEmbeddedMediaArray} from '../src/utils/embeddedMedia.ts';
+import {normalizeEventDateInput} from '../src/utils/eventDate.ts';
 import type {
   AboutPageContent,
   AboutPageInput,
@@ -61,6 +62,8 @@ interface RawPostRow {
   og_image_id: string | null;
   allow_indexing: number;
   is_featured?: number;
+  event_start_date?: string | null;
+  event_end_date?: string | null;
   published_at: string | null;
   created_at: string;
   updated_at: string;
@@ -219,6 +222,8 @@ async function hydratePosts(db: CmsD1Database, rawPosts: RawPostRow[]): Promise<
       og_image: row.og_image_id ? mediaMap.get(row.og_image_id) ?? null : null,
       allow_indexing: row.allow_indexing === 1,
       is_featured: Number(row.is_featured ?? 0) === 1,
+      event_start_date: row.event_start_date || null,
+      event_end_date: row.event_end_date || null,
       published_at: row.published_at || null,
       created_at: row.created_at,
       updated_at: row.updated_at,
@@ -783,7 +788,7 @@ export async function listPublicPosts(
     limit?: number;
     categorySlug?: string;
     search?: string;
-    sort?: 'featured' | 'recent';
+    sort?: 'event_desc' | 'event_asc' | 'featured' | 'recent';
   },
 ): Promise<{
   posts: PostRecord[];
@@ -821,9 +826,15 @@ export async function listPublicPosts(
   const total = Number(countRow?.total ?? 0);
 
   const orderBy =
-    opts.sort === 'recent'
-      ? 'COALESCE(p.published_at, p.created_at) DESC, p.created_at DESC'
-      : 'p.is_featured DESC, COALESCE(p.published_at, p.created_at) DESC';
+    opts.sort === 'event_asc'
+      ? `CASE WHEN p.event_start_date IS NOT NULL AND p.event_start_date != '' THEN 0 ELSE 1 END ASC,
+         p.event_start_date ASC,
+         COALESCE(p.event_end_date, p.event_start_date) ASC,
+         p.created_at DESC`
+      : `CASE WHEN p.event_start_date IS NOT NULL AND p.event_start_date != '' THEN 0 ELSE 1 END ASC,
+         p.event_start_date DESC,
+         COALESCE(p.event_end_date, p.event_start_date) DESC,
+         p.created_at DESC`;
 
   const rows = await db
     .prepare(
@@ -896,7 +907,10 @@ export async function getPublicPostBySlug(
         `SELECT DISTINCT p.* FROM posts p
          INNER JOIN post_categories pc ON pc.post_id = p.id
          WHERE p.status = 'published' AND p.id != ? AND pc.category_id IN (${ph})
-         ORDER BY COALESCE(p.published_at, p.created_at) DESC
+         ORDER BY CASE WHEN p.event_start_date IS NOT NULL AND p.event_start_date != '' THEN 0 ELSE 1 END ASC,
+                  p.event_start_date DESC,
+                  COALESCE(p.event_end_date, p.event_start_date) DESC,
+                  p.created_at DESC
          LIMIT 3`,
       )
       .bind(post.id, ...categoryIds)
@@ -910,7 +924,10 @@ export async function getPublicPostBySlug(
     const fallback = await db
       .prepare(
         `SELECT * FROM posts WHERE status = 'published' AND id NOT IN (${ph})
-         ORDER BY COALESCE(published_at, created_at) DESC
+         ORDER BY CASE WHEN event_start_date IS NOT NULL AND event_start_date != '' THEN 0 ELSE 1 END ASC,
+                  event_start_date DESC,
+                  COALESCE(event_end_date, event_start_date) DESC,
+                  created_at DESC
          LIMIT ?`,
       )
       .bind(...existingIds, 3 - relatedRows.length)
@@ -1081,7 +1098,31 @@ export interface UpsertPostInput {
   og_image_id?: string | null;
   allow_indexing?: boolean;
   is_featured?: boolean;
-  published_at?: string | null;
+  event_start_date?: string | null;
+  event_end_date?: string | null;
+}
+
+function resolveValidatedEventDates(
+  startInput: unknown,
+  endInput: unknown,
+): {ok: true; start: string | null; end: string | null} | {ok: false; error: string} {
+  const parsedStart = normalizeEventDateInput(startInput);
+  if (!parsedStart.valid) {
+    return {ok: false, error: 'Event start date must be a valid calendar date (YYYY-MM-DD).'};
+  }
+  const parsedEnd = normalizeEventDateInput(endInput);
+  if (!parsedEnd.valid) {
+    return {ok: false, error: 'Event end date must be a valid calendar date (YYYY-MM-DD).'};
+  }
+  if (parsedEnd.iso && !parsedStart.iso) {
+    return {ok: false, error: 'Please select an event start date before adding an end date.'};
+  }
+  if (parsedStart.iso && parsedEnd.iso && parsedEnd.iso < parsedStart.iso) {
+    return {ok: false, error: 'Event end date cannot be earlier than the event start date.'};
+  }
+  const normalizedEnd =
+    parsedStart.iso && parsedEnd.iso && parsedEnd.iso === parsedStart.iso ? null : parsedEnd.iso;
+  return {ok: true, start: parsedStart.iso, end: normalizedEnd};
 }
 
 async function resolveUniqueAutoSlug(db: CmsD1Database, baseTitle: string): Promise<string> {
@@ -1165,17 +1206,15 @@ export async function createPost(
       ? input.excerpt.trim().slice(0, 400)
       : plainText.slice(0, 220);
 
+  const eventDates = resolveValidatedEventDates(input.event_start_date, input.event_end_date);
+  if (!eventDates.ok) {
+    return {ok: false, status: 400, error: eventDates.error};
+  }
+
   const status: PostStatus =
     input.status === 'published' || input.status === 'archived' ? input.status : 'draft';
   const now = new Date().toISOString();
-  const publishedAt =
-    status === 'published'
-      ? input.published_at && !Number.isNaN(Date.parse(input.published_at))
-        ? new Date(input.published_at).toISOString()
-        : now
-      : input.published_at && !Number.isNaN(Date.parse(input.published_at))
-        ? new Date(input.published_at).toISOString()
-        : null;
+  const publishedAt = status === 'published' ? now : null;
 
   const validFeatured = input.featured_image_id
     ? (await validateMediaIds(db, [input.featured_image_id]))[0] ?? null
@@ -1198,8 +1237,9 @@ export async function createPost(
       `INSERT INTO posts (
         id, title, slug, excerpt, content_json, featured_image_id, gallery_json, embedded_media_json,
         status, author, seo_title, seo_description, canonical_url, og_title, og_description,
-        og_image_id, allow_indexing, is_featured, published_at, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        og_image_id, allow_indexing, is_featured, event_start_date, event_end_date,
+        published_at, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .bind(
       id,
@@ -1220,6 +1260,8 @@ export async function createPost(
       validOgImage,
       input.allow_indexing === false ? 0 : 1,
       input.is_featured === true ? 1 : 0,
+      eventDates.start,
+      eventDates.end,
       publishedAt,
       now,
       now,
@@ -1288,14 +1330,17 @@ export async function updatePost(
 
   const now = new Date().toISOString();
   let publishedAt = existing.published_at;
-  if (input.published_at === null) {
-    publishedAt = null;
-  } else if (typeof input.published_at === 'string' && input.published_at.trim()) {
-    if (!Number.isNaN(Date.parse(input.published_at))) {
-      publishedAt = new Date(input.published_at).toISOString();
-    }
-  } else if (status === 'published' && !publishedAt) {
+  if (status === 'published' && !publishedAt) {
     publishedAt = now;
+  }
+
+  const nextStartRaw =
+    input.event_start_date !== undefined ? input.event_start_date : existing.event_start_date;
+  const nextEndRaw =
+    input.event_end_date !== undefined ? input.event_end_date : existing.event_end_date;
+  const eventDates = resolveValidatedEventDates(nextStartRaw, nextEndRaw);
+  if (!eventDates.ok) {
+    return {ok: false, status: 400, error: eventDates.error};
   }
 
   const validFeatured =
@@ -1334,7 +1379,8 @@ export async function updatePost(
         featured_image_id = ?, gallery_json = ?, embedded_media_json = ?, status = ?, author = ?,
         seo_title = ?, seo_description = ?, canonical_url = ?,
         og_title = ?, og_description = ?, og_image_id = ?,
-        allow_indexing = ?, is_featured = ?, published_at = ?, updated_at = ?
+        allow_indexing = ?, is_featured = ?, event_start_date = ?, event_end_date = ?,
+        published_at = ?, updated_at = ?
        WHERE id = ?`,
     )
     .bind(
@@ -1373,6 +1419,8 @@ export async function updatePost(
         : existing.is_featured
           ? 1
           : 0,
+      eventDates.start,
+      eventDates.end,
       publishedAt,
       now,
       id,
@@ -1396,7 +1444,6 @@ export async function transitionPostStatus(
   id: string,
   targetStatus: PostStatus,
   administrator: string,
-  customPublishedAt?: string | null,
 ): Promise<{ok: true; post: PostRecord} | {ok: false; status: number; error: string}> {
   const existing = await getAdminPostById(db, id);
   if (!existing) {
@@ -1404,14 +1451,8 @@ export async function transitionPostStatus(
   }
 
   const now = new Date().toISOString();
-  let nextPublishedAt = existing.published_at;
-  if (targetStatus === 'published') {
-    if (customPublishedAt && !Number.isNaN(Date.parse(customPublishedAt))) {
-      nextPublishedAt = new Date(customPublishedAt).toISOString();
-    } else if (!nextPublishedAt) {
-      nextPublishedAt = now;
-    }
-  }
+  const nextPublishedAt =
+    targetStatus === 'published' && !existing.published_at ? now : existing.published_at;
 
   await db
     .prepare('UPDATE posts SET status = ?, published_at = ?, updated_at = ? WHERE id = ?')

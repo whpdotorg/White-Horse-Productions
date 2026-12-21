@@ -25,6 +25,7 @@ import type {
   PostRecord,
 } from '../../worker/types.ts';
 import {BrandLogo} from '../components/BrandLogo.tsx';
+import {formatEventDateRange} from '../utils/eventDate.ts';
 import {AboutPageEditor} from './AboutPageEditor.tsx';
 import {AdminAuthGate} from './AdminAuthGate.tsx';
 import {adminApi, clearMemoryAdminToken} from './adminApi.ts';
@@ -48,19 +49,6 @@ type AdminSection =
 
 interface AdminAppProps {
   onExitToPublic: () => void;
-}
-
-function formatDate(iso: string | null | undefined): string {
-  if (!iso) return '—';
-  try {
-    return new Intl.DateTimeFormat('en-IN', {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-    }).format(new Date(iso));
-  } catch {
-    return iso.slice(0, 10);
-  }
 }
 
 export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
@@ -496,8 +484,10 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
                                 {p.title}
                               </p>
                               <p className="mt-0.5 text-[11px] text-[#6C7C96]">
-                                <span className="uppercase text-[#D4AF37]">{p.status}</span> ·{' '}
-                                Updated {formatDate(p.updated_at)}
+                                <span className="uppercase text-[#D4AF37]">{p.status}</span>
+                                {formatEventDateRange(p.event_start_date, p.event_end_date)
+                                  ? ` · ${formatEventDateRange(p.event_start_date, p.event_end_date)}`
+                                  : ''}
                               </p>
                             </div>
                             <Edit3 className="h-4 w-4 shrink-0 text-[#6C7C96]" />
@@ -528,7 +518,8 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
                                 {p.title}
                               </p>
                               <p className="mt-0.5 font-mono text-[11px] text-[#6C7C96] tabular-nums">
-                                Published {formatDate(p.published_at)}
+                                {formatEventDateRange(p.event_start_date, p.event_end_date) ||
+                                  'No event date'}
                               </p>
                             </div>
                             <a
@@ -625,7 +616,7 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
                             <th className="px-5 py-3.5 font-medium">Article</th>
                             <th className="px-4 py-3.5 font-medium">Categories</th>
                             <th className="px-4 py-3.5 font-medium">Status</th>
-                            <th className="px-4 py-3.5 font-medium">Date</th>
+                            <th className="px-4 py-3.5 font-medium">Event Date</th>
                             <th className="px-5 py-3.5 font-medium text-right">Actions</th>
                           </tr>
                         </thead>
@@ -661,7 +652,7 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
                                 </span>
                               </td>
                               <td className="px-4 py-4 font-mono text-[11px] text-[#6C7C96] tabular-nums whitespace-nowrap">
-                                {formatDate(post.published_at || post.updated_at)}
+                                {formatEventDateRange(post.event_start_date, post.event_end_date) || '—'}
                               </td>
                               <td className="px-5 py-4 text-right whitespace-nowrap">
                                 <button

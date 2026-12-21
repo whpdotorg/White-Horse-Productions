@@ -2,6 +2,7 @@ import React, {useCallback, useEffect, useState} from 'react';
 import {
   Archive,
   ArrowLeft,
+  Calendar,
   CheckCircle2,
   ExternalLink,
   Eye,
@@ -21,6 +22,7 @@ import type {
   PostStatus,
   TipTapDoc,
 } from '../../worker/types.ts';
+import {formatEventDateRange} from '../utils/eventDate.ts';
 import {adminApi, type UpsertPostPayload} from './adminApi.ts';
 import {EmbeddedMediaManager} from './EmbeddedMediaManager.tsx';
 import {MediaLibraryView} from './MediaLibraryView.tsx';
@@ -55,14 +57,6 @@ function toSlugDraft(value: string): string {
     .slice(0, 120);
 }
 
-function isoToLocalDatetimeInput(iso: string | null | undefined): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
 export const PostEditor: React.FC<PostEditorProps> = ({
   postId,
   defaultAuthor,
@@ -93,7 +87,8 @@ export const PostEditor: React.FC<PostEditorProps> = ({
   const [embeddedMedia, setEmbeddedMedia] = useState<EmbeddedMediaItem[]>([]);
   const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>([]);
   const [author, setAuthor] = useState(defaultAuthor);
-  const [publishedAtLocal, setPublishedAtLocal] = useState('');
+  const [eventStartDate, setEventStartDate] = useState('');
+  const [eventEndDate, setEventEndDate] = useState('');
 
   const [seoTitle, setSeoTitle] = useState('');
   const [seoDescription, setSeoDescription] = useState('');
@@ -168,7 +163,8 @@ export const PostEditor: React.FC<PostEditorProps> = ({
           setEmbeddedMedia(p.embedded_media || []);
           setSelectedCategoryIds(p.categories.map((c) => c.id));
           setAuthor(p.author || defaultAuthor);
-          setPublishedAtLocal(isoToLocalDatetimeInput(p.published_at));
+          setEventStartDate(p.event_start_date || '');
+          setEventEndDate(p.event_end_date || '');
           setSeoTitle(p.seo_title || '');
           setSeoDescription(p.seo_description || '');
           setCanonicalUrl(p.canonical_url || '');
@@ -193,7 +189,8 @@ export const PostEditor: React.FC<PostEditorProps> = ({
           setEmbeddedMedia([]);
           setSelectedCategoryIds([]);
           setAuthor(defaultAuthor);
-          setPublishedAtLocal('');
+          setEventStartDate('');
+          setEventEndDate('');
           setSeoTitle('');
           setSeoDescription('');
           setCanonicalUrl('');
@@ -244,9 +241,9 @@ export const PostEditor: React.FC<PostEditorProps> = ({
   };
 
   const buildPayload = (targetStatus: PostStatus): UpsertPostPayload => {
-    const isoPub = publishedAtLocal
-      ? new Date(publishedAtLocal).toISOString()
-      : null;
+    const startDate = eventStartDate.trim() || null;
+    const rawEnd = eventEndDate.trim() || null;
+    const endDate = startDate && rawEnd && rawEnd !== startDate ? rawEnd : null;
 
     return {
       title: title.trim(),
@@ -267,7 +264,8 @@ export const PostEditor: React.FC<PostEditorProps> = ({
       og_image_id: ogImage?.id ?? null,
       allow_indexing: allowIndexing,
       is_featured: isFeatured,
-      published_at: isoPub,
+      event_start_date: startDate,
+      event_end_date: endDate,
     };
   };
 
@@ -293,6 +291,14 @@ export const PostEditor: React.FC<PostEditorProps> = ({
       onNotify('The URL slug is already in use by another article.', 'error');
       return null;
     }
+    if (eventEndDate.trim() && !eventStartDate.trim()) {
+      onNotify('Please select an event start date before adding an end date.', 'error');
+      return null;
+    }
+    if (eventStartDate.trim() && eventEndDate.trim() && eventEndDate.trim() < eventStartDate.trim()) {
+      onNotify('Event end date cannot be earlier than the event start date.', 'error');
+      return null;
+    }
 
     setSaving(true);
     try {
@@ -308,7 +314,8 @@ export const PostEditor: React.FC<PostEditorProps> = ({
       setSlugTouched(true);
       setSlugStatus('available');
       setEmbeddedMedia(res.post.embedded_media || []);
-      setPublishedAtLocal(isoToLocalDatetimeInput(res.post.published_at));
+      setEventStartDate(res.post.event_start_date || '');
+      setEventEndDate(res.post.event_end_date || '');
       clearDirty();
       onSaved(res.post);
       return res.post;
@@ -776,19 +783,85 @@ export const PostEditor: React.FC<PostEditorProps> = ({
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-medium text-[#CBD5E1]">
-                9. Publication Date &amp; Time
-              </label>
-              <input
-                type="datetime-local"
-                value={publishedAtLocal}
-                onChange={(e) => {
-                  setPublishedAtLocal(e.target.value);
-                  markDirty();
-                }}
-                className="mt-1.5 h-10 w-full rounded-lg border border-[#1d2b48] bg-[#060911] px-3 font-mono text-xs text-[#F4F6FA] focus:border-[#D4AF37] focus:outline-none"
-              />
+            <div className="space-y-3 rounded-xl border border-[#1d2b48] bg-[#060911]/60 p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Calendar className="h-3.5 w-3.5 text-[#D4AF37]" />
+                  <span className="text-xs font-medium text-[#CBD5E1]">9. Event Date</span>
+                </div>
+                {(eventStartDate || eventEndDate) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEventStartDate('');
+                      setEventEndDate('');
+                      markDirty();
+                    }}
+                    className="inline-flex items-center gap-1 text-[11px] text-[#6C7C96] transition-colors hover:text-[#F4F6FA]"
+                  >
+                    <X className="h-3 w-3" /> Clear
+                  </button>
+                )}
+              </div>
+
+              <div>
+                <label
+                  htmlFor="event-start-date"
+                  className="block text-[11px] text-[#A3B1C6]"
+                >
+                  Event Start Date <span className="text-[#6C7C96]">(optional)</span>
+                </label>
+                <input
+                  id="event-start-date"
+                  type="date"
+                  value={eventStartDate}
+                  onChange={(e) => {
+                    const nextStart = e.target.value;
+                    setEventStartDate(nextStart);
+                    if (!nextStart) {
+                      setEventEndDate('');
+                    } else if (eventEndDate && eventEndDate < nextStart) {
+                      setEventEndDate('');
+                    }
+                    markDirty();
+                  }}
+                  className="mt-1 h-10 w-full rounded-lg border border-[#1d2b48] bg-[#060911] px-3 font-mono text-xs text-[#F4F6FA] focus:border-[#D4AF37] focus:outline-none [color-scheme:dark]"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="event-end-date"
+                  className="block text-[11px] text-[#A3B1C6]"
+                >
+                  Event End Date <span className="text-[#6C7C96]">(optional, multi-day)</span>
+                </label>
+                <input
+                  id="event-end-date"
+                  type="date"
+                  value={eventEndDate}
+                  min={eventStartDate || undefined}
+                  disabled={!eventStartDate}
+                  onChange={(e) => {
+                    setEventEndDate(e.target.value);
+                    markDirty();
+                  }}
+                  className="mt-1 h-10 w-full rounded-lg border border-[#1d2b48] bg-[#060911] px-3 font-mono text-xs text-[#F4F6FA] focus:border-[#D4AF37] focus:outline-none disabled:cursor-not-allowed disabled:opacity-45 [color-scheme:dark]"
+                />
+              </div>
+
+              {eventStartDate ? (
+                <p className="text-[11px] text-[#A3B1C6]">
+                  Display:{' '}
+                  <span className="font-mono text-[#E7C65A]">
+                    {formatEventDateRange(eventStartDate, eventEndDate)}
+                  </span>
+                </p>
+              ) : (
+                <p className="text-[11px] text-[#6C7C96]">
+                  Leave empty for articles without a specific event date.
+                </p>
+              )}
             </div>
 
             <label className="flex cursor-pointer items-center gap-2.5 pt-1 text-xs text-[#CBD5E1]">

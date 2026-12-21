@@ -1,6 +1,7 @@
 import React, {useEffect, useState} from 'react';
-import {ArrowRight, Search, X} from 'lucide-react';
+import {ArrowRight, Calendar, Search, X} from 'lucide-react';
 import type {BlogSettings, CategoryRecord, PostRecord} from '../../worker/types.ts';
+import {formatEventDateRange, getEventDateTimeAttr} from '../utils/eventDate.ts';
 import {applyClientMeta} from '../utils/seoClient.ts';
 import {BrandLogo} from './BrandLogo.tsx';
 import {ResilientImage} from './ResilientImage.tsx';
@@ -9,19 +10,6 @@ interface BlogListViewProps {
   initialCategorySlug?: string | null;
   onOpenArticle: (slug: string) => void;
   onSelectCategory: (slug: string | null) => void;
-}
-
-function formatDate(iso: string | null | undefined): string {
-  if (!iso) return '';
-  try {
-    return new Intl.DateTimeFormat('en-IN', {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-    }).format(new Date(iso));
-  } catch {
-    return iso.slice(0, 10);
-  }
 }
 
 function extractTextWords(node: unknown): number {
@@ -75,6 +63,7 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
   const [activeCategory, setActiveCategory] = useState<string | null>(initialCategorySlug);
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [sortOrder, setSortOrder] = useState<'event_desc' | 'event_asc'>('event_desc');
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState(0);
@@ -108,6 +97,7 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
 
     const params = new URLSearchParams();
     params.set('page', String(page));
+    params.set('sort', sortOrder);
     if (activeCategory) params.set('category', activeCategory);
     if (searchQuery) params.set('search', searchQuery);
 
@@ -156,7 +146,7 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
     return () => {
       active = false;
     };
-  }, [page, activeCategory, searchQuery]);
+  }, [page, activeCategory, searchQuery, sortOrder]);
 
   const handleCategoryClick = (slug: string | null) => {
     setActiveCategory(slug);
@@ -170,11 +160,13 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
     setSearchQuery(searchInput.trim());
   };
 
-  const showFeaturedBanner = page === 1 && !activeCategory && !searchQuery && posts.length > 0;
-  const featuredPost = showFeaturedBanner
-    ? posts.find((p) => p.is_featured) || posts[0]
-    : null;
+  const showFeaturedBanner =
+    sortOrder === 'event_desc' && page === 1 && !activeCategory && !searchQuery && posts.length > 0;
+  const featuredPost = showFeaturedBanner ? posts[0] : null;
   const gridPosts = featuredPost ? posts.filter((p) => p.id !== featuredPost.id) : posts;
+  const featuredEventDate = featuredPost
+    ? formatEventDateRange(featuredPost.event_start_date, featuredPost.event_end_date)
+    : '';
   const activeCategoryObj = categories.find((c) => c.slug === activeCategory);
 
   return (
@@ -231,50 +223,74 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
           </form>
         </div>
 
-        {/* Category Filter Bar */}
-        <div className="mt-6 flex items-center gap-2 overflow-x-auto pb-2">
-          <a
-            href="/works"
-            onClick={(e) => {
-              e.preventDefault();
-              handleCategoryClick(null);
-            }}
-            className={`whitespace-nowrap shrink-0 border-b-2 px-3 py-2 text-xs font-medium tracking-wide transition-colors ${
-              activeCategory === null
-                ? 'border-[#D4AF37] text-[#E7C65A]'
-                : 'border-transparent text-[#A3B1C6] hover:text-[#F4F6FA]'
-            }`}
-          >
-            All Works
-          </a>
-          {categories
-            .filter((c) => (c.post_count ?? 0) > 0 || c.slug === activeCategory)
-            .map((cat) => {
-              const isSelected = activeCategory === cat.slug;
-              return (
-                <a
-                  key={cat.id}
-                  href={`/works/category/${encodeURIComponent(cat.slug)}`}
-                  onClick={(e) => {
-                    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
-                    e.preventDefault();
-                    handleCategoryClick(cat.slug);
-                  }}
-                  className={`whitespace-nowrap shrink-0 border-b-2 px-3 py-2 text-xs font-medium tracking-wide transition-colors ${
-                    isSelected
-                      ? 'border-[#D4AF37] text-[#E7C65A]'
-                      : 'border-transparent text-[#A3B1C6] hover:text-[#F4F6FA]'
-                  }`}
-                >
-                  {cat.name}
-                  {typeof cat.post_count === 'number' && (
-                    <span className="ml-1.5 font-mono text-[11px] text-[#6C7C96] tabular-nums">
-                      ({cat.post_count})
-                    </span>
-                  )}
-                </a>
-              );
-            })}
+        {/* Category Filter & Sort Bar */}
+        <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-center gap-2 overflow-x-auto pb-2 sm:pb-0">
+            <a
+              href="/works"
+              onClick={(e) => {
+                e.preventDefault();
+                handleCategoryClick(null);
+              }}
+              className={`whitespace-nowrap shrink-0 border-b-2 px-3 py-2 text-xs font-medium tracking-wide transition-colors ${
+                activeCategory === null
+                  ? 'border-[#D4AF37] text-[#E7C65A]'
+                  : 'border-transparent text-[#A3B1C6] hover:text-[#F4F6FA]'
+              }`}
+            >
+              All Works
+            </a>
+            {categories
+              .filter((c) => (c.post_count ?? 0) > 0 || c.slug === activeCategory)
+              .map((cat) => {
+                const isSelected = activeCategory === cat.slug;
+                return (
+                  <a
+                    key={cat.id}
+                    href={`/works/category/${encodeURIComponent(cat.slug)}`}
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+                      e.preventDefault();
+                      handleCategoryClick(cat.slug);
+                    }}
+                    className={`whitespace-nowrap shrink-0 border-b-2 px-3 py-2 text-xs font-medium tracking-wide transition-colors ${
+                      isSelected
+                        ? 'border-[#D4AF37] text-[#E7C65A]'
+                        : 'border-transparent text-[#A3B1C6] hover:text-[#F4F6FA]'
+                    }`}
+                  >
+                    {cat.name}
+                    {typeof cat.post_count === 'number' && (
+                      <span className="ml-1.5 font-mono text-[11px] text-[#6C7C96] tabular-nums">
+                        ({cat.post_count})
+                      </span>
+                    )}
+                  </a>
+                );
+              })}
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2 self-end sm:self-auto">
+            <label
+              htmlFor="works-sort-select"
+              className="text-xs text-[#6C7C96] whitespace-nowrap"
+            >
+              Sort by
+            </label>
+            <select
+              id="works-sort-select"
+              value={sortOrder}
+              onChange={(e) => {
+                const next = e.target.value === 'event_asc' ? 'event_asc' : 'event_desc';
+                setSortOrder(next);
+                setPage(1);
+              }}
+              className="h-9 rounded-lg border border-[#1d2b48] bg-[#0b1120] px-3 text-xs text-[#F4F6FA] transition-colors focus:border-[#D4AF37] focus:outline-none"
+            >
+              <option value="event_desc">Latest event first</option>
+              <option value="event_asc">Oldest event first</option>
+            </select>
+          </div>
         </div>
 
         {/* Content */}
@@ -354,15 +370,20 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
                         <span className="font-medium uppercase tracking-[0.16em]">
                           {featuredPost.categories[0]?.name || 'Featured Update'}
                         </span>
-                        <span aria-hidden="true" className="text-[#6C7C96]">
-                          ·
-                        </span>
-                        <time
-                          dateTime={featuredPost.published_at || featuredPost.created_at}
-                          className="font-mono text-[#A3B1C6] tabular-nums"
-                        >
-                          {formatDate(featuredPost.published_at || featuredPost.created_at)}
-                        </time>
+                        {featuredEventDate && (
+                          <>
+                            <span aria-hidden="true" className="text-[#6C7C96]">
+                              ·
+                            </span>
+                            <time
+                              dateTime={getEventDateTimeAttr(featuredPost.event_start_date)}
+                              className="inline-flex items-center gap-1.5 font-mono text-[#A3B1C6] tabular-nums"
+                            >
+                              <Calendar className="h-3.5 w-3.5 text-[#D4AF37]" aria-hidden="true" />
+                              {featuredEventDate}
+                            </time>
+                          </>
+                        )}
                         <span aria-hidden="true" className="text-[#6C7C96]">
                           ·
                         </span>
@@ -425,15 +446,20 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
                             <span className="font-medium text-[#D4AF37]">
                               {post.categories[0]?.name || 'Works'}
                             </span>
-                            <span aria-hidden="true" className="text-[#6C7C96]">
-                              ·
-                            </span>
-                            <time
-                              dateTime={post.published_at || post.created_at}
-                              className="font-mono text-[#6C7C96] tabular-nums"
-                            >
-                              {formatDate(post.published_at || post.created_at)}
-                            </time>
+                            {formatEventDateRange(post.event_start_date, post.event_end_date) && (
+                              <>
+                                <span aria-hidden="true" className="text-[#6C7C96]">
+                                  ·
+                                </span>
+                                <time
+                                  dateTime={getEventDateTimeAttr(post.event_start_date)}
+                                  className="inline-flex items-center gap-1 font-mono text-[#A3B1C6] tabular-nums"
+                                >
+                                  <Calendar className="h-3 w-3 text-[#D4AF37]" aria-hidden="true" />
+                                  {formatEventDateRange(post.event_start_date, post.event_end_date)}
+                                </time>
+                              </>
+                            )}
                             <span aria-hidden="true" className="text-[#6C7C96]">
                               ·
                             </span>

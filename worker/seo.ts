@@ -423,8 +423,6 @@ export function buildArticleMeta(
       headline: post.title,
       description,
       image: ogImage ? [ogImage] : undefined,
-      datePublished: post.published_at || post.created_at,
-      dateModified: post.updated_at,
       author: {
         '@type': 'Organization',
         name: post.author || 'White Horse Productions',
@@ -479,8 +477,6 @@ export function buildArticleMeta(
     ogImageWidth,
     ogImageHeight,
     robots,
-    publishedTime: post.published_at,
-    modifiedTime: post.updated_at,
     author: post.author,
     section: primaryCategory,
     jsonLd,

@@ -89,6 +89,8 @@ export interface PostRecord {
   og_image: MediaRecord | null;
   allow_indexing: boolean;
   is_featured: boolean;
+  event_start_date: string | null;
+  event_end_date: string | null;
   published_at: string | null;
   created_at: string;
   updated_at: string;

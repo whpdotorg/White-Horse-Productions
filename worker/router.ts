@@ -137,6 +137,7 @@ export async function handleCmsApiRequest(
         await Promise.allSettled([
           edgeCache.delete(new Request(`${origin}/api/public/posts`)),
           edgeCache.delete(new Request(`${origin}/api/public/posts?page=1`)),
+          edgeCache.delete(new Request(`${origin}/api/public/posts?limit=3&sort=event_desc`)),
           edgeCache.delete(new Request(`${origin}/api/public/posts?limit=3&sort=recent`)),
           edgeCache.delete(new Request(`${origin}/api/public/categories`)),
           edgeCache.delete(new Request(`${origin}/api/public/settings`)),
@@ -252,7 +253,7 @@ export async function handleCmsApiRequest(
     const categorySlug = url.searchParams.get('category') ?? undefined;
     const search = url.searchParams.get('search') ?? undefined;
     const sortParam = url.searchParams.get('sort');
-    const sort = sortParam === 'recent' ? 'recent' : 'featured';
+    const sort = sortParam === 'event_asc' ? 'event_asc' : 'event_desc';
 
     const [listing, settings] = await Promise.all([
       listPublicPosts(env.DB, {page, limit, categorySlug, search, sort}),
@@ -292,7 +293,9 @@ export async function handleCmsApiRequest(
       return jsonResponse({error: 'Category not found.'}, 404, PUBLIC_DYNAMIC_HEADERS);
     }
     const page = Number(url.searchParams.get('page') ?? 1);
-    const listing = await listPublicPosts(env.DB, {page, categorySlug: slug});
+    const sortParam = url.searchParams.get('sort');
+    const sort = sortParam === 'event_asc' ? 'event_asc' : 'event_desc';
+    const listing = await listPublicPosts(env.DB, {page, categorySlug: slug, sort});
     return jsonResponse({category, ...listing}, 200, PUBLIC_DYNAMIC_HEADERS);
   }
 
@@ -506,16 +509,9 @@ export async function handleCmsApiRequest(
         );
       }
 
-      const body = await parseJsonBody<{published_at?: string | null}>(request);
       const targetStatus =
         action === 'publish' ? 'published' : action === 'archive' ? 'archived' : 'draft';
-      const updated = await transitionPostStatus(
-        env.DB,
-        postId,
-        targetStatus,
-        admin,
-        body?.published_at,
-      );
+      const updated = await transitionPostStatus(env.DB, postId, targetStatus, admin);
       if (!updated.ok) {
         return jsonResponse({error: updated.error}, updated.status, PRIVATE_NO_STORE_HEADERS);
       }

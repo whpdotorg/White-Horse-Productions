@@ -91,7 +91,8 @@ export interface UpsertPostPayload {
   og_image_id: string | null;
   allow_indexing: boolean;
   is_featured?: boolean;
-  published_at: string | null;
+  event_start_date: string | null;
+  event_end_date: string | null;
 }
 
 export interface UpsertPortfolioPayload {
@@ -202,10 +203,9 @@ export const adminApi = {
     });
   },
 
-  publishPost(id: string, publishedAt?: string | null) {
+  publishPost(id: string) {
     return adminFetch<{post: PostRecord}>(`/api/admin/posts/${encodeURIComponent(id)}/publish`, {
       method: 'POST',
-      body: JSON.stringify({published_at: publishedAt ?? null}),
     });
   },
 
