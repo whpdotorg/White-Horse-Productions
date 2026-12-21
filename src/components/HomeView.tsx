@@ -62,11 +62,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
         <div className="mx-auto max-w-6xl px-5 pt-10 pb-8 sm:px-6 sm:pt-14 sm:pb-12 lg:px-10 lg:pt-16 lg:pb-14">
           <div className="mx-auto max-w-3xl text-center">
-            <p className="inline-flex items-center justify-center text-[11px] font-medium uppercase tracking-[0.22em] text-[#D4AF37] sm:text-xs">
-              <span>White Horse Productions &nbsp;·&nbsp; Bengaluru</span>
-            </p>
-
-            <h1 className="mt-4 font-display text-[clamp(2.15rem,7vw,5.25rem)] font-semibold leading-[1.06] tracking-[-0.02em] sm:mt-5">
+            <h1 className="font-display text-[clamp(2.15rem,7vw,5.25rem)] font-semibold leading-[1.06] tracking-[-0.02em]">
               <span className="block whitespace-nowrap text-[#F4F6FA]">Your Vision.</span>
               <span className="block whitespace-nowrap text-[#D4AF37]">Our Execution.</span>
             </h1>
