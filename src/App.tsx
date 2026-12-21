@@ -4,7 +4,6 @@
  */
 
 import {Suspense, lazy, useCallback, useEffect, useState} from 'react';
-import {AboutView} from './components/AboutView.tsx';
 import {BlogArticleView} from './components/BlogArticleView.tsx';
 import {BlogListView} from './components/BlogListView.tsx';
 import {BookingView} from './components/BookingView.tsx';
@@ -35,7 +34,7 @@ type ParsedAppLocation =
 
 const LEGACY_HASH_TO_PATH: Record<string, string> = {
   '#home': '/',
-  '#about': '/about',
+  '#about': '/',
   '#services': '/services',
   '#gifting': '/gifting',
   '#blog': '/works',
@@ -46,7 +45,6 @@ const LEGACY_HASH_TO_PATH: Record<string, string> = {
 
 const ROUTE_TO_PATH: Record<PageRoute, string> = {
   home: '/',
-  about: '/about',
   services: '/services',
   works: '/works',
   contact: '/contact',
@@ -57,7 +55,6 @@ const ROUTE_TO_PATH: Record<PageRoute, string> = {
 const PATH_TO_ROUTE: Record<string, PageRoute> = {
   '/': 'home',
   '/home': 'home',
-  '/about': 'about',
   '/services': 'services',
   '/gifting': 'gifting',
   '/booking': 'booking',
@@ -114,6 +111,10 @@ function parseCurrentLocation(): ParsedAppLocation {
     }
   }
 
+  if (pathname === '/about') {
+    return {kind: 'page', page: 'home'};
+  }
+
   if (PATH_TO_ROUTE[pathname]) {
     return {kind: 'page', page: PATH_TO_ROUTE[pathname]};
   }
@@ -134,6 +135,11 @@ export default function App() {
     const mapped = pathname === '/' && hash ? LEGACY_HASH_TO_PATH[hash] : undefined;
     if (mapped) {
       window.history.replaceState(null, '', mapped);
+      setLocationState(parseCurrentLocation());
+      return;
+    }
+    if (pathname === '/about') {
+      window.history.replaceState(null, '', `/${window.location.search}`);
       setLocationState(parseCurrentLocation());
       return;
     }
@@ -327,12 +333,8 @@ export default function App() {
         {locationState.kind === 'page' && locationState.page === 'home' && (
           <HomeView
             onNavigate={navigateTo}
-            onOpenArticle={handleOpenArticle}
             onEnquire={handleEnquire}
           />
-        )}
-        {locationState.kind === 'page' && locationState.page === 'about' && (
-          <AboutView onNavigate={navigateTo} />
         )}
         {locationState.kind === 'page' && locationState.page === 'services' && (
           <ServicesView

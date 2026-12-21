@@ -102,12 +102,6 @@ export const STATIC_ROUTE_META: Record<
       'Premier event management and production services for government, corporate and institutional events.',
     canonicalPath: '/',
   },
-  about: {
-    title: 'About Us — White Horse Productions Bengaluru',
-    description:
-      'Discover the story behind White Horse Productions in Bengaluru — our philosophy, founder Akshay, and the dedicated team bringing events to life.',
-    canonicalPath: '/about',
-  },
   services: {
     title: 'What We Do — Event Management & Production Services | White Horse Productions',
     description:

@@ -277,6 +277,12 @@ export default {
 
     const p = url.pathname.replace(/\/+$/, '') || '/';
 
+    // Permanent redirect from removed /about page to homepage
+    if (method === 'GET' && p === '/about') {
+      const target = new URL(`/${url.search}`, url.origin);
+      return Response.redirect(target.toString(), 301);
+    }
+
     // Permanent redirects from legacy /blog listing URLs to /works (preserving /blog/:slug articles)
     if (method === 'GET' && p === '/blog') {
       const target = new URL(`/works${url.search}`, url.origin);
@@ -292,7 +298,6 @@ export default {
       method === 'GET' &&
       (p === '/' ||
         p === '/home' ||
-        p === '/about' ||
         p === '/services' ||
         p.startsWith('/services/') ||
         p === '/portfolio' ||

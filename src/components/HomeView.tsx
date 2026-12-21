@@ -1,56 +1,36 @@
-import React, {useEffect, useState} from 'react';
-import {ArrowRight, Calendar} from 'lucide-react';
-import type {PostRecord} from '../../worker/types.ts';
+import React from 'react';
+import {ArrowRight} from 'lucide-react';
 import type {ContactPrefill, PageRoute} from '../types.ts';
-import {formatEventDateRange, getEventDateTimeAttr} from '../utils/eventDate.ts';
-import {BrandLogo} from './BrandLogo.tsx';
 import {HeroMediaCarousel} from './HeroMediaCarousel.tsx';
 import {ResilientImage} from './ResilientImage.tsx';
 
 interface HomeViewProps {
   onNavigate: (page: PageRoute) => void;
-  onOpenArticle: (slug: string) => void;
   onEnquire: (prefill: ContactPrefill) => void;
 }
 
+const WHY_US_STRENGTHS = [
+  {
+    number: '01',
+    title: 'Proven Expertise',
+    description: 'Years of experience in delivering premium, high-impact events.',
+  },
+  {
+    number: '02',
+    title: 'Creative Excellence',
+    description: 'Innovative concepts crafted to inspire and engage.',
+  },
+  {
+    number: '03',
+    title: 'Luxury & Precision',
+    description: 'Impeccable attention to detail for a seamless, world-class experience.',
+  },
+];
+
 export const HomeView: React.FC<HomeViewProps> = ({
   onNavigate,
-  onOpenArticle,
   onEnquire,
 }) => {
-  const [posts, setPosts] = useState<PostRecord[]>([]);
-  const [postsLoading, setPostsLoading] = useState(true);
-
-  useEffect(() => {
-    let active = true;
-    setPostsLoading(true);
-
-    fetch('/api/public/posts?limit=10&sort=event_desc', {cache: 'no-store'})
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: {posts?: PostRecord[]} | null) => {
-        if (!active) return;
-        const rows = Array.isArray(data?.posts) ? data.posts : [];
-        setPosts(rows.filter((post) => post.status === 'published').slice(0, 10));
-      })
-      .catch(() => {
-        if (active) setPosts([]);
-      })
-      .finally(() => {
-        if (active) setPostsLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const desktopGridClass =
-    posts.length === 1
-      ? 'md:grid md:max-w-xl md:grid-cols-1 md:gap-6'
-      : posts.length === 2
-        ? 'md:grid md:grid-cols-2 md:gap-6'
-        : 'md:grid md:grid-cols-2 md:gap-6 lg:grid-cols-3';
-
   return (
     <div className="page-transition-enter">
       {/* 1. Minimal Typography-Led Hero */}
@@ -102,112 +82,232 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
       </section>
 
-      {/* 2. Latest Works (hidden when no published works exist) */}
-      {!postsLoading && posts.length > 0 && (
-        <section
-          aria-labelledby="latest-insights-heading"
-          className="mx-auto max-w-7xl px-5 py-10 sm:px-6 sm:py-12 lg:px-10 lg:py-16"
-        >
-          <div>
-            <p className="text-[11px] font-medium uppercase tracking-[0.22em] text-[#D4AF37] sm:text-xs">
-              WORKS &amp; UPDATES
-            </p>
-            <h2
-              id="latest-insights-heading"
-              className="mt-1.5 font-display text-3xl font-semibold text-[#F4F6FA] sm:text-4xl [text-wrap:balance]"
-            >
-              Latest Works
-            </h2>
+      {/* 2. Section A: About Us */}
+      <section
+        id="about-us"
+        aria-labelledby="about-us-heading"
+        className="relative overflow-hidden border-b border-[#1b2844]/90 bg-[#060911]"
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute right-0 top-1/2 h-80 w-80 -translate-y-1/2 rounded-full bg-[#D4AF37]/[0.05] blur-3xl"
+        />
+
+        <div className="mx-auto max-w-7xl px-5 py-14 sm:px-6 sm:py-20 lg:px-10 lg:py-24">
+          <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-14">
+            {/* Editorial Copy */}
+            <div className="min-w-0 lg:col-span-6">
+              <p className="text-[11px] font-medium uppercase tracking-[0.24em] text-[#D4AF37] sm:text-xs">
+                CONNECT. ENGAGE. EVOLVE.
+              </p>
+
+              <h2
+                id="about-us-heading"
+                className="mt-3 font-display text-3xl font-semibold tracking-tight text-[#F4F6FA] sm:text-4xl lg:text-[2.75rem] lg:leading-[1.1]"
+              >
+                About Us
+              </h2>
+
+              <div className="mt-4 h-[1px] w-14 bg-[#D4AF37]/75" aria-hidden="true" />
+
+              <div className="mt-6 space-y-4 text-[15px] leading-[1.75] text-[#CBD5E1] sm:text-base">
+                <p>
+                  White Horse Productions is a premier event management company based in
+                  Bengaluru, renowned for &ldquo;Crafting Beyond Imagination. Perfecting Every
+                  Detail.&rdquo; With years of expertise and a flair for creativity, we curate
+                  timeless experiences that blend luxury, elegance and impeccable execution.
+                </p>
+                <p className="text-[#A3B1C6]">
+                  From high-profile celebrations to exclusive corporate events, our seasoned team
+                  ensures every detail is thoughtfully crafted, delivering events that exceed
+                  expectations, leave lasting impressions and set new benchmarks in experiential
+                  excellence.
+                </p>
+              </div>
+            </div>
+
+            {/* Circular Featured Photo + Supporting Background Frame */}
+            <div className="relative mx-auto w-full max-w-[460px] lg:col-span-6 lg:max-w-none">
+              <div className="relative pb-6 pl-4 pr-2 pt-2 sm:pb-10 sm:pl-10 sm:pr-4 sm:pt-4">
+                {/* Supporting background photo */}
+                <div className="ml-auto aspect-[4/3] w-[82%] overflow-hidden rounded-2xl border border-[#1b2844] bg-[#0b1120]">
+                  <ResilientImage
+                    src="/assets/services/video-production-and-content-creation.jpg"
+                    alt="White Horse Productions live stage lighting and broadcast production setup"
+                    fallbackTitle="Live Stage Production"
+                    className="h-full w-full object-cover opacity-55"
+                    loading="lazy"
+                  />
+                </div>
+
+                {/* Decorative gold arc ring behind circle */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute bottom-1 left-1 aspect-square w-[64%] rounded-full border border-[#D4AF37]/35 sm:bottom-3 sm:left-3 sm:w-[62%]"
+                />
+
+                {/* Prominent circular featured event photo */}
+                <div className="relative z-10 -mt-[46%] aspect-square w-[64%] overflow-hidden rounded-full border-2 border-[#D4AF37]/65 bg-[#0b1120] p-1.5 shadow-[0_20px_50px_rgba(0,0,0,0.55)] sm:-mt-[44%] sm:w-[62%] sm:p-2">
+                  <div className="h-full w-full overflow-hidden rounded-full">
+                    <ResilientImage
+                      src="/assets/miheeka/miheeka-stage.jpg"
+                      alt="Architectural gold-draped luxury event pavilion at twilight"
+                      fallbackTitle="Luxury Event Production"
+                      className="h-full w-full object-cover"
+                      loading="lazy"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
+        </div>
+      </section>
 
-          <div
-            className={`mt-5 divide-y divide-[#1b2844]/85 border-t border-b border-[#1b2844]/85 md:mt-8 md:divide-y-0 md:border-t-0 md:border-b-0 ${desktopGridClass}`}
-          >
-            {posts.map((post) => {
-              const articleHref = `/blog/${encodeURIComponent(post.slug)}`;
-              const categoryLabel = post.categories?.[0]?.name || 'Works';
-              const eventDateLabel = formatEventDateRange(post.event_start_date, post.event_end_date);
+      {/* 3. Section B: Our Vision */}
+      <section
+        id="our-vision"
+        aria-labelledby="our-vision-heading"
+        className="relative overflow-hidden border-b border-[#1b2844]/90 bg-[#080d19]"
+      >
+        <div className="mx-auto max-w-7xl px-5 py-14 sm:px-6 sm:py-20 lg:px-10 lg:py-24">
+          <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-16">
+            {/* Editorial Visual (Left on desktop, stacked below heading on mobile via order) */}
+            <div className="order-2 min-w-0 lg:order-1 lg:col-span-6">
+              <div className="relative">
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -left-2.5 -top-2.5 h-16 w-16 border-l border-t border-[#D4AF37]/50 sm:-left-3 sm:-top-3 sm:h-20 sm:w-20"
+                />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -bottom-2.5 -right-2.5 h-16 w-16 border-b border-r border-[#D4AF37]/35 sm:-bottom-3 sm:-right-3 sm:h-20 sm:w-20"
+                />
+                <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl border border-[#1b2844] bg-[#060911]">
+                  <ResilientImage
+                    src="/assets/services/artist-management.jpg"
+                    alt="Live cultural stage performance curated by White Horse Productions"
+                    fallbackTitle="Cultural & Live Performances"
+                    className="h-full w-full object-cover object-top"
+                    loading="lazy"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#060911]/50 via-transparent to-transparent"
+                  />
+                </div>
+              </div>
+            </div>
 
-              return (
-                <article
-                  key={post.id}
-                  className="group md:flex md:flex-col md:overflow-hidden md:rounded-2xl md:border md:border-[#1b2844] md:bg-[#0b1120] md:transition-all md:duration-300 md:hover:-translate-y-0.5 md:hover:border-[#D4AF37]/45"
-                >
-                  <a
-                    href={articleHref}
-                    onClick={(e) => {
-                      if (e.metaKey || e.ctrlKey || e.shiftKey) return;
-                      e.preventDefault();
-                      onOpenArticle(post.slug);
-                    }}
-                    className="flex flex-row items-start gap-3.5 py-4 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] min-[390px]:gap-4 md:h-full md:flex-col md:items-stretch md:gap-0 md:py-0"
-                  >
-                    {/* Thumbnail: fixed 4:3 on mobile horizontal row, 16:10 on desktop editorial card */}
-                    <div className="relative aspect-[4/3] w-[116px] shrink-0 overflow-hidden rounded-lg bg-[#060911] min-[390px]:w-[128px] md:aspect-[16/10] md:w-full md:rounded-none">
-                      {post.featured_image?.url ? (
-                        <ResilientImage
-                          src={post.featured_image.url}
-                          alt={post.featured_image.alt_text || post.title}
-                          fallbackTitle={post.title}
-                          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                          loading="lazy"
-                        />
-                      ) : (
-                        <div className="flex h-full w-full items-center justify-center bg-[#070c18] p-3 md:p-6">
-                          <BrandLogo
-                            variant="emblem"
-                            size="empty"
-                            decorative
-                            className="!h-9 md:!h-14"
-                          />
-                        </div>
-                      )}
+            {/* Editorial Text (Right on desktop) */}
+            <div className="order-1 min-w-0 lg:order-2 lg:col-span-6">
+              <div className="h-[1px] w-14 bg-[#D4AF37]/75" aria-hidden="true" />
+
+              <h2
+                id="our-vision-heading"
+                className="mt-4 font-display text-3xl font-semibold tracking-tight text-[#F4F6FA] sm:text-4xl lg:text-[2.75rem] lg:leading-[1.1]"
+              >
+                Our Vision
+              </h2>
+
+              <p className="mt-6 max-w-xl font-display text-xl leading-[1.55] text-[#F4F6FA]/92 sm:text-2xl sm:leading-[1.5]">
+                To create experiences that connect, engage, and evolve. We blend innovation with
+                flawless execution to turn ideas into impact. Our vision is to make every event a
+                story that inspires and endures.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 4. Section C: Why Us? */}
+      <section
+        id="why-us"
+        aria-labelledby="why-us-heading"
+        className="relative overflow-hidden bg-[#060911]"
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-0 left-1/4 h-72 w-96 rounded-full bg-[#1e3a8a]/12 blur-3xl"
+        />
+
+        <div className="mx-auto max-w-7xl px-5 py-14 sm:px-6 sm:py-20 lg:px-10 lg:py-24">
+          <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-14">
+            {/* Editorial Copy + 3 Key Strengths */}
+            <div className="min-w-0 lg:col-span-6">
+              <h2
+                id="why-us-heading"
+                className="font-display text-3xl font-semibold tracking-tight text-[#F4F6FA] sm:text-4xl lg:text-[2.75rem] lg:leading-[1.1]"
+              >
+                Why Us?
+              </h2>
+
+              <div className="mt-4 h-[1px] w-14 bg-[#D4AF37]/75" aria-hidden="true" />
+
+              <p className="mt-6 text-[15px] leading-[1.75] text-[#A3B1C6] sm:text-base">
+                At White Horse Productions, we blend creativity, experience, and elegance to craft
+                unforgettable experiences. Our team brings a refined sense of luxury, precision in
+                execution, and a passion for perfection to every event. We don&rsquo;t just manage
+                events. We curate moments that leave a lasting impression.
+              </p>
+
+              <ul className="mt-8 divide-y divide-[#1b2844]/85 border-t border-b border-[#1b2844]/85">
+                {WHY_US_STRENGTHS.map((item) => (
+                  <li key={item.number} className="flex items-start gap-4 py-5">
+                    <span
+                      aria-hidden="true"
+                      className="mt-0.5 font-mono text-xs font-medium tracking-[0.16em] text-[#D4AF37] tabular-nums"
+                    >
+                      {item.number}
+                    </span>
+                    <div className="min-w-0">
+                      <h3 className="font-display text-xl font-semibold text-[#F4F6FA] sm:text-[1.35rem]">
+                        {item.title}
+                      </h3>
+                      <p className="mt-1 text-sm leading-relaxed text-[#A3B1C6] sm:text-[15px]">
+                        {item.description}
+                      </p>
                     </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
 
-                    {/* Text block */}
-                    <div className="flex min-w-0 flex-1 flex-col justify-start md:justify-between md:p-6">
-                      <div className="min-w-0">
-                        <p className="truncate text-[10px] font-medium uppercase tracking-[0.14em] text-[#D4AF37] sm:text-[11px]">
-                          {categoryLabel}
-                        </p>
-
-                        <h3 className="mt-1 line-clamp-3 break-words font-display text-[19px] font-semibold leading-[1.2] text-[#F4F6FA] transition-colors group-hover:text-[#E7C65A] sm:text-xl md:mt-2.5 md:text-2xl md:leading-snug">
-                          {post.title}
-                        </h3>
-
-                        {eventDateLabel && (
-                          <time
-                            dateTime={getEventDateTimeAttr(post.event_start_date)}
-                            className="mt-1.5 inline-flex items-center gap-1 font-mono text-[11px] text-[#A3B1C6] tabular-nums md:mt-3 md:text-xs"
-                          >
-                            <Calendar className="h-3 w-3 shrink-0 text-[#D4AF37]" aria-hidden="true" />
-                            <span className="truncate">{eventDateLabel}</span>
-                          </time>
-                        )}
-                      </div>
-                    </div>
-                  </a>
-                </article>
-              );
-            })}
+            {/* 3-Photo Composition (1 larger + 2 smaller) */}
+            <div className="min-w-0 lg:col-span-6">
+              <div className="grid grid-cols-2 gap-3 sm:gap-4">
+                <div className="col-span-2 aspect-[16/9] overflow-hidden rounded-xl border border-[#1b2844] bg-[#0b1120]">
+                  <ResilientImage
+                    src="/assets/brochure/concert_light_array.jpg"
+                    alt="Large-scale concert stage production with golden architectural lighting"
+                    fallbackTitle="Stage Production"
+                    className="h-full w-full object-cover"
+                    loading="lazy"
+                  />
+                </div>
+                <div className="aspect-[4/3] overflow-hidden rounded-xl border border-[#1b2844] bg-[#0b1120]">
+                  <ResilientImage
+                    src="/assets/brochure/credai_conclave.jpg"
+                    alt="Corporate conference stage and executive panel seating"
+                    fallbackTitle="Corporate Conferences"
+                    className="h-full w-full object-cover"
+                    loading="lazy"
+                  />
+                </div>
+                <div className="aspect-[4/3] overflow-hidden rounded-xl border border-[#1b2844] bg-[#0b1120]">
+                  <ResilientImage
+                    src="/assets/services/pyrotechnics-and-special-effects.jpg"
+                    alt="Live concert pyrotechnics and celebratory stage execution"
+                    fallbackTitle="Live Event Execution"
+                    className="h-full w-full object-cover"
+                    loading="lazy"
+                  />
+                </div>
+              </div>
+            </div>
           </div>
-
-          <div className="mt-6 flex justify-start md:mt-9">
-            <a
-              href="/works"
-              onClick={(e) => {
-                if (e.metaKey || e.ctrlKey || e.shiftKey) return;
-                e.preventDefault();
-                onNavigate('works');
-              }}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg text-sm font-semibold text-[#D4AF37] transition-colors hover:text-[#E7C65A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] whitespace-nowrap shrink-0"
-            >
-              <span>View All Works</span>
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </a>
-          </div>
-        </section>
-      )}
+        </div>
+      </section>
     </div>
   );
 };

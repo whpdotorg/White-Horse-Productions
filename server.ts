@@ -472,6 +472,10 @@ async function createServer() {
     const clean = req.path.replace(/\/+$/, '') || '/';
     const qIndex = req.originalUrl.indexOf('?');
     const qs = qIndex >= 0 ? req.originalUrl.slice(qIndex) : '';
+    if (clean === '/about') {
+      res.redirect(301, `/${qs}`);
+      return;
+    }
     if (clean === '/blog') {
       res.redirect(301, `/works${qs}`);
       return;
@@ -491,7 +495,6 @@ async function createServer() {
       host.startsWith('admin.') ||
       clean === '/' ||
       clean === '/home' ||
-      clean === '/about' ||
       clean === '/services' ||
       clean.startsWith('/services/') ||
       clean === '/portfolio' ||

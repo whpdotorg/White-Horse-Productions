@@ -77,7 +77,6 @@ export function buildStaticPageMeta(
   siteUrl: string,
   pageKey:
     | 'home'
-    | 'about'
     | 'services'
     | 'contact'
     | 'gifting'
@@ -102,12 +101,6 @@ export function buildStaticPageMeta(
       ogTitle: 'White Horse Productions | Event Management & Production',
       ogDescription:
         'Premier event management and production services for government, corporate and institutional events.',
-    },
-    about: {
-      path: '/about',
-      title: 'About Us — White Horse Productions Bengaluru',
-      description:
-        'Discover the story behind White Horse Productions in Bengaluru — our philosophy, founder Akshay, and the dedicated team bringing events to life.',
     },
     services: {
       path: '/services',
@@ -151,7 +144,7 @@ export function buildStaticPageMeta(
     ogImageHeight: DEFAULT_OG_IMAGE_HEIGHT,
     robots: 'index, follow',
     jsonLd: [
-      pageKey === 'home' || pageKey === 'about' || pageKey === 'contact'
+      pageKey === 'home' || pageKey === 'contact'
         ? buildOrganizationSchema(siteUrl)
         : {
             '@context': 'https://schema.org',
@@ -572,7 +565,6 @@ export function buildSitemapXml(
   const base = siteUrl.replace(/\/+$/, '');
   const staticUrls = [
     '/',
-    '/about',
     '/services',
     '/works',
     '/contact',

@@ -146,7 +146,6 @@ export async function handleCmsApiRequest(
           edgeCache.delete(new Request(`${origin}/api/public/sitemap.xml`)),
           edgeCache.delete(new Request(`${origin}/sitemap.xml`)),
           edgeCache.delete(new Request(`${origin}/`)),
-          edgeCache.delete(new Request(`${origin}/about`)),
           edgeCache.delete(new Request(`${origin}/works`)),
           edgeCache.delete(new Request(`${origin}/blog`)),
         ]);
@@ -932,11 +931,10 @@ export async function resolveDynamicSeoHtml(
   // Top-level static public routes
   const staticRouteMap: Record<
     string,
-    'home' | 'about' | 'services' | 'contact' | 'gifting' | 'booking'
+    'home' | 'services' | 'contact' | 'gifting' | 'booking'
   > = {
     '/': 'home',
     '/home': 'home',
-    '/about': 'about',
     '/services': 'services',
     '/contact': 'contact',
     '/gifting': 'gifting',
