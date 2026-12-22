@@ -193,8 +193,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <div className="grid grid-cols-1 items-center gap-9 md:gap-12 lg:grid-cols-12 lg:gap-14">
             {/* Editorial Copy */}
             <div
-              className={`min-w-0 text-center md:text-left ${
-                hasIntroVisuals ? 'lg:col-span-6' : 'lg:col-span-8 lg:col-start-3 lg:text-center'
+              className={`min-w-0 text-center ${
+                hasIntroVisuals ? 'lg:col-span-6' : 'lg:col-span-8 lg:col-start-3'
               }`}
             >
               {intro.eyebrow && (
@@ -211,17 +211,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </h2>
 
               <div
-                className={`mx-auto mt-3.5 h-[1px] w-14 bg-[#D4AF37]/75 md:mt-4 ${
-                  hasIntroVisuals ? 'md:mx-0' : ''
-                }`}
+                className="mx-auto mt-3.5 h-[1px] w-14 bg-[#D4AF37]/75 md:mt-4"
                 aria-hidden="true"
               />
 
-              <div
-                className={`mx-auto mt-5 max-w-[38ch] space-y-5 text-[17px] leading-[1.65] text-[#CBD5E1] md:mt-6 md:max-w-none md:space-y-4 md:text-base md:leading-[1.75] ${
-                  hasIntroVisuals ? 'md:mx-0' : ''
-                }`}
-              >
+              <div className="mx-auto mt-5 max-w-[38ch] space-y-5 text-[17px] leading-[1.65] text-[#CBD5E1] md:mt-6 md:max-w-none md:space-y-4 md:text-base md:leading-[1.75]">
                 {intro.description && <p>{intro.description}</p>}
                 {intro.supporting_text && <p className="text-[#A3B1C6]">{intro.supporting_text}</p>}
                 {intro.motto && (
