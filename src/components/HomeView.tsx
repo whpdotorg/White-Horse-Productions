@@ -392,11 +392,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
             {/* Editorial Text */}
             <div
-              className={`order-1 min-w-0 ${
+              className={`order-1 min-w-0 text-center lg:text-left ${
                 hasVisionVisuals ? 'lg:order-2 lg:col-span-6' : 'lg:col-span-8 lg:col-start-3'
               }`}
             >
-              <div className="h-[1px] w-14 bg-[#D4AF37]/75" aria-hidden="true" />
+              <div className="mx-auto h-[1px] w-14 bg-[#D4AF37]/75 lg:mx-0" aria-hidden="true" />
 
               <h2
                 id="our-vision-heading"
@@ -406,13 +406,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </h2>
 
               {vision.description && (
-                <p className="mt-6 max-w-xl font-display text-xl leading-[1.55] text-[#F4F6FA]/92 sm:text-2xl sm:leading-[1.5]">
+                <p className="mx-auto mt-6 max-w-xl font-display text-xl leading-[1.55] text-[#F4F6FA]/92 sm:text-2xl sm:leading-[1.5] lg:mx-0">
                   {vision.description}
                 </p>
               )}
 
               {vision.supporting_text && (
-                <p className="mt-5 max-w-xl text-sm leading-relaxed text-[#A3B1C6] sm:text-base">
+                <p className="mx-auto mt-5 max-w-xl text-sm leading-relaxed text-[#A3B1C6] sm:text-base lg:mx-0">
                   {vision.supporting_text}
                 </p>
               )}
