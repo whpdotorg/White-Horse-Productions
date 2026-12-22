@@ -16,7 +16,6 @@ import {Navbar} from './components/Navbar.tsx';
 import {NotFoundView} from './components/NotFoundView.tsx';
 import {ServiceDetailView} from './components/ServiceDetailView.tsx';
 import {ServicesView} from './components/ServicesView.tsx';
-import {getServiceBySlug} from './data/services.ts';
 import type {BookingPrefill, ContactPrefill, PageRoute} from './types.ts';
 import {applyClientMeta, STATIC_ROUTE_META} from './utils/seoClient.ts';
 
@@ -28,7 +27,7 @@ type ParsedAppLocation =
   | {kind: 'admin'}
   | {kind: 'blog-list'; categorySlug: string | null}
   | {kind: 'blog-article'; slug: string; previewToken: string | null}
-  | {kind: 'service-detail'; slug: string}
+  | {kind: 'service-detail'; slug: string; previewToken: string | null}
   | {kind: 'page'; page: PageRoute}
   | {kind: 'not-found'};
 
@@ -97,7 +96,8 @@ function parseCurrentLocation(): ParsedAppLocation {
 
   if (pathname.startsWith('/services/')) {
     const slug = decodeURIComponent(pathname.slice('/services/'.length));
-    return slug ? {kind: 'service-detail', slug} : {kind: 'not-found'};
+    const previewToken = search.get('preview');
+    return slug ? {kind: 'service-detail', slug, previewToken} : {kind: 'not-found'};
   }
 
   // Honor legacy hash if bookmarked on root
@@ -168,15 +168,6 @@ export default function App() {
     if (locationState.kind === 'page') {
       const meta = STATIC_ROUTE_META[locationState.page];
       if (meta) applyClientMeta(meta);
-    } else if (locationState.kind === 'service-detail') {
-      const srv = getServiceBySlug(locationState.slug);
-      if (srv) {
-        applyClientMeta({
-          title: `${srv.title} — White Horse Productions`,
-          description: srv.summary,
-          canonicalPath: `/services/${srv.slug}`,
-        });
-      }
     } else if (locationState.kind === 'not-found') {
       applyClientMeta({
         title: 'Page Not Found — White Horse Productions',
@@ -248,6 +239,7 @@ export default function App() {
       pushAndTransition(`/services/${encodeURIComponent(slug)}`, {
         kind: 'service-detail',
         slug,
+        previewToken: null,
       });
     },
     [pushAndTransition],
@@ -325,6 +317,7 @@ export default function App() {
         {locationState.kind === 'service-detail' && (
           <ServiceDetailView
             slug={locationState.slug}
+            previewToken={locationState.previewToken}
             onNavigate={navigateTo}
             onOpenService={handleOpenService}
             onEnquire={handleEnquire}

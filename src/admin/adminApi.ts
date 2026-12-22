@@ -15,6 +15,12 @@ import type {
   PostGalleryInputItem,
   PostRecord,
   PostStatus,
+  ServiceCategoryInput,
+  ServiceCategoryRecord,
+  ServiceInput,
+  ServiceRecord,
+  ServicesPageSettings,
+  ServicesPageSettingsInput,
   TipTapDoc,
 } from '../../worker/types.ts';
 
@@ -319,6 +325,106 @@ export const adminApi = {
       method: 'PUT',
       body: JSON.stringify(payload),
     });
+  },
+
+  /* ==================== SERVICES CMS ==================== */
+  getServicesSettings() {
+    return adminFetch<{settings: ServicesPageSettings}>('/api/admin/services/settings');
+  },
+
+  updateServicesSettings(payload: ServicesPageSettingsInput) {
+    return adminFetch<{settings: ServicesPageSettings}>('/api/admin/services/settings', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  listServiceCategories() {
+    return adminFetch<{categories: ServiceCategoryRecord[]}>('/api/admin/services/categories');
+  },
+
+  createServiceCategory(payload: ServiceCategoryInput) {
+    return adminFetch<{category: ServiceCategoryRecord}>('/api/admin/services/categories', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateServiceCategory(id: string, payload: ServiceCategoryInput) {
+    return adminFetch<{category: ServiceCategoryRecord}>(
+      `/api/admin/services/categories/${encodeURIComponent(id)}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      },
+    );
+  },
+
+  reorderServiceCategories(orderedIds: string[]) {
+    return adminFetch<{categories: ServiceCategoryRecord[]}>(
+      '/api/admin/services/categories/reorder',
+      {
+        method: 'PUT',
+        body: JSON.stringify({ordered_ids: orderedIds}),
+      },
+    );
+  },
+
+  deleteServiceCategory(id: string, reassignTo?: string) {
+    const qs = reassignTo ? `?reassignTo=${encodeURIComponent(reassignTo)}` : '';
+    return adminFetch<{deleted: boolean}>(
+      `/api/admin/services/categories/${encodeURIComponent(id)}${qs}`,
+      {method: 'DELETE'},
+    );
+  },
+
+  listServices(params: {categoryId?: string; status?: string; search?: string} = {}) {
+    const qs = new URLSearchParams();
+    if (params.categoryId) qs.set('categoryId', params.categoryId);
+    if (params.status) qs.set('status', params.status);
+    if (params.search) qs.set('search', params.search);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return adminFetch<{services: ServiceRecord[]}>(`/api/admin/services${suffix}`);
+  },
+
+  getService(id: string) {
+    return adminFetch<{service: ServiceRecord}>(`/api/admin/services/${encodeURIComponent(id)}`);
+  },
+
+  createService(payload: ServiceInput) {
+    return adminFetch<{service: ServiceRecord}>('/api/admin/services', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateService(id: string, payload: ServiceInput) {
+    return adminFetch<{service: ServiceRecord}>(`/api/admin/services/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  reorderServices(orderedIds: string[], categoryId: string | null) {
+    return adminFetch<{services: ServiceRecord[]}>('/api/admin/services/reorder', {
+      method: 'PUT',
+      body: JSON.stringify({ordered_ids: orderedIds, category_id: categoryId}),
+    });
+  },
+
+  deleteService(id: string) {
+    return adminFetch<{deleted: boolean}>(`/api/admin/services/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  createServicePreviewToken(id: string) {
+    return adminFetch<{
+      token: string;
+      expiresAt: string;
+      previewUrl: string;
+      relativePreviewUrl: string;
+    }>(`/api/admin/services/${encodeURIComponent(id)}/preview-token`, {method: 'POST'});
   },
 
   getSettings() {

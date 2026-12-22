@@ -1,6 +1,7 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {
   Archive,
+  Briefcase,
   CheckCircle2,
   Edit3,
   ExternalLink,
@@ -33,17 +34,25 @@ import {CategoriesView} from './CategoriesView.tsx';
 import {FeaturedWorksManager} from './FeaturedWorksManager.tsx';
 import {MediaLibraryView} from './MediaLibraryView.tsx';
 import {PostEditor} from './PostEditor.tsx';
+import {ServicesManager} from './ServicesManager.tsx';
 import {SettingsView} from './SettingsView.tsx';
 
 type AdminSection =
   | 'dashboard'
-  | 'posts'
-  | 'editor'
-  | 'featured-works'
-  | 'categories'
-  | 'media'
   | 'homepage'
+  | 'services'
+  | 'works'
+  | 'featured-works'
+  | 'media'
   | 'settings';
+
+type WorksTab = 'posts' | 'editor' | 'categories';
+
+interface PendingNavTarget {
+  section: AdminSection;
+  worksTab?: WorksTab;
+  targetId?: string | null;
+}
 
 interface AdminAppProps {
   onExitToPublic: () => void;
@@ -55,12 +64,10 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
   const [checkingAuth, setCheckingAuth] = useState(true);
 
   const [section, setSection] = useState<AdminSection>('dashboard');
+  const [worksTab, setWorksTab] = useState<WorksTab>('posts');
   const [editingPostId, setEditingPostId] = useState<string | null>(null);
   const [editorDirty, setEditorDirty] = useState(false);
-  const [pendingNav, setPendingNav] = useState<{
-    section: AdminSection;
-    targetId?: string | null;
-  } | null>(null);
+  const [pendingNav, setPendingNav] = useState<PendingNavTarget | null>(null);
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [toast, setToast] = useState<{message: string; type: 'success' | 'error'} | null>(null);
@@ -139,30 +146,55 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
   useEffect(() => {
     if (!session?.authenticated) return;
     if (section === 'dashboard') loadDashboard();
-    if (section === 'posts') loadPostsList();
-  }, [session?.authenticated, section, loadDashboard, loadPostsList]);
+    if (section === 'works' && worksTab === 'posts') loadPostsList();
+  }, [session?.authenticated, section, worksTab, loadDashboard, loadPostsList]);
 
-  const navigateSection = (target: AdminSection, targetId: string | null = null) => {
+  const navigateSection = (
+    target: AdminSection,
+    options?: {worksTab?: WorksTab; targetId?: string | null},
+  ) => {
     setMobileMenuOpen(false);
+    const nextWorksTab = options?.worksTab ?? (target === 'works' ? 'posts' : worksTab);
+    const nextTargetId = options?.targetId ?? null;
     const inEditor =
-      section === 'editor' || section === 'homepage' || section === 'featured-works';
-    if (
-      inEditor &&
-      editorDirty &&
-      (target !== section || (section === 'editor' && targetId !== editingPostId))
-    ) {
-      setPendingNav({section: target, targetId});
+      section === 'homepage' ||
+      section === 'services' ||
+      section === 'featured-works' ||
+      (section === 'works' && worksTab === 'editor');
+
+    const isDifferentDestination =
+      target !== section ||
+      (target === 'works' && nextWorksTab !== worksTab) ||
+      (target === 'works' && nextWorksTab === 'editor' && nextTargetId !== editingPostId);
+
+    if (inEditor && editorDirty && isDifferentDestination) {
+      setPendingNav({
+        section: target,
+        worksTab: target === 'works' ? nextWorksTab : undefined,
+        targetId: nextTargetId,
+      });
       return;
     }
+
     setEditorDirty(false);
-    setEditingPostId(targetId);
+    if (target === 'works') {
+      setWorksTab(nextWorksTab);
+      setEditingPostId(nextTargetId);
+    } else {
+      setEditingPostId(null);
+    }
     setSection(target);
   };
 
   const handleConfirmPendingNav = () => {
     if (!pendingNav) return;
     setEditorDirty(false);
-    setEditingPostId(pendingNav.targetId ?? null);
+    if (pendingNav.section === 'works') {
+      setWorksTab(pendingNav.worksTab ?? 'posts');
+      setEditingPostId(pendingNav.targetId ?? null);
+    } else {
+      setEditingPostId(null);
+    }
     setSection(pendingNav.section);
     setPendingNav(null);
   };
@@ -241,19 +273,40 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
     );
   }
 
-  const navItems: Array<{id: AdminSection; label: string; icon: React.ReactNode}> = [
-    {id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard className="h-4 w-4" />},
-    {id: 'posts', label: 'All Posts', icon: <FileText className="h-4 w-4" />},
-    {id: 'editor', label: 'Add New Post', icon: <FilePlus2 className="h-4 w-4" />},
-    {id: 'featured-works', label: 'Featured Works', icon: <Images className="h-4 w-4" />},
-    {id: 'categories', label: 'Categories', icon: <FolderKanban className="h-4 w-4" />},
-    {id: 'media', label: 'Media Library', icon: <ImageIcon className="h-4 w-4" />},
-    {id: 'homepage', label: 'Homepage', icon: <Home className="h-4 w-4" />},
-    {id: 'settings', label: 'Settings', icon: <SettingsIcon className="h-4 w-4" />},
+  const navGroups: Array<{
+    heading?: string;
+    items: Array<{id: AdminSection; label: string; icon: React.ReactNode}>;
+  }> = [
+    {
+      items: [
+        {id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard className="h-4 w-4" />},
+      ],
+    },
+    {
+      heading: 'Website Content',
+      items: [
+        {id: 'homepage', label: 'Homepage', icon: <Home className="h-4 w-4" />},
+        {id: 'services', label: 'Services', icon: <Briefcase className="h-4 w-4" />},
+        {id: 'works', label: 'Works', icon: <FileText className="h-4 w-4" />},
+        {id: 'featured-works', label: 'Featured Works', icon: <Images className="h-4 w-4" />},
+      ],
+    },
+    {
+      heading: 'Media',
+      items: [
+        {id: 'media', label: 'Media Library', icon: <ImageIcon className="h-4 w-4" />},
+      ],
+    },
+    {
+      heading: 'Administration',
+      items: [
+        {id: 'settings', label: 'Settings', icon: <SettingsIcon className="h-4 w-4" />},
+      ],
+    },
   ];
 
   const SidebarContent = (
-    <div className="flex h-full flex-col justify-between p-5">
+    <div className="flex h-full flex-col justify-between overflow-y-auto p-5">
       <div>
         <div className="border-b border-[#1b2844] pb-5">
           <BrandLogo variant="full" size="sidebar" priority />
@@ -262,28 +315,38 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
           </p>
         </div>
 
-        <nav className="mt-6 space-y-1">
-          {navItems.map((item) => {
-            const active =
-              item.id === 'editor'
-                ? section === 'editor' && !editingPostId
-                : section === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => navigateSection(item.id, null)}
-                className={`flex w-full items-center gap-3 rounded-lg px-3.5 py-2.5 text-left text-xs font-medium transition-colors ${
-                  active
-                    ? 'bg-[#D4AF37] text-[#060911]'
-                    : 'text-[#A3B1C6] hover:bg-[#10192e] hover:text-[#F4F6FA]'
-                }`}
-              >
-                {item.icon}
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
+        <nav aria-label="CMS Navigation" className="mt-6 space-y-5">
+          {navGroups.map((group, groupIdx) => (
+            <div key={group.heading ?? `group-${groupIdx}`}>
+              {group.heading && (
+                <p className="mb-2 px-3.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#6C7C96]">
+                  {group.heading}
+                </p>
+              )}
+              <div className="space-y-1">
+                {group.items.map((item) => {
+                  const active = section === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() =>
+                        navigateSection(item.id, item.id === 'works' ? {worksTab: 'posts'} : undefined)
+                      }
+                      className={`flex w-full items-center gap-3 rounded-lg px-3.5 py-2.5 text-left text-xs font-medium transition-colors ${
+                        active
+                          ? 'bg-[#D4AF37] text-[#060911]'
+                          : 'text-[#A3B1C6] hover:bg-[#10192e] hover:text-[#F4F6FA]'
+                      }`}
+                    >
+                      {item.icon}
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </nav>
 
         <div className="mt-6 border-t border-[#1b2844] pt-5 space-y-1">
@@ -377,14 +440,21 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
                   <div className="flex flex-wrap gap-2.5">
                     <button
                       type="button"
-                      onClick={() => navigateSection('editor', null)}
+                      onClick={() => navigateSection('works', {worksTab: 'editor', targetId: null})}
                       className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#D4AF37] px-4 text-xs font-semibold text-[#060911] hover:bg-[#E7C65A]"
                     >
                       <FilePlus2 className="h-4 w-4" /> Create New Post
                     </button>
                     <button
                       type="button"
-                      onClick={() => navigateSection('categories')}
+                      onClick={() => navigateSection('services')}
+                      className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#1d2b48] bg-[#0b1120] px-4 text-xs font-medium text-[#CBD5E1] hover:border-[#D4AF37]/50"
+                    >
+                      Manage Services
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigateSection('works', {worksTab: 'categories'})}
                       className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#1d2b48] bg-[#0b1120] px-4 text-xs font-medium text-[#CBD5E1] hover:border-[#D4AF37]/50"
                     >
                       Manage Categories
@@ -453,7 +523,7 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
                         stats?.recentlyEdited.map((p) => (
                           <div
                             key={p.id}
-                            onClick={() => navigateSection('editor', p.id)}
+                            onClick={() => navigateSection('works', {worksTab: 'editor', targetId: p.id})}
                             className="flex cursor-pointer items-center justify-between gap-4 py-3 hover:text-[#E7C65A]"
                           >
                             <div className="min-w-0">
@@ -488,7 +558,7 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
                             className="flex items-center justify-between gap-4 py-3"
                           >
                             <div
-                              onClick={() => navigateSection('editor', p.id)}
+                              onClick={() => navigateSection('works', {worksTab: 'editor', targetId: p.id})}
                               className="min-w-0 cursor-pointer"
                             >
                               <p className="truncate text-sm font-medium text-[#F4F6FA] hover:text-[#E7C65A]">
@@ -516,198 +586,265 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
               </div>
             )}
 
-            {/* ALL POSTS */}
-            {section === 'posts' && (
+            {/* SERVICES MANAGEMENT */}
+            {section === 'services' && (
+              <ServicesManager onNotify={notify} onDirtyChange={setEditorDirty} />
+            )}
+
+            {/* WORKS MODULE (All Posts | Add New Post | Categories) */}
+            {section === 'works' && (
               <div className="space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div>
-                    <h1 className="font-display text-3xl font-semibold text-[#F4F6FA]">
-                      Blog Posts
+                    <p className="text-xs font-medium uppercase tracking-[0.2em] text-[#D4AF37]">
+                      Website Content
+                    </p>
+                    <h1 className="mt-1 font-display text-3xl font-semibold text-[#F4F6FA]">
+                      Works
                     </h1>
                     <p className="mt-1 text-xs text-[#A3B1C6]">
-                      Manage drafts, published blog posts, and archived articles.
+                      Manage portfolio articles, create new posts, and organise Works categories.
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => navigateSection('editor', null)}
-                    className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#D4AF37] px-4 text-xs font-semibold text-[#060911] hover:bg-[#E7C65A]"
-                  >
-                    <FilePlus2 className="h-4 w-4" /> Add New Post
-                  </button>
                 </div>
 
-                {/* Filters */}
-                <div className="flex flex-wrap items-center gap-3 rounded-xl border border-[#1b2844] bg-[#0b1120] p-4">
-                  <div className="relative flex-1 min-w-[200px]">
-                    <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#6C7C96]" />
-                    <input
-                      type="search"
-                      value={postSearch}
-                      onChange={(e) => setPostSearch(e.target.value)}
-                      placeholder="Search by title, slug, or author..."
-                      className="h-10 w-full rounded-lg border border-[#1d2b48] bg-[#060911] pr-3 pl-9 text-xs text-[#F4F6FA] focus:border-[#D4AF37] focus:outline-none"
-                    />
+                {/* Works Sub-Navigation Tabs */}
+                <div
+                  role="tablist"
+                  aria-label="Works module views"
+                  className="flex flex-wrap gap-2 border-b border-[#1b2844] pb-3"
+                >
+                  {(
+                    [
+                      {id: 'posts' as WorksTab, label: 'All Posts', icon: <FileText className="h-3.5 w-3.5" />},
+                      {
+                        id: 'editor' as WorksTab,
+                        label: editingPostId ? 'Edit Post' : 'Add New Post',
+                        icon: <FilePlus2 className="h-3.5 w-3.5" />,
+                      },
+                      {
+                        id: 'categories' as WorksTab,
+                        label: 'Categories',
+                        icon: <FolderKanban className="h-3.5 w-3.5" />,
+                      },
+                    ]
+                  ).map((tab) => {
+                    const active = worksTab === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() =>
+                          navigateSection('works', {
+                            worksTab: tab.id,
+                            targetId: tab.id === 'editor' ? null : undefined,
+                          })
+                        }
+                        className={`inline-flex h-9 items-center gap-2 rounded-lg px-4 text-xs font-medium transition-colors ${
+                          active
+                            ? 'bg-[#D4AF37] text-[#060911]'
+                            : 'border border-[#1d2b48] bg-[#0b1120] text-[#A3B1C6] hover:border-[#D4AF37]/50 hover:text-[#F4F6FA]'
+                        }`}
+                      >
+                        {tab.icon}
+                        <span>{tab.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* ALL POSTS */}
+                {worksTab === 'posts' && (
+                  <div className="space-y-6">
+                    <div className="flex flex-wrap items-center justify-end gap-4">
+                      <button
+                        type="button"
+                        onClick={() => navigateSection('works', {worksTab: 'editor', targetId: null})}
+                        className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#D4AF37] px-4 text-xs font-semibold text-[#060911] hover:bg-[#E7C65A]"
+                      >
+                        <FilePlus2 className="h-4 w-4" /> Add New Post
+                      </button>
+                    </div>
+
+                    {/* Filters */}
+                    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-[#1b2844] bg-[#0b1120] p-4">
+                      <div className="relative flex-1 min-w-[200px]">
+                        <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#6C7C96]" />
+                        <input
+                          type="search"
+                          value={postSearch}
+                          onChange={(e) => setPostSearch(e.target.value)}
+                          placeholder="Search by title, slug, or author..."
+                          className="h-10 w-full rounded-lg border border-[#1d2b48] bg-[#060911] pr-3 pl-9 text-xs text-[#F4F6FA] focus:border-[#D4AF37] focus:outline-none"
+                        />
+                      </div>
+
+                      <select
+                        value={statusFilter}
+                        onChange={(e) => setStatusFilter(e.target.value)}
+                        className="h-10 rounded-lg border border-[#1d2b48] bg-[#060911] px-3 text-xs text-[#F4F6FA] focus:border-[#D4AF37] focus:outline-none"
+                      >
+                        <option value="">All Statuses</option>
+                        <option value="published">Published</option>
+                        <option value="draft">Draft</option>
+                        <option value="archived">Archived</option>
+                      </select>
+
+                      <select
+                        value={categoryFilter}
+                        onChange={(e) => setCategoryFilter(e.target.value)}
+                        className="h-10 rounded-lg border border-[#1d2b48] bg-[#060911] px-3 text-xs text-[#F4F6FA] focus:border-[#D4AF37] focus:outline-none"
+                      >
+                        <option value="">All Categories</option>
+                        {categories.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {/* Posts Table */}
+                    <div className="overflow-hidden rounded-2xl border border-[#1b2844] bg-[#0b1120]">
+                      {loadingPosts ? (
+                        <div className="p-8 text-center text-xs text-[#A3B1C6]">
+                          Loading articles...
+                        </div>
+                      ) : posts.length === 0 ? (
+                        <div className="p-12 text-center text-sm text-[#A3B1C6]">
+                          No articles match the current filters.
+                        </div>
+                      ) : (
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left text-xs">
+                            <thead>
+                              <tr className="border-b border-[#1b2844] bg-[#070b15] text-[#6C7C96]">
+                                <th className="px-5 py-3.5 font-medium">Article</th>
+                                <th className="px-4 py-3.5 font-medium">Categories</th>
+                                <th className="px-4 py-3.5 font-medium">Status</th>
+                                <th className="px-4 py-3.5 font-medium">Event Date</th>
+                                <th className="px-5 py-3.5 font-medium text-right">Actions</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-[#1b2844]/70">
+                              {posts.map((post) => (
+                                <tr key={post.id} className="hover:bg-[#10192e]/35">
+                                  <td className="px-5 py-4">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        navigateSection('works', {worksTab: 'editor', targetId: post.id})
+                                      }
+                                      className="text-left font-medium text-[#F4F6FA] hover:text-[#E7C65A]"
+                                    >
+                                      {post.title}
+                                    </button>
+                                    <p className="mt-0.5 font-mono text-[11px] text-[#6C7C96]">
+                                      /blog/{post.slug}
+                                    </p>
+                                  </td>
+                                  <td className="px-4 py-4 text-[#A3B1C6]">
+                                    {post.categories.map((c) => c.name).join(', ') || 'Uncategorized'}
+                                  </td>
+                                  <td className="px-4 py-4">
+                                    <span
+                                      className={`font-mono text-[11px] uppercase ${
+                                        post.status === 'published'
+                                          ? 'text-emerald-400'
+                                          : post.status === 'draft'
+                                            ? 'text-[#E7C65A]'
+                                            : 'text-[#6C7C96]'
+                                      }`}
+                                    >
+                                      {post.status}
+                                    </span>
+                                  </td>
+                                  <td className="px-4 py-4 font-mono text-[11px] text-[#6C7C96] tabular-nums whitespace-nowrap">
+                                    {formatEventDateRange(post.event_start_date, post.event_end_date) || '—'}
+                                  </td>
+                                  <td className="px-5 py-4 text-right whitespace-nowrap">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        navigateSection('works', {worksTab: 'editor', targetId: post.id})
+                                      }
+                                      className="mr-2 inline-flex h-8 items-center gap-1 rounded border border-[#1d2b48] px-2.5 text-[11px] text-[#CBD5E1] hover:border-[#D4AF37]/50"
+                                    >
+                                      <Edit3 className="h-3 w-3" /> Edit
+                                    </button>
+                                    {post.status !== 'published' ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleQuickStatus(post, 'publish')}
+                                        className="mr-2 inline-flex h-8 items-center rounded border border-emerald-500/40 px-2.5 text-[11px] text-emerald-300 hover:bg-emerald-950/40"
+                                      >
+                                        Publish
+                                      </button>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleQuickStatus(post, 'unpublish')}
+                                        className="mr-2 inline-flex h-8 items-center rounded border border-amber-500/40 px-2.5 text-[11px] text-amber-300 hover:bg-amber-950/40"
+                                      >
+                                        Unpublish
+                                      </button>
+                                    )}
+                                    {post.status !== 'archived' && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleQuickStatus(post, 'archive')}
+                                        title="Archive"
+                                        className="mr-2 inline-flex h-8 items-center rounded border border-[#1d2b48] px-2 text-[11px] text-[#A3B1C6] hover:text-[#F4F6FA]"
+                                      >
+                                        <Archive className="h-3 w-3" />
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeletePost(post)}
+                                      title="Delete"
+                                      className="inline-flex h-8 items-center rounded border border-rose-500/35 px-2 text-[11px] text-rose-300 hover:bg-rose-950/50"
+                                    >
+                                      <Trash2 className="h-3 w-3" />
+                                    </button>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
                   </div>
+                )}
 
-                  <select
-                    value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value)}
-                    className="h-10 rounded-lg border border-[#1d2b48] bg-[#060911] px-3 text-xs text-[#F4F6FA] focus:border-[#D4AF37] focus:outline-none"
-                  >
-                    <option value="">All Statuses</option>
-                    <option value="published">Published</option>
-                    <option value="draft">Draft</option>
-                    <option value="archived">Archived</option>
-                  </select>
+                {/* POST EDITOR */}
+                {worksTab === 'editor' && (
+                  <PostEditor
+                    postId={editingPostId}
+                    defaultAuthor={defaultAuthor}
+                    onSaved={(saved) => setEditingPostId(saved.id)}
+                    onDeleted={() => {
+                      setEditingPostId(null);
+                      setWorksTab('posts');
+                    }}
+                    onBack={() => navigateSection('works', {worksTab: 'posts'})}
+                    onNotify={notify}
+                    onDirtyChange={setEditorDirty}
+                  />
+                )}
 
-                  <select
-                    value={categoryFilter}
-                    onChange={(e) => setCategoryFilter(e.target.value)}
-                    className="h-10 rounded-lg border border-[#1d2b48] bg-[#060911] px-3 text-xs text-[#F4F6FA] focus:border-[#D4AF37] focus:outline-none"
-                  >
-                    <option value="">All Categories</option>
-                    {categories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Posts Table */}
-                <div className="overflow-hidden rounded-2xl border border-[#1b2844] bg-[#0b1120]">
-                  {loadingPosts ? (
-                    <div className="p-8 text-center text-xs text-[#A3B1C6]">
-                      Loading articles...
-                    </div>
-                  ) : posts.length === 0 ? (
-                    <div className="p-12 text-center text-sm text-[#A3B1C6]">
-                      No articles match the current filters.
-                    </div>
-                  ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left text-xs">
-                        <thead>
-                          <tr className="border-b border-[#1b2844] bg-[#070b15] text-[#6C7C96]">
-                            <th className="px-5 py-3.5 font-medium">Article</th>
-                            <th className="px-4 py-3.5 font-medium">Categories</th>
-                            <th className="px-4 py-3.5 font-medium">Status</th>
-                            <th className="px-4 py-3.5 font-medium">Event Date</th>
-                            <th className="px-5 py-3.5 font-medium text-right">Actions</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-[#1b2844]/70">
-                          {posts.map((post) => (
-                            <tr key={post.id} className="hover:bg-[#10192e]/35">
-                              <td className="px-5 py-4">
-                                <button
-                                  type="button"
-                                  onClick={() => navigateSection('editor', post.id)}
-                                  className="text-left font-medium text-[#F4F6FA] hover:text-[#E7C65A]"
-                                >
-                                  {post.title}
-                                </button>
-                                <p className="mt-0.5 font-mono text-[11px] text-[#6C7C96]">
-                                  /blog/{post.slug}
-                                </p>
-                              </td>
-                              <td className="px-4 py-4 text-[#A3B1C6]">
-                                {post.categories.map((c) => c.name).join(', ') || 'Uncategorized'}
-                              </td>
-                              <td className="px-4 py-4">
-                                <span
-                                  className={`font-mono text-[11px] uppercase ${
-                                    post.status === 'published'
-                                      ? 'text-emerald-400'
-                                      : post.status === 'draft'
-                                        ? 'text-[#E7C65A]'
-                                        : 'text-[#6C7C96]'
-                                  }`}
-                                >
-                                  {post.status}
-                                </span>
-                              </td>
-                              <td className="px-4 py-4 font-mono text-[11px] text-[#6C7C96] tabular-nums whitespace-nowrap">
-                                {formatEventDateRange(post.event_start_date, post.event_end_date) || '—'}
-                              </td>
-                              <td className="px-5 py-4 text-right whitespace-nowrap">
-                                <button
-                                  type="button"
-                                  onClick={() => navigateSection('editor', post.id)}
-                                  className="mr-2 inline-flex h-8 items-center gap-1 rounded border border-[#1d2b48] px-2.5 text-[11px] text-[#CBD5E1] hover:border-[#D4AF37]/50"
-                                >
-                                  <Edit3 className="h-3 w-3" /> Edit
-                                </button>
-                                {post.status !== 'published' ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleQuickStatus(post, 'publish')}
-                                    className="mr-2 inline-flex h-8 items-center rounded border border-emerald-500/40 px-2.5 text-[11px] text-emerald-300 hover:bg-emerald-950/40"
-                                  >
-                                    Publish
-                                  </button>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleQuickStatus(post, 'unpublish')}
-                                    className="mr-2 inline-flex h-8 items-center rounded border border-amber-500/40 px-2.5 text-[11px] text-amber-300 hover:bg-amber-950/40"
-                                  >
-                                    Unpublish
-                                  </button>
-                                )}
-                                {post.status !== 'archived' && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleQuickStatus(post, 'archive')}
-                                    title="Archive"
-                                    className="mr-2 inline-flex h-8 items-center rounded border border-[#1d2b48] px-2 text-[11px] text-[#A3B1C6] hover:text-[#F4F6FA]"
-                                  >
-                                    <Archive className="h-3 w-3" />
-                                  </button>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => setConfirmDeletePost(post)}
-                                  title="Delete"
-                                  className="inline-flex h-8 items-center rounded border border-rose-500/35 px-2 text-[11px] text-rose-300 hover:bg-rose-950/50"
-                                >
-                                  <Trash2 className="h-3 w-3" />
-                                </button>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
+                {/* CATEGORIES */}
+                {worksTab === 'categories' && <CategoriesView onNotify={notify} />}
               </div>
-            )}
-
-            {/* POST EDITOR */}
-            {section === 'editor' && (
-              <PostEditor
-                postId={editingPostId}
-                defaultAuthor={defaultAuthor}
-                onSaved={(saved) => setEditingPostId(saved.id)}
-                onDeleted={() => {
-                  setEditingPostId(null);
-                  setSection('posts');
-                }}
-                onBack={() => navigateSection('posts')}
-                onNotify={notify}
-                onDirtyChange={setEditorDirty}
-              />
             )}
 
             {/* FEATURED WORKS SLIDESHOW */}
             {section === 'featured-works' && (
               <FeaturedWorksManager onNotify={notify} onDirtyChange={setEditorDirty} />
             )}
-
-            {/* CATEGORIES */}
-            {section === 'categories' && <CategoriesView onNotify={notify} />}
 
             {/* MEDIA LIBRARY */}
             {section === 'media' && <MediaLibraryView onNotify={notify} />}

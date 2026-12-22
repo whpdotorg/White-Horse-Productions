@@ -1,4 +1,23 @@
-import {getServiceBySlug} from '../src/data/services.ts';
+import {
+  createService,
+  createServiceCategory,
+  createServicePreviewToken,
+  deleteService,
+  deleteServiceCategory,
+  getAdminServiceById,
+  getPublicServiceBySlug,
+  getPublicServicesPayload,
+  getServiceCategoryById,
+  getServicesPageSettings,
+  listAdminServices,
+  listPublishedServicesForSitemap,
+  listServiceCategories,
+  reorderServiceCategories,
+  reorderServicesInCategory,
+  updateService,
+  updateServiceCategory,
+  updateServicesPageSettings,
+} from './servicesService.ts';
 import {
   checkSlugAvailability,
   createCategory,
@@ -142,9 +161,11 @@ export async function handleCmsApiRequest(
           edgeCache.delete(new Request(`${origin}/api/public/featured-works`)),
           edgeCache.delete(new Request(`${origin}/api/public/featured-video`)),
           edgeCache.delete(new Request(`${origin}/api/public/homepage`)),
+          edgeCache.delete(new Request(`${origin}/api/public/services`)),
           edgeCache.delete(new Request(`${origin}/api/public/sitemap.xml`)),
           edgeCache.delete(new Request(`${origin}/sitemap.xml`)),
           edgeCache.delete(new Request(`${origin}/`)),
+          edgeCache.delete(new Request(`${origin}/services`)),
           edgeCache.delete(new Request(`${origin}/works`)),
           edgeCache.delete(new Request(`${origin}/blog`)),
         ]);
@@ -179,11 +200,12 @@ export async function handleCmsApiRequest(
 
   if ((path === '/sitemap.xml' || path === '/api/public/sitemap.xml') && method === 'GET') {
     const siteUrl = getSiteUrl(env, url);
-    const [posts, categories] = await Promise.all([
+    const [posts, categories, publishedServices] = await Promise.all([
       listIndexableSitemapPosts(env.DB),
       listCategories(env.DB, true),
+      listPublishedServicesForSitemap(env.DB),
     ]);
-    const xml = buildSitemapXml(siteUrl, posts, categories);
+    const xml = buildSitemapXml(siteUrl, posts, categories, publishedServices);
     return new Response(xml, {
       status: 200,
       headers: {
@@ -256,6 +278,28 @@ export async function handleCmsApiRequest(
     return jsonResponse({homepage}, 200, {
       'Cache-Control': 'no-store, no-cache, must-revalidate',
     });
+  }
+
+  /* ==================== PUBLIC SERVICES API ==================== */
+  if (path === '/api/public/services' && method === 'GET') {
+    const payload = await getPublicServicesPayload(env.DB);
+    return jsonResponse(payload, 200, PUBLIC_DYNAMIC_HEADERS);
+  }
+
+  if (path.startsWith('/api/public/services/') && method === 'GET') {
+    const slug = decodeURIComponent(path.slice('/api/public/services/'.length)).replace(/\/+$/, '');
+    if (!slug) {
+      return jsonResponse({error: 'Service slug is required.'}, 400, PUBLIC_DYNAMIC_HEADERS);
+    }
+    const previewToken = url.searchParams.get('preview');
+    const result = await getPublicServiceBySlug(env.DB, slug, previewToken);
+    if (!result) {
+      return jsonResponse({error: 'Service not found.'}, 404, PRIVATE_NO_STORE_HEADERS);
+    }
+    const headers: Record<string, string> = result.isPreview
+      ? {...PRIVATE_NO_STORE_HEADERS, 'X-Robots-Tag': 'noindex, nofollow'}
+      : PUBLIC_DYNAMIC_HEADERS;
+    return jsonResponse(result, 200, headers);
   }
 
   if (path === '/api/public/posts' && method === 'GET') {
@@ -832,6 +876,180 @@ export async function handleCmsApiRequest(
       return jsonResponse({homepage}, 200, PRIVATE_NO_STORE_HEADERS);
     }
 
+    /* ==================== ADMIN SERVICES CMS ==================== */
+    if (path === '/api/admin/services/settings' && method === 'GET') {
+      const settings = await getServicesPageSettings(env.DB);
+      return jsonResponse({settings}, 200, PRIVATE_NO_STORE_HEADERS);
+    }
+
+    if (path === '/api/admin/services/settings' && method === 'PUT') {
+      const body = await parseJsonBody<Record<string, unknown>>(request);
+      if (!body) return jsonResponse({error: 'Invalid JSON body.'}, 400, PRIVATE_NO_STORE_HEADERS);
+      const settings = await updateServicesPageSettings(
+        env.DB,
+        body as Parameters<typeof updateServicesPageSettings>[1],
+        admin,
+      );
+      await invalidateCache();
+      return jsonResponse({settings}, 200, PRIVATE_NO_STORE_HEADERS);
+    }
+
+    if (path === '/api/admin/services/categories' && method === 'GET') {
+      const categories = await listServiceCategories(env.DB, false);
+      return jsonResponse({categories}, 200, PRIVATE_NO_STORE_HEADERS);
+    }
+
+    if (path === '/api/admin/services/categories' && method === 'POST') {
+      const body = await parseJsonBody<Record<string, unknown>>(request);
+      if (!body) return jsonResponse({error: 'Invalid JSON body.'}, 400, PRIVATE_NO_STORE_HEADERS);
+      const res = await createServiceCategory(
+        env.DB,
+        body as Parameters<typeof createServiceCategory>[1],
+        admin,
+      );
+      if (!res.ok) return jsonResponse({error: res.error}, res.status, PRIVATE_NO_STORE_HEADERS);
+      await invalidateCache();
+      return jsonResponse({category: res.category}, 201, PRIVATE_NO_STORE_HEADERS);
+    }
+
+    if (path === '/api/admin/services/categories/reorder' && method === 'PUT') {
+      const body = await parseJsonBody<{ordered_ids?: unknown}>(request);
+      if (!body || !Array.isArray(body.ordered_ids)) {
+        return jsonResponse({error: 'ordered_ids array is required.'}, 400, PRIVATE_NO_STORE_HEADERS);
+      }
+      const categories = await reorderServiceCategories(
+        env.DB,
+        body.ordered_ids as string[],
+        admin,
+      );
+      await invalidateCache();
+      return jsonResponse({categories}, 200, PRIVATE_NO_STORE_HEADERS);
+    }
+
+    const srvCatMatch = path.match(/^\/api\/admin\/services\/categories\/([^/]+)$/);
+    if (srvCatMatch) {
+      const catId = decodeURIComponent(srvCatMatch[1]);
+      if (method === 'GET') {
+        const category = await getServiceCategoryById(env.DB, catId);
+        if (!category) {
+          return jsonResponse({error: 'Service category not found.'}, 404, PRIVATE_NO_STORE_HEADERS);
+        }
+        return jsonResponse({category}, 200, PRIVATE_NO_STORE_HEADERS);
+      }
+      if (method === 'PUT') {
+        const body = await parseJsonBody<Record<string, unknown>>(request);
+        if (!body) return jsonResponse({error: 'Invalid JSON body.'}, 400, PRIVATE_NO_STORE_HEADERS);
+        const res = await updateServiceCategory(
+          env.DB,
+          catId,
+          body as Parameters<typeof updateServiceCategory>[2],
+          admin,
+        );
+        if (!res.ok) return jsonResponse({error: res.error}, res.status, PRIVATE_NO_STORE_HEADERS);
+        await invalidateCache();
+        return jsonResponse({category: res.category}, 200, PRIVATE_NO_STORE_HEADERS);
+      }
+      if (method === 'DELETE') {
+        const reassignTo = url.searchParams.get('reassignTo');
+        const res = await deleteServiceCategory(env.DB, catId, reassignTo, admin);
+        if (!res.ok) return jsonResponse({error: res.error}, res.status, PRIVATE_NO_STORE_HEADERS);
+        await invalidateCache();
+        return jsonResponse({deleted: true}, 200, PRIVATE_NO_STORE_HEADERS);
+      }
+    }
+
+    if (path === '/api/admin/services/reorder' && method === 'PUT') {
+      const body = await parseJsonBody<{ordered_ids?: unknown; category_id?: unknown}>(request);
+      if (!body || !Array.isArray(body.ordered_ids)) {
+        return jsonResponse({error: 'ordered_ids array is required.'}, 400, PRIVATE_NO_STORE_HEADERS);
+      }
+      const categoryId =
+        'category_id' in body
+          ? typeof body.category_id === 'string' && body.category_id.trim()
+            ? body.category_id.trim()
+            : null
+          : undefined;
+      const services = await reorderServicesInCategory(
+        env.DB,
+        body.ordered_ids as string[],
+        categoryId ?? null,
+        admin,
+      );
+      await invalidateCache();
+      return jsonResponse({services}, 200, PRIVATE_NO_STORE_HEADERS);
+    }
+
+    const srvPreviewMatch = path.match(/^\/api\/admin\/services\/([^/]+)\/preview-token$/);
+    if (srvPreviewMatch && method === 'POST') {
+      const srvId = decodeURIComponent(srvPreviewMatch[1]);
+      const res = await createServicePreviewToken(env.DB, srvId, admin);
+      if (!res.ok) return jsonResponse({error: res.error}, res.status, PRIVATE_NO_STORE_HEADERS);
+      const siteUrl = getSiteUrl(env, url);
+      return jsonResponse(
+        {
+          token: res.token,
+          expiresAt: res.expiresAt,
+          previewUrl: `${siteUrl}/services/${encodeURIComponent(res.slug)}?preview=${encodeURIComponent(res.token)}`,
+          relativePreviewUrl: `/services/${encodeURIComponent(res.slug)}?preview=${encodeURIComponent(res.token)}`,
+        },
+        200,
+        PRIVATE_NO_STORE_HEADERS,
+      );
+    }
+
+    if (path === '/api/admin/services' && method === 'GET') {
+      const services = await listAdminServices(env.DB, {
+        categoryId: url.searchParams.get('categoryId') ?? undefined,
+        status: url.searchParams.get('status') ?? undefined,
+        search: url.searchParams.get('search') ?? undefined,
+      });
+      return jsonResponse({services}, 200, PRIVATE_NO_STORE_HEADERS);
+    }
+
+    if (path === '/api/admin/services' && method === 'POST') {
+      const body = await parseJsonBody<Record<string, unknown>>(request);
+      if (!body) return jsonResponse({error: 'Invalid JSON body.'}, 400, PRIVATE_NO_STORE_HEADERS);
+      const res = await createService(
+        env.DB,
+        body as Parameters<typeof createService>[1],
+        admin,
+      );
+      if (!res.ok) return jsonResponse({error: res.error}, res.status, PRIVATE_NO_STORE_HEADERS);
+      await invalidateCache();
+      return jsonResponse({service: res.service}, 201, PRIVATE_NO_STORE_HEADERS);
+    }
+
+    const singleSrvMatch = path.match(/^\/api\/admin\/services\/([^/]+)$/);
+    if (singleSrvMatch) {
+      const srvId = decodeURIComponent(singleSrvMatch[1]);
+      if (method === 'GET') {
+        const service = await getAdminServiceById(env.DB, srvId);
+        if (!service) {
+          return jsonResponse({error: 'Service not found.'}, 404, PRIVATE_NO_STORE_HEADERS);
+        }
+        return jsonResponse({service}, 200, PRIVATE_NO_STORE_HEADERS);
+      }
+      if (method === 'PUT') {
+        const body = await parseJsonBody<Record<string, unknown>>(request);
+        if (!body) return jsonResponse({error: 'Invalid JSON body.'}, 400, PRIVATE_NO_STORE_HEADERS);
+        const res = await updateService(
+          env.DB,
+          srvId,
+          body as Parameters<typeof updateService>[2],
+          admin,
+        );
+        if (!res.ok) return jsonResponse({error: res.error}, res.status, PRIVATE_NO_STORE_HEADERS);
+        await invalidateCache();
+        return jsonResponse({service: res.service}, 200, PRIVATE_NO_STORE_HEADERS);
+      }
+      if (method === 'DELETE') {
+        const res = await deleteService(env.DB, srvId, admin);
+        if (!res.ok) return jsonResponse({error: res.error}, res.status, PRIVATE_NO_STORE_HEADERS);
+        await invalidateCache();
+        return jsonResponse({deleted: true}, 200, PRIVATE_NO_STORE_HEADERS);
+      }
+    }
+
     // Settings
     if (path === '/api/admin/settings' && method === 'GET') {
       const settings = await getBlogSettings(env.DB);
@@ -938,8 +1156,9 @@ export async function resolveDynamicSeoHtml(
   // /services/:slug
   if (path.startsWith('/services/')) {
     const slug = decodeURIComponent(path.slice('/services/'.length));
-    const service = getServiceBySlug(slug);
-    if (!service) {
+    const previewToken = requestUrl.searchParams.get('preview');
+    const result = await getPublicServiceBySlug(env.DB, slug, previewToken);
+    if (!result) {
       const html = injectMetaIntoHtml(baseHtml, {
         title: 'Service Not Found — White Horse Productions',
         description: 'The requested production service page could not be found.',
@@ -949,11 +1168,13 @@ export async function resolveDynamicSeoHtml(
       });
       return {html, status: 404, headers: PRIVATE_NO_STORE_HEADERS};
     }
-    const meta = buildServiceDetailMeta(siteUrl, service);
+    const meta = buildServiceDetailMeta(siteUrl, result.service, result.isPreview);
     return {
       html: injectMetaIntoHtml(baseHtml, meta),
       status: 200,
-      headers: PUBLIC_HTML_REVALIDATE_HEADERS,
+      headers: result.isPreview
+        ? {...PRIVATE_NO_STORE_HEADERS, 'X-Robots-Tag': 'noindex, nofollow'}
+        : PUBLIC_HTML_REVALIDATE_HEADERS,
     };
   }
 

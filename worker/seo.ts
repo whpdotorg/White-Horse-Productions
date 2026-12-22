@@ -1,9 +1,9 @@
-import {SERVICES_CATALOG, type ServiceItem} from '../src/data/services.ts';
 import {escapeHtml, extractPlainTextFromTipTap, safeJsonLd} from './security.ts';
 import type {
   BlogSettings,
   CategoryRecord,
   PostRecord,
+  ServiceRecord,
 } from './types.ts';
 
 export const DEFAULT_OG_IMAGE_PATH = '/assets/brand/white-horse-og.png';
@@ -156,28 +156,42 @@ export function buildStaticPageMeta(
   };
 }
 
-export function buildServiceDetailMeta(siteUrl: string, service: ServiceItem): PageMetaInput {
+export function buildServiceDetailMeta(
+  siteUrl: string,
+  service: ServiceRecord,
+  isPreview = false,
+): PageMetaInput {
   const canonicalUrl = resolveAbsoluteUrl(siteUrl, `/services/${service.slug}`);
   const title = `${service.title} — White Horse Productions`;
+  const description =
+    service.short_description ||
+    extractPlainTextFromTipTap(service.content_json).slice(0, 155) ||
+    `${service.title} services by White Horse Productions.`;
+  const ogImage = service.main_image?.url
+    ? resolveAbsoluteUrl(siteUrl, service.main_image.url)
+    : resolveAbsoluteUrl(siteUrl, DEFAULT_OG_IMAGE_PATH);
+  const ogImageAlt = service.main_image
+    ? service.main_image_alt || service.main_image.alt_text || service.title
+    : DEFAULT_OG_IMAGE_ALT;
   return {
     title,
-    description: service.summary,
+    description,
     canonicalUrl,
     ogType: 'website',
     ogTitle: title,
-    ogDescription: service.summary,
-    ogImage: resolveAbsoluteUrl(siteUrl, DEFAULT_OG_IMAGE_PATH),
-    ogImageAlt: DEFAULT_OG_IMAGE_ALT,
-    ogImageType: DEFAULT_OG_IMAGE_TYPE,
-    ogImageWidth: DEFAULT_OG_IMAGE_WIDTH,
-    ogImageHeight: DEFAULT_OG_IMAGE_HEIGHT,
-    robots: 'index, follow',
+    ogDescription: description,
+    ogImage,
+    ogImageAlt,
+    ogImageType: service.main_image?.mime_type || DEFAULT_OG_IMAGE_TYPE,
+    ogImageWidth: service.main_image?.width || DEFAULT_OG_IMAGE_WIDTH,
+    ogImageHeight: service.main_image?.height || DEFAULT_OG_IMAGE_HEIGHT,
+    robots: isPreview || service.status !== 'published' ? 'noindex, nofollow' : 'index, follow',
     jsonLd: [
       {
         '@context': 'https://schema.org',
         '@type': 'Service',
         name: service.title,
-        description: service.summary,
+        description,
         provider: {
           '@type': 'Organization',
           name: 'White Horse Productions',
@@ -204,7 +218,7 @@ export function buildServiceDetailMeta(siteUrl: string, service: ServiceItem): P
           {
             '@type': 'ListItem',
             position: 3,
-            name: service.shortTitle,
+            name: service.short_title || service.title,
             item: canonicalUrl,
           },
         ],
@@ -492,6 +506,7 @@ export function buildSitemapXml(
   siteUrl: string,
   posts: Array<{slug: string; updated_at: string; published_at: string | null}>,
   categories: Array<{slug: string; created_at: string}>,
+  services: Array<{slug: string; updated_at?: string}> = [],
 ): string {
   const base = siteUrl.replace(/\/+$/, '');
   const staticUrls = [
@@ -511,7 +526,7 @@ export function buildSitemapXml(
   </url>`,
   );
 
-  for (const service of SERVICES_CATALOG) {
+  for (const service of services) {
     entries.push(`  <url>
     <loc>${escapeHtml(`${base}/services/${service.slug}`)}</loc>
     <changefreq>monthly</changefreq>

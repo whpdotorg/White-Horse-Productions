@@ -2615,6 +2615,55 @@ export async function deleteMedia(
       .run();
   }
 
+  // Strip deleted media id from Services CMS tables & page settings (if migrated)
+  const hasServicesTable = await env.DB.prepare(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'services' LIMIT 1",
+  ).first<{name: string}>();
+  if (hasServicesTable?.name) {
+    await env.DB.prepare(
+      'UPDATE service_categories SET cover_image_id = NULL WHERE cover_image_id = ?',
+    )
+      .bind(id)
+      .run();
+    await env.DB.prepare('UPDATE services SET main_image_id = NULL WHERE main_image_id = ?')
+      .bind(id)
+      .run();
+    const srvRows = await env.DB.prepare(
+      'SELECT id, gallery_json FROM services WHERE gallery_json LIKE ?',
+    )
+      .bind(`%${id}%`)
+      .all<{id: string; gallery_json: string}>();
+    for (const row of srvRows.results) {
+      const filtered = parsePostGalleryEntries(row.gallery_json).filter(
+        (entry) => entry.mediaId !== id,
+      );
+      await env.DB.prepare('UPDATE services SET gallery_json = ? WHERE id = ?')
+        .bind(JSON.stringify(filtered), row.id)
+        .run();
+    }
+  }
+  const srvSettingsRow = await env.DB.prepare(
+    'SELECT value FROM settings WHERE key = ? LIMIT 1',
+  )
+    .bind('services_page_settings')
+    .first<{value: string}>();
+  if (srvSettingsRow?.value) {
+    try {
+      const parsed = JSON.parse(srvSettingsRow.value) as Record<string, unknown>;
+      if (parsed.hero_image_id === id) {
+        parsed.hero_image_id = null;
+        await env.DB.prepare(
+          `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+           ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+        )
+          .bind('services_page_settings', JSON.stringify(parsed), new Date().toISOString())
+          .run();
+      }
+    } catch {
+      // Ignore malformed JSON
+    }
+  }
+
   await env.DB.prepare('DELETE FROM media WHERE id = ?').bind(id).run();
 
   if (!existing.storage_key.startsWith('assets/')) {

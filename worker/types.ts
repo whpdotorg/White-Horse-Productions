@@ -290,6 +290,127 @@ export interface HomepageContent {
   featured_works: HomepageFeaturedWorksContent;
 }
 
+export type ServiceStatus = 'draft' | 'published';
+export type ServicesCategoryDisplayMode = 'grouped' | 'flat';
+
+export interface ServiceCategoryRecord {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  cover_image_id: string | null;
+  cover_image: MediaRecord | null;
+  cover_image_alt: string;
+  enabled: boolean;
+  sort_order: number;
+  service_count?: number;
+  published_service_count?: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ServiceCategoryInput {
+  name?: string;
+  slug?: string;
+  description?: string;
+  cover_image_id?: string | null;
+  cover_image_alt?: string;
+  enabled?: boolean;
+  sort_order?: number;
+}
+
+export interface ServiceGalleryItem {
+  mediaId: string;
+  url: string;
+  alt_text: string;
+  caption: string;
+  width: number | null;
+  height: number | null;
+}
+
+export interface ServiceGalleryInputItem {
+  mediaId: string;
+  alt_text?: string;
+  caption?: string;
+}
+
+export interface ServiceRecord {
+  id: string;
+  category_id: string | null;
+  category: ServiceCategoryRecord | null;
+  title: string;
+  short_title: string;
+  slug: string;
+  short_description: string;
+  content_json: TipTapDoc;
+  main_image_id: string | null;
+  main_image: MediaRecord | null;
+  main_image_alt: string;
+  gallery: ServiceGalleryItem[];
+  embedded_media: EmbeddedMediaItem[];
+  deliverables: string[];
+  ideal_for: string[];
+  status: ServiceStatus;
+  sort_order: number;
+  published_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ServiceInput {
+  category_id?: string | null;
+  title?: string;
+  short_title?: string;
+  slug?: string;
+  short_description?: string;
+  content_json?: TipTapDoc;
+  main_image_id?: string | null;
+  main_image_alt?: string;
+  gallery_items?: ServiceGalleryInputItem[];
+  embedded_media?: EmbeddedMediaItem[];
+  deliverables?: string[];
+  ideal_for?: string[];
+  status?: ServiceStatus;
+  sort_order?: number;
+}
+
+export interface ServicesPageSettings {
+  eyebrow: string;
+  heading: string;
+  description: string;
+  hero_image_id: string | null;
+  hero_image: MediaRecord | null;
+  hero_image_alt: string;
+  category_display_mode: ServicesCategoryDisplayMode;
+  show_category_covers: boolean;
+  services_section_heading: string;
+  services_section_description: string;
+  closing_heading: string;
+  closing_cta_label: string;
+  closing_cta_href: string;
+}
+
+export interface ServicesPageSettingsInput {
+  eyebrow?: string;
+  heading?: string;
+  description?: string;
+  hero_image_id?: string | null;
+  hero_image_alt?: string;
+  category_display_mode?: ServicesCategoryDisplayMode;
+  show_category_covers?: boolean;
+  services_section_heading?: string;
+  services_section_description?: string;
+  closing_heading?: string;
+  closing_cta_label?: string;
+  closing_cta_href?: string;
+}
+
+export interface PublicServicesPayload {
+  settings: ServicesPageSettings;
+  categories: ServiceCategoryRecord[];
+  services: ServiceRecord[];
+}
+
 export interface AuditLogRecord {
   id: string;
   administrator: string;
