@@ -147,6 +147,23 @@ export interface BlogSettings {
   default_author: string;
 }
 
+export interface HomepageFeaturedVideoSettings {
+  enabled: boolean;
+  video_url: string;
+  youtube_id: string | null;
+  embed_url: string | null;
+  media_type: 'video' | 'short';
+  heading: string;
+  description: string;
+}
+
+export interface HomepageFeaturedVideoInput {
+  enabled?: boolean;
+  video_url?: string;
+  heading?: string;
+  description?: string;
+}
+
 export interface AboutPageInput {
   intro_eyebrow: string;
   intro_heading: string;

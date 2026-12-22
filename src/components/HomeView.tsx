@@ -1,6 +1,7 @@
 import React from 'react';
 import {ArrowRight} from 'lucide-react';
 import type {ContactPrefill, PageRoute} from '../types.ts';
+import {FeaturedVideoSection} from './FeaturedVideoSection.tsx';
 import {HeroMediaCarousel} from './HeroMediaCarousel.tsx';
 import {ResilientImage} from './ResilientImage.tsx';
 
@@ -82,6 +83,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
       </section>
 
+      {/* 1b. CMS-Managed Homepage Featured Video */}
+      <FeaturedVideoSection />
+
       {/* 2. Section A: About Us */}
       <section
         id="about-us"
@@ -93,44 +97,48 @@ export const HomeView: React.FC<HomeViewProps> = ({
           className="pointer-events-none absolute right-0 top-1/2 h-80 w-80 -translate-y-1/2 rounded-full bg-[#D4AF37]/[0.05] blur-3xl"
         />
 
-        <div className="mx-auto max-w-7xl px-5 py-14 sm:px-6 sm:py-20 lg:px-10 lg:py-24">
-          <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-14">
+        <div className="mx-auto max-w-7xl px-6 py-12 md:py-20 lg:px-10 lg:py-24">
+          <div className="grid grid-cols-1 items-center gap-9 md:gap-12 lg:grid-cols-12 lg:gap-14">
             {/* Editorial Copy */}
-            <div className="min-w-0 lg:col-span-6">
-              <p className="text-[11px] font-medium uppercase tracking-[0.24em] text-[#D4AF37] sm:text-xs">
+            <div className="min-w-0 text-center md:text-left lg:col-span-6">
+              <p className="text-[11px] font-medium uppercase tracking-[0.24em] text-[#D4AF37] md:text-xs">
                 CONNECT. ENGAGE. EVOLVE.
               </p>
 
               <h2
                 id="about-us-heading"
-                className="mt-3 font-display text-3xl font-semibold tracking-tight text-[#F4F6FA] sm:text-4xl lg:text-[2.75rem] lg:leading-[1.1]"
+                className="mt-2.5 font-display text-3xl font-semibold tracking-tight text-[#F4F6FA] md:mt-3 md:text-4xl lg:text-[2.75rem] lg:leading-[1.1]"
               >
                 About Us
               </h2>
 
-              <div className="mt-4 h-[1px] w-14 bg-[#D4AF37]/75" aria-hidden="true" />
+              <div
+                className="mx-auto mt-3.5 h-[1px] w-14 bg-[#D4AF37]/75 md:mx-0 md:mt-4"
+                aria-hidden="true"
+              />
 
-              <div className="mt-6 space-y-4 text-[15px] leading-[1.75] text-[#CBD5E1] sm:text-base">
+              <div className="mx-auto mt-5 max-w-[38ch] space-y-5 text-[17px] leading-[1.65] text-[#CBD5E1] md:mx-0 md:mt-6 md:max-w-none md:space-y-4 md:text-base md:leading-[1.75]">
                 <p>
-                  White Horse Productions is a premier event management company based in
-                  Bengaluru, renowned for &ldquo;Crafting Beyond Imagination. Perfecting Every
-                  Detail.&rdquo; With years of expertise and a flair for creativity, we curate
-                  timeless experiences that blend luxury, elegance and impeccable execution.
+                  White Horse Productions is a Bengaluru-based event management company creating
+                  exceptional experiences through creativity, precision and thoughtful execution.
                 </p>
                 <p className="text-[#A3B1C6]">
-                  From high-profile celebrations to exclusive corporate events, our seasoned team
-                  ensures every detail is thoughtfully crafted, delivering events that exceed
-                  expectations, leave lasting impressions and set new benchmarks in experiential
-                  excellence.
+                  From corporate gatherings and grand celebrations to large-scale productions, we
+                  bring ideas to life with attention to every detail.
+                </p>
+                <p>
+                  <strong className="font-semibold text-[#E7C65A]">
+                    Crafting Beyond Imagination. Perfecting Every Detail.
+                  </strong>
                 </p>
               </div>
             </div>
 
             {/* Circular Featured Photo + Supporting Background Frame */}
-            <div className="relative mx-auto w-full max-w-[460px] lg:col-span-6 lg:max-w-none">
-              <div className="relative pb-6 pl-4 pr-2 pt-2 sm:pb-10 sm:pl-10 sm:pr-4 sm:pt-4">
+            <div className="relative mx-auto w-full max-w-[360px] sm:max-w-[420px] md:max-w-[460px] lg:col-span-6 lg:max-w-none">
+              <div className="relative px-3 pb-5 pt-2 md:pb-10 md:pl-10 md:pr-4 md:pt-4">
                 {/* Supporting background photo */}
-                <div className="ml-auto aspect-[4/3] w-[82%] overflow-hidden rounded-2xl border border-[#1b2844] bg-[#0b1120]">
+                <div className="ml-auto aspect-[4/3] w-[80%] overflow-hidden rounded-2xl border border-[#1b2844] bg-[#0b1120] md:w-[82%]">
                   <ResilientImage
                     src="/assets/services/video-production-and-content-creation.jpg"
                     alt="White Horse Productions live stage lighting and broadcast production setup"
@@ -143,11 +151,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 {/* Decorative gold arc ring behind circle */}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute bottom-1 left-1 aspect-square w-[64%] rounded-full border border-[#D4AF37]/35 sm:bottom-3 sm:left-3 sm:w-[62%]"
+                  className="pointer-events-none absolute bottom-1.5 left-1 aspect-square w-[60%] rounded-full border border-[#D4AF37]/35 md:bottom-3 md:left-3 md:w-[62%]"
                 />
 
                 {/* Prominent circular featured event photo */}
-                <div className="relative z-10 -mt-[46%] aspect-square w-[64%] overflow-hidden rounded-full border-2 border-[#D4AF37]/65 bg-[#0b1120] p-1.5 shadow-[0_20px_50px_rgba(0,0,0,0.55)] sm:-mt-[44%] sm:w-[62%] sm:p-2">
+                <div className="relative z-10 -mt-[45%] ml-1.5 aspect-square w-[60%] overflow-hidden rounded-full border-2 border-[#D4AF37]/65 bg-[#0b1120] p-1.5 shadow-[0_20px_50px_rgba(0,0,0,0.55)] md:-mt-[44%] md:ml-0 md:w-[62%] md:p-2">
                   <div className="h-full w-full overflow-hidden rounded-full">
                     <ResilientImage
                       src="/assets/aistudio/Vibrant_Traditional_Indian_Dance_Ensemble_9b2f4a3e.png"

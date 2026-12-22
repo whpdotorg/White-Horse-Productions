@@ -9,7 +9,7 @@ import {
   slugify,
 } from './security.ts';
 import {DEFAULT_ABOUT_INPUT} from '../src/data/aboutDefaults.ts';
-import {sanitizeEmbeddedMediaArray} from '../src/utils/embeddedMedia.ts';
+import {parseEmbeddedMediaUrl, sanitizeEmbeddedMediaArray} from '../src/utils/embeddedMedia.ts';
 import {normalizeEventDateInput} from '../src/utils/eventDate.ts';
 import type {
   AboutPageContent,
@@ -21,6 +21,8 @@ import type {
   CmsEnv,
   DashboardStats,
   EmbeddedMediaItem,
+  HomepageFeaturedVideoInput,
+  HomepageFeaturedVideoSettings,
   MediaRecord,
   PortfolioMetric,
   PortfolioProjectRecord,
@@ -509,6 +511,140 @@ export async function updateBlogSettings(
   }
 
   return next;
+}
+
+export const HOMEPAGE_FEATURED_VIDEO_KEY = 'homepage_featured_video';
+
+const DEFAULT_FEATURED_VIDEO: HomepageFeaturedVideoSettings = {
+  enabled: false,
+  video_url: '',
+  youtube_id: null,
+  embed_url: null,
+  media_type: 'video',
+  heading: 'Our Work in Motion',
+  description: '',
+};
+
+export async function getHomepageFeaturedVideo(
+  db: CmsD1Database,
+): Promise<HomepageFeaturedVideoSettings> {
+  const row = await db
+    .prepare('SELECT value FROM settings WHERE key = ?')
+    .bind(HOMEPAGE_FEATURED_VIDEO_KEY)
+    .first<{value: string}>();
+
+  if (!row?.value) {
+    return {...DEFAULT_FEATURED_VIDEO};
+  }
+
+  try {
+    const parsed = JSON.parse(row.value) as Record<string, unknown>;
+    const rawUrl = typeof parsed.video_url === 'string' ? parsed.video_url.trim() : '';
+    const ytParsed = rawUrl ? parseEmbeddedMediaUrl(rawUrl) : null;
+    const validYt = ytParsed && ytParsed.provider === 'youtube' ? ytParsed : null;
+
+    const heading =
+      typeof parsed.heading === 'string'
+        ? parsed.heading.trim().slice(0, 120)
+        : DEFAULT_FEATURED_VIDEO.heading;
+    const description =
+      typeof parsed.description === 'string'
+        ? parsed.description.trim().slice(0, 320)
+        : '';
+
+    return {
+      enabled: Boolean(parsed.enabled) && Boolean(validYt),
+      video_url: validYt ? validYt.url : '',
+      youtube_id: validYt ? validYt.external_id : null,
+      embed_url: validYt ? validYt.embed_url : null,
+      media_type: validYt?.media_type === 'short' ? 'short' : 'video',
+      heading,
+      description,
+    };
+  } catch {
+    return {...DEFAULT_FEATURED_VIDEO};
+  }
+}
+
+export async function updateHomepageFeaturedVideo(
+  db: CmsD1Database,
+  input: HomepageFeaturedVideoInput,
+  administrator: string,
+): Promise<
+  | {ok: true; video: HomepageFeaturedVideoSettings}
+  | {ok: false; status: number; error: string}
+> {
+  const current = await getHomepageFeaturedVideo(db);
+  const rawUrl =
+    typeof input.video_url === 'string' ? input.video_url.trim() : current.video_url;
+  const enabled = typeof input.enabled === 'boolean' ? input.enabled : current.enabled;
+  const heading =
+    typeof input.heading === 'string' ? input.heading.trim().slice(0, 120) : current.heading;
+  const description =
+    typeof input.description === 'string'
+      ? input.description.trim().slice(0, 320)
+      : current.description;
+
+  let nextUrl = '';
+  let youtubeId: string | null = null;
+  let embedUrl: string | null = null;
+  let mediaType: 'video' | 'short' = 'video';
+
+  if (rawUrl) {
+    const parsed = parseEmbeddedMediaUrl(rawUrl);
+    if (!parsed || parsed.provider !== 'youtube') {
+      return {
+        ok: false,
+        status: 400,
+        error:
+          'Please enter a valid YouTube video URL (youtube.com/watch?v=..., youtu.be/..., or youtube.com/shorts/...).',
+      };
+    }
+    nextUrl = parsed.url;
+    youtubeId = parsed.external_id;
+    embedUrl = parsed.embed_url;
+    mediaType = parsed.media_type === 'short' ? 'short' : 'video';
+  } else if (enabled) {
+    return {
+      ok: false,
+      status: 400,
+      error: 'Please enter a valid YouTube video URL before enabling the featured video section.',
+    };
+  }
+
+  const next: HomepageFeaturedVideoSettings = {
+    enabled: Boolean(enabled && youtubeId),
+    video_url: nextUrl,
+    youtube_id: youtubeId,
+    embed_url: embedUrl,
+    media_type: mediaType,
+    heading,
+    description,
+  };
+
+  const now = new Date().toISOString();
+  await db
+    .prepare(
+      `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    )
+    .bind(HOMEPAGE_FEATURED_VIDEO_KEY, JSON.stringify(next), now)
+    .run();
+
+  await recordAuditLog(
+    db,
+    administrator,
+    'featured_video.update',
+    'settings',
+    HOMEPAGE_FEATURED_VIDEO_KEY,
+    next.enabled && next.youtube_id
+      ? `Enabled YouTube video (${next.youtube_id})`
+      : next.youtube_id
+        ? `Disabled YouTube video (${next.youtube_id})`
+        : 'Cleared homepage featured video',
+  );
+
+  return {ok: true, video: next};
 }
 
 export const HERO_FEATURED_MEDIA_KEY = 'hero_featured_media_ids';

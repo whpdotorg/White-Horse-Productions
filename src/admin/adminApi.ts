@@ -7,6 +7,8 @@ import type {
   CategoryRecord,
   DashboardStats,
   EmbeddedMediaItem,
+  HomepageFeaturedVideoInput,
+  HomepageFeaturedVideoSettings,
   MediaRecord,
   PortfolioMetric,
   PortfolioProjectRecord,
@@ -310,6 +312,17 @@ export const adminApi = {
     return adminFetch<{media: MediaRecord[]}>('/api/admin/hero-media', {
       method: 'PUT',
       body: JSON.stringify({media_ids: mediaIds}),
+    });
+  },
+
+  getFeaturedVideo() {
+    return adminFetch<{video: HomepageFeaturedVideoSettings}>('/api/admin/featured-video');
+  },
+
+  updateFeaturedVideo(payload: HomepageFeaturedVideoInput) {
+    return adminFetch<{video: HomepageFeaturedVideoSettings}>('/api/admin/featured-video', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
     });
   },
 

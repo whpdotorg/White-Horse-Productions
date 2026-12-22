@@ -18,6 +18,7 @@ import {
   getCategoryBySlug,
   getDashboardStats,
   getHeroFeaturedMedia,
+  getHomepageFeaturedVideo,
   getPublicPostBySlug,
   listAdminPortfolioProjects,
   listAdminPosts,
@@ -33,6 +34,7 @@ import {
   updateBlogSettings,
   updateCategory,
   updateHeroFeaturedMedia,
+  updateHomepageFeaturedVideo,
   updateMediaMetadata,
   updatePortfolioProject,
   updatePost,
@@ -142,6 +144,7 @@ export async function handleCmsApiRequest(
           edgeCache.delete(new Request(`${origin}/api/public/categories`)),
           edgeCache.delete(new Request(`${origin}/api/public/settings`)),
           edgeCache.delete(new Request(`${origin}/api/public/hero-media`)),
+          edgeCache.delete(new Request(`${origin}/api/public/featured-video`)),
           edgeCache.delete(new Request(`${origin}/api/public/about`)),
           edgeCache.delete(new Request(`${origin}/api/public/sitemap.xml`)),
           edgeCache.delete(new Request(`${origin}/sitemap.xml`)),
@@ -234,6 +237,13 @@ export async function handleCmsApiRequest(
   if (path === '/api/public/hero-media' && method === 'GET') {
     const media = await getHeroFeaturedMedia(env.DB);
     return jsonResponse({media}, 200, {
+      'Cache-Control': 'no-store, no-cache, must-revalidate',
+    });
+  }
+
+  if (path === '/api/public/featured-video' && method === 'GET') {
+    const video = await getHomepageFeaturedVideo(env.DB);
+    return jsonResponse({video}, 200, {
       'Cache-Control': 'no-store, no-cache, must-revalidate',
     });
   }
@@ -760,6 +770,37 @@ export async function handleCmsApiRequest(
       const media = await updateHeroFeaturedMedia(env.DB, mediaIds, admin);
       await invalidateCache();
       return jsonResponse({media}, 200, PRIVATE_NO_STORE_HEADERS);
+    }
+
+    // Homepage Featured Video
+    if (path === '/api/admin/featured-video' && method === 'GET') {
+      const video = await getHomepageFeaturedVideo(env.DB);
+      return jsonResponse({video}, 200, PRIVATE_NO_STORE_HEADERS);
+    }
+
+    if (path === '/api/admin/featured-video' && method === 'PUT') {
+      const body = await parseJsonBody<{
+        enabled?: unknown;
+        video_url?: unknown;
+        heading?: unknown;
+        description?: unknown;
+      }>(request);
+      if (!body) return jsonResponse({error: 'Invalid JSON body.'}, 400, PRIVATE_NO_STORE_HEADERS);
+      const res = await updateHomepageFeaturedVideo(
+        env.DB,
+        {
+          enabled: typeof body.enabled === 'boolean' ? body.enabled : undefined,
+          video_url: typeof body.video_url === 'string' ? body.video_url : undefined,
+          heading: typeof body.heading === 'string' ? body.heading : undefined,
+          description: typeof body.description === 'string' ? body.description : undefined,
+        },
+        admin,
+      );
+      if (!res.ok) {
+        return jsonResponse({error: res.error}, res.status, PRIVATE_NO_STORE_HEADERS);
+      }
+      await invalidateCache();
+      return jsonResponse({video: res.video}, 200, PRIVATE_NO_STORE_HEADERS);
     }
 
     // About Page Content
