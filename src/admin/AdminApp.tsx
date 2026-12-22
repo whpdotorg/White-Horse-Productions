@@ -1,15 +1,15 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {
   Archive,
-  BookOpen,
-  Briefcase,
   CheckCircle2,
   Edit3,
   ExternalLink,
   FilePlus2,
   FileText,
   FolderKanban,
+  Home,
   Image as ImageIcon,
+  Images,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -26,13 +26,12 @@ import type {
 } from '../../worker/types.ts';
 import {BrandLogo} from '../components/BrandLogo.tsx';
 import {formatEventDateRange} from '../utils/eventDate.ts';
-import {AboutPageEditor} from './AboutPageEditor.tsx';
 import {AdminAuthGate} from './AdminAuthGate.tsx';
+import {HomepageEditor} from './HomepageEditor.tsx';
 import {adminApi, clearMemoryAdminToken} from './adminApi.ts';
 import {CategoriesView} from './CategoriesView.tsx';
+import {FeaturedWorksManager} from './FeaturedWorksManager.tsx';
 import {MediaLibraryView} from './MediaLibraryView.tsx';
-import {PortfolioEditor} from './PortfolioEditor.tsx';
-import {PortfolioManagerView} from './PortfolioManagerView.tsx';
 import {PostEditor} from './PostEditor.tsx';
 import {SettingsView} from './SettingsView.tsx';
 
@@ -40,11 +39,10 @@ type AdminSection =
   | 'dashboard'
   | 'posts'
   | 'editor'
-  | 'portfolio'
-  | 'portfolio-editor'
+  | 'featured-works'
   | 'categories'
   | 'media'
-  | 'about'
+  | 'homepage'
   | 'settings';
 
 interface AdminAppProps {
@@ -58,7 +56,6 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
 
   const [section, setSection] = useState<AdminSection>('dashboard');
   const [editingPostId, setEditingPostId] = useState<string | null>(null);
-  const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
   const [editorDirty, setEditorDirty] = useState(false);
   const [pendingNav, setPendingNav] = useState<{
     section: AdminSection;
@@ -148,32 +145,24 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
   const navigateSection = (target: AdminSection, targetId: string | null = null) => {
     setMobileMenuOpen(false);
     const inEditor =
-      section === 'editor' || section === 'portfolio-editor' || section === 'about';
-    const currentId = section === 'editor' ? editingPostId : editingProjectId;
+      section === 'editor' || section === 'homepage' || section === 'featured-works';
     if (
       inEditor &&
       editorDirty &&
-      (target !== section || (section !== 'about' && targetId !== currentId))
+      (target !== section || (section === 'editor' && targetId !== editingPostId))
     ) {
       setPendingNav({section: target, targetId});
       return;
     }
-    if (target === 'portfolio-editor') {
-      setEditingProjectId(targetId);
-    } else {
-      setEditingPostId(targetId);
-    }
+    setEditorDirty(false);
+    setEditingPostId(targetId);
     setSection(target);
   };
 
   const handleConfirmPendingNav = () => {
     if (!pendingNav) return;
     setEditorDirty(false);
-    if (pendingNav.section === 'portfolio-editor') {
-      setEditingProjectId(pendingNav.targetId ?? null);
-    } else {
-      setEditingPostId(pendingNav.targetId ?? null);
-    }
+    setEditingPostId(pendingNav.targetId ?? null);
     setSection(pendingNav.section);
     setPendingNav(null);
   };
@@ -256,10 +245,10 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
     {id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard className="h-4 w-4" />},
     {id: 'posts', label: 'All Posts', icon: <FileText className="h-4 w-4" />},
     {id: 'editor', label: 'Add New Post', icon: <FilePlus2 className="h-4 w-4" />},
-    {id: 'portfolio', label: 'Portfolio Projects', icon: <Briefcase className="h-4 w-4" />},
+    {id: 'featured-works', label: 'Featured Works', icon: <Images className="h-4 w-4" />},
     {id: 'categories', label: 'Categories', icon: <FolderKanban className="h-4 w-4" />},
     {id: 'media', label: 'Media Library', icon: <ImageIcon className="h-4 w-4" />},
-    {id: 'about', label: 'About Page', icon: <BookOpen className="h-4 w-4" />},
+    {id: 'homepage', label: 'Homepage', icon: <Home className="h-4 w-4" />},
     {id: 'settings', label: 'Settings', icon: <SettingsIcon className="h-4 w-4" />},
   ];
 
@@ -278,9 +267,7 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
             const active =
               item.id === 'editor'
                 ? section === 'editor' && !editingPostId
-                : item.id === 'portfolio'
-                  ? section === 'portfolio' || section === 'portfolio-editor'
-                  : section === item.id;
+                : section === item.id;
             return (
               <button
                 key={item.id}
@@ -420,7 +407,7 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
                 </div>
 
                 {/* Stat Cards */}
-                <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
                   <div className="rounded-2xl border border-[#1b2844] bg-[#0b1120] p-6">
                     <p className="text-xs font-medium text-[#A3B1C6]">Total Articles</p>
                     <p className="mt-2 font-display text-4xl font-semibold text-[#F4F6FA] tabular-nums">
@@ -438,7 +425,7 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
                       {stats?.publishedArticles ?? '—'}
                     </p>
                     <p className="mt-2 text-[11px] text-[#6C7C96]">
-                      Live at /blog and indexed in sitemap.xml
+                      Live at /works and indexed in sitemap.xml
                     </p>
                   </div>
 
@@ -449,16 +436,6 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
                     </p>
                     <p className="mt-2 font-mono text-[11px] text-[#6C7C96] tabular-nums">
                       {stats?.archivedArticles ?? 0} archived
-                    </p>
-                  </div>
-
-                  <div className="rounded-2xl border border-[#1b2844] bg-[#0b1120] p-6">
-                    <p className="text-xs font-medium text-[#A3B1C6]">Portfolio Projects</p>
-                    <p className="mt-2 font-display text-4xl font-semibold text-[#E7C65A] tabular-nums">
-                      {stats?.publishedProjects ?? '—'}
-                    </p>
-                    <p className="mt-2 font-mono text-[11px] text-[#6C7C96] tabular-nums">
-                      {stats?.featuredProjects ?? 0} featured · {stats?.totalProjects ?? 0} total
                     </p>
                   </div>
                 </div>
@@ -724,27 +701,9 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
               />
             )}
 
-            {/* PORTFOLIO PROJECTS */}
-            {section === 'portfolio' && (
-              <PortfolioManagerView
-                onEditProject={(id) => navigateSection('portfolio-editor', id)}
-                onNotify={notify}
-              />
-            )}
-
-            {/* PORTFOLIO EDITOR */}
-            {section === 'portfolio-editor' && (
-              <PortfolioEditor
-                projectId={editingProjectId}
-                onSaved={(saved) => setEditingProjectId(saved.id)}
-                onDeleted={() => {
-                  setEditingProjectId(null);
-                  setSection('portfolio');
-                }}
-                onBack={() => navigateSection('portfolio')}
-                onNotify={notify}
-                onDirtyChange={setEditorDirty}
-              />
+            {/* FEATURED WORKS SLIDESHOW */}
+            {section === 'featured-works' && (
+              <FeaturedWorksManager onNotify={notify} onDirtyChange={setEditorDirty} />
             )}
 
             {/* CATEGORIES */}
@@ -753,13 +712,18 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
             {/* MEDIA LIBRARY */}
             {section === 'media' && <MediaLibraryView onNotify={notify} />}
 
-            {/* ABOUT PAGE */}
-            {section === 'about' && (
-              <AboutPageEditor onNotify={notify} onDirtyChange={setEditorDirty} />
+            {/* HOMEPAGE */}
+            {section === 'homepage' && (
+              <HomepageEditor onNotify={notify} onDirtyChange={setEditorDirty} />
             )}
 
             {/* SETTINGS */}
-            {section === 'settings' && <SettingsView onNotify={notify} />}
+            {section === 'settings' && (
+              <SettingsView
+                onNotify={notify}
+                onOpenHomepage={() => navigateSection('homepage')}
+              />
+            )}
           </div>
         </main>
       </div>
@@ -772,7 +736,7 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
               Discard Unsaved Changes?
             </h3>
             <p className="mt-2 text-xs leading-relaxed text-[#A3B1C6]">
-              You have unsaved edits in the article editor. Leaving now will discard changes made
+              You have unsaved edits in the editor. Leaving now will discard changes made
               since your last save.
             </p>
             <div className="mt-6 flex justify-end gap-3">

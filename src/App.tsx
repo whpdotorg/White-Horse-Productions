@@ -334,6 +334,8 @@ export default function App() {
           <HomeView
             onNavigate={navigateTo}
             onEnquire={handleEnquire}
+            onOpenService={handleOpenService}
+            onOpenArticle={handleOpenArticle}
           />
         )}
         {locationState.kind === 'page' && locationState.page === 'services' && (

@@ -7,6 +7,7 @@ interface ResilientImageProps {
   className?: string;
   fallbackTitle?: string;
   loading?: 'lazy' | 'eager';
+  style?: React.CSSProperties;
 }
 
 export const ResilientImage: React.FC<ResilientImageProps> = ({
@@ -15,6 +16,7 @@ export const ResilientImage: React.FC<ResilientImageProps> = ({
   className = '',
   fallbackTitle,
   loading = 'lazy',
+  style,
 }) => {
   const [hasError, setHasError] = useState(false);
 
@@ -49,6 +51,7 @@ export const ResilientImage: React.FC<ResilientImageProps> = ({
       onError={() => setHasError(true)}
       className={className}
       loading={loading}
+      style={style}
     />
   );
 };

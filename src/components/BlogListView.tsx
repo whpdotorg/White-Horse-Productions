@@ -4,6 +4,7 @@ import type {BlogSettings, CategoryRecord, PostRecord} from '../../worker/types.
 import {formatEventDateRange, getEventDateTimeAttr} from '../utils/eventDate.ts';
 import {applyClientMeta} from '../utils/seoClient.ts';
 import {BrandLogo} from './BrandLogo.tsx';
+import {FeaturedWorksSlideshow} from './FeaturedWorksSlideshow.tsx';
 import {ResilientImage} from './ResilientImage.tsx';
 
 interface BlogListViewProps {
@@ -190,59 +191,28 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
     <section className="page-transition-enter py-14 sm:py-20">
       <div className="mx-auto max-w-7xl px-6 lg:px-10">
         {/* Header */}
-        <div className="flex flex-col gap-6 border-b border-[#1b2844] pb-10 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <p className="text-xs font-medium uppercase tracking-[0.22em] text-[#D4AF37]">
-              WORKS &amp; UPDATES
-            </p>
-            <h1 className="mt-3 font-display text-4xl font-semibold tracking-tight text-[#F4F6FA] sm:text-5xl [text-wrap:balance]">
-              {activeCategoryObj
-                ? activeCategoryObj.name
-                : resolveWorksTitle(settings?.blog_title)}
-            </h1>
-            <p className="mt-4 max-w-2xl text-sm leading-relaxed text-[#A3B1C6] sm:text-base">
-              {activeCategoryObj?.description ||
-                settings?.blog_description ||
-                'Production stories, event highlights, and updates from our Bengaluru and international production teams.'}
-            </p>
-          </div>
-
-          <form onSubmit={handleSearchSubmit} className="relative w-full max-w-sm shrink-0">
-            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#6C7C96]" />
-            <input
-              type="search"
-              value={searchInput}
-              onChange={(e) => {
-                setSearchInput(e.target.value);
-                if (!e.target.value.trim() && searchQuery) {
-                  setSearchQuery('');
-                  setPage(1);
-                }
-              }}
-              placeholder="Search works, highlights & updates..."
-              aria-label="Search works"
-              className="h-11 w-full rounded-lg border border-[#1d2b48] bg-[#0b1120] pr-10 pl-10 text-sm text-[#F4F6FA] placeholder-[#6C7C96] transition-colors focus:border-[#D4AF37] focus:outline-none"
-            />
-            {searchInput && (
-              <button
-                type="button"
-                aria-label="Clear search"
-                onClick={() => {
-                  setSearchInput('');
-                  setSearchQuery('');
-                  setPage(1);
-                }}
-                className="absolute top-1/2 right-3 -translate-y-1/2 text-[#6C7C96] hover:text-[#F4F6FA]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
-          </form>
+        <div className="max-w-3xl">
+          <p className="text-xs font-medium uppercase tracking-[0.22em] text-[#D4AF37]">
+            WORKS &amp; UPDATES
+          </p>
+          <h1 className="mt-3 font-display text-4xl font-semibold tracking-tight text-[#F4F6FA] sm:text-5xl [text-wrap:balance]">
+            {activeCategoryObj
+              ? activeCategoryObj.name
+              : resolveWorksTitle(settings?.blog_title)}
+          </h1>
+          <p className="mt-4 max-w-2xl text-sm leading-relaxed text-[#A3B1C6] sm:text-base">
+            {activeCategoryObj?.description ||
+              settings?.blog_description ||
+              'Production stories, event highlights, and updates from our Bengaluru and international production teams.'}
+          </p>
         </div>
 
-        {/* Category Filter & Sort Bar */}
-        <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex min-w-0 items-center gap-2 overflow-x-auto pb-2 sm:pb-0">
+        {/* Featured Works Slideshow */}
+        <FeaturedWorksSlideshow className="mt-8 sm:mt-10" />
+
+        {/* All Works Category Navigation */}
+        <div className="mt-10 border-t border-[#1b2844] pt-6 sm:mt-12">
+          <div className="flex min-w-0 items-center gap-2 overflow-x-auto pb-2">
             <a
               href="/works"
               onClick={(e) => {
@@ -287,26 +257,61 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
               })}
           </div>
 
-          <div className="flex shrink-0 items-center gap-2 self-end sm:self-auto">
-            <label
-              htmlFor="works-sort-select"
-              className="text-xs text-[#6C7C96] whitespace-nowrap"
-            >
-              Sort by
-            </label>
-            <select
-              id="works-sort-select"
-              value={sortOrder}
-              onChange={(e) => {
-                const next = e.target.value === 'event_asc' ? 'event_asc' : 'event_desc';
-                setSortOrder(next);
-                setPage(1);
-              }}
-              className="h-9 rounded-lg border border-[#1d2b48] bg-[#0b1120] px-3 text-xs text-[#F4F6FA] transition-colors focus:border-[#D4AF37] focus:outline-none"
-            >
-              <option value="event_desc">Latest event first</option>
-              <option value="event_asc">Oldest event first</option>
-            </select>
+          {/* Search and Sorting Controls */}
+          <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <form onSubmit={handleSearchSubmit} className="relative w-full sm:max-w-sm">
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#6C7C96]" />
+              <input
+                type="search"
+                value={searchInput}
+                onChange={(e) => {
+                  setSearchInput(e.target.value);
+                  if (!e.target.value.trim() && searchQuery) {
+                    setSearchQuery('');
+                    setPage(1);
+                  }
+                }}
+                placeholder="Search works, highlights & updates..."
+                aria-label="Search works"
+                className="h-10 w-full rounded-lg border border-[#1d2b48] bg-[#0b1120] pr-10 pl-10 text-sm text-[#F4F6FA] placeholder-[#6C7C96] transition-colors focus:border-[#D4AF37] focus:outline-none"
+              />
+              {searchInput && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => {
+                    setSearchInput('');
+                    setSearchQuery('');
+                    setPage(1);
+                  }}
+                  className="absolute top-1/2 right-3 -translate-y-1/2 text-[#6C7C96] hover:text-[#F4F6FA]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </form>
+
+            <div className="flex shrink-0 items-center gap-2 self-end sm:self-auto">
+              <label
+                htmlFor="works-sort-select"
+                className="text-xs text-[#6C7C96] whitespace-nowrap"
+              >
+                Sort by
+              </label>
+              <select
+                id="works-sort-select"
+                value={sortOrder}
+                onChange={(e) => {
+                  const next = e.target.value === 'event_asc' ? 'event_asc' : 'event_desc';
+                  setSortOrder(next);
+                  setPage(1);
+                }}
+                className="h-10 rounded-lg border border-[#1d2b48] bg-[#0b1120] px-3 text-xs text-[#F4F6FA] transition-colors focus:border-[#D4AF37] focus:outline-none"
+              >
+                <option value="event_desc">Latest event first</option>
+                <option value="event_asc">Oldest event first</option>
+              </select>
+            </div>
           </div>
         </div>
 

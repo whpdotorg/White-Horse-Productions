@@ -1,26 +1,21 @@
 import {getServiceBySlug} from '../src/data/services.ts';
 import {
-  checkPortfolioSlugAvailability,
   checkSlugAvailability,
   createCategory,
-  createPortfolioPreviewToken,
-  createPortfolioProject,
   createPost,
   createPreviewToken,
   deleteCategory,
   deleteMedia,
-  deletePortfolioProject,
   deletePost,
-  getAboutPageContent,
-  getAdminPortfolioProjectById,
   getAdminPostById,
   getBlogSettings,
   getCategoryBySlug,
   getDashboardStats,
+  getFeaturedWorksSlides,
   getHeroFeaturedMedia,
+  getHomepageContent,
   getHomepageFeaturedVideo,
   getPublicPostBySlug,
-  listAdminPortfolioProjects,
   listAdminPosts,
   listAuditLogs,
   listCategories,
@@ -30,13 +25,13 @@ import {
   mapMediaRow,
   recordAuditLog,
   transitionPostStatus,
-  updateAboutPageContent,
   updateBlogSettings,
   updateCategory,
+  updateFeaturedWorksSlides,
   updateHeroFeaturedMedia,
+  updateHomepageContent,
   updateHomepageFeaturedVideo,
   updateMediaMetadata,
-  updatePortfolioProject,
   updatePost,
 } from './cmsService.ts';
 import {
@@ -144,8 +139,9 @@ export async function handleCmsApiRequest(
           edgeCache.delete(new Request(`${origin}/api/public/categories`)),
           edgeCache.delete(new Request(`${origin}/api/public/settings`)),
           edgeCache.delete(new Request(`${origin}/api/public/hero-media`)),
+          edgeCache.delete(new Request(`${origin}/api/public/featured-works`)),
           edgeCache.delete(new Request(`${origin}/api/public/featured-video`)),
-          edgeCache.delete(new Request(`${origin}/api/public/about`)),
+          edgeCache.delete(new Request(`${origin}/api/public/homepage`)),
           edgeCache.delete(new Request(`${origin}/api/public/sitemap.xml`)),
           edgeCache.delete(new Request(`${origin}/sitemap.xml`)),
           edgeCache.delete(new Request(`${origin}/`)),
@@ -248,9 +244,16 @@ export async function handleCmsApiRequest(
     });
   }
 
-  if (path === '/api/public/about' && method === 'GET') {
-    const about = await getAboutPageContent(env.DB);
-    return jsonResponse({about}, 200, {
+  if (path === '/api/public/featured-works' && method === 'GET') {
+    const slides = await getFeaturedWorksSlides(env.DB, false);
+    return jsonResponse({slides}, 200, {
+      'Cache-Control': 'no-store, no-cache, must-revalidate',
+    });
+  }
+
+  if (path === '/api/public/homepage' && method === 'GET') {
+    const homepage = await getHomepageContent(env.DB);
+    return jsonResponse({homepage}, 200, {
       'Cache-Control': 'no-store, no-cache, must-revalidate',
     });
   }
@@ -784,6 +787,9 @@ export async function handleCmsApiRequest(
         video_url?: unknown;
         heading?: unknown;
         description?: unknown;
+        thumbnail_media_id?: unknown;
+        thumbnail_alt?: unknown;
+        show_play_button?: unknown;
       }>(request);
       if (!body) return jsonResponse({error: 'Invalid JSON body.'}, 400, PRIVATE_NO_STORE_HEADERS);
       const res = await updateHomepageFeaturedVideo(
@@ -793,6 +799,15 @@ export async function handleCmsApiRequest(
           video_url: typeof body.video_url === 'string' ? body.video_url : undefined,
           heading: typeof body.heading === 'string' ? body.heading : undefined,
           description: typeof body.description === 'string' ? body.description : undefined,
+          thumbnail_media_id:
+            'thumbnail_media_id' in body
+              ? typeof body.thumbnail_media_id === 'string'
+                ? body.thumbnail_media_id
+                : null
+              : undefined,
+          thumbnail_alt: typeof body.thumbnail_alt === 'string' ? body.thumbnail_alt : undefined,
+          show_play_button:
+            typeof body.show_play_button === 'boolean' ? body.show_play_button : undefined,
         },
         admin,
       );
@@ -803,18 +818,18 @@ export async function handleCmsApiRequest(
       return jsonResponse({video: res.video}, 200, PRIVATE_NO_STORE_HEADERS);
     }
 
-    // About Page Content
-    if (path === '/api/admin/about' && method === 'GET') {
-      const about = await getAboutPageContent(env.DB);
-      return jsonResponse({about}, 200, PRIVATE_NO_STORE_HEADERS);
+    // Unified Homepage Content CMS
+    if (path === '/api/admin/homepage' && method === 'GET') {
+      const homepage = await getHomepageContent(env.DB);
+      return jsonResponse({homepage}, 200, PRIVATE_NO_STORE_HEADERS);
     }
 
-    if (path === '/api/admin/about' && method === 'PUT') {
+    if (path === '/api/admin/homepage' && method === 'PUT') {
       const body = await parseJsonBody<Record<string, unknown>>(request);
       if (!body) return jsonResponse({error: 'Invalid JSON body.'}, 400, PRIVATE_NO_STORE_HEADERS);
-      const about = await updateAboutPageContent(env.DB, body, admin);
+      const homepage = await updateHomepageContent(env.DB, body, admin);
       await invalidateCache();
-      return jsonResponse({about}, 200, PRIVATE_NO_STORE_HEADERS);
+      return jsonResponse({homepage}, 200, PRIVATE_NO_STORE_HEADERS);
     }
 
     // Settings
@@ -839,95 +854,24 @@ export async function handleCmsApiRequest(
       return jsonResponse({settings}, 200, PRIVATE_NO_STORE_HEADERS);
     }
 
-    // Portfolio CRUD
-    if (path === '/api/admin/portfolio/check-slug' && method === 'GET') {
-      const rawSlug = url.searchParams.get('slug') ?? '';
-      const excludeId = url.searchParams.get('excludeId') ?? undefined;
-      const result = await checkPortfolioSlugAvailability(env.DB, rawSlug, excludeId);
-      return jsonResponse(result, 200, PRIVATE_NO_STORE_HEADERS);
+    // Featured Works Slideshow (CMS-managed)
+    if (path === '/api/admin/featured-works' && method === 'GET') {
+      const slides = await getFeaturedWorksSlides(env.DB, true);
+      return jsonResponse({slides}, 200, PRIVATE_NO_STORE_HEADERS);
     }
 
-    if (path === '/api/admin/portfolio' && method === 'GET') {
-      const projects = await listAdminPortfolioProjects(env.DB, {
-        status: url.searchParams.get('status') ?? undefined,
-        category: url.searchParams.get('category') ?? undefined,
-        search: url.searchParams.get('search') ?? undefined,
-      });
-      return jsonResponse({projects}, 200, PRIVATE_NO_STORE_HEADERS);
-    }
-
-    if (path === '/api/admin/portfolio' && method === 'POST') {
-      const body = await parseJsonBody<Record<string, unknown>>(request);
-      if (!body) {
-        return jsonResponse({error: 'Invalid JSON request body.'}, 400, PRIVATE_NO_STORE_HEADERS);
+    if (path === '/api/admin/featured-works' && method === 'PUT') {
+      const body = await parseJsonBody<{slides?: unknown}>(request);
+      if (!body || !Array.isArray(body.slides)) {
+        return jsonResponse({error: 'slides array is required.'}, 400, PRIVATE_NO_STORE_HEADERS);
       }
-      const created = await createPortfolioProject(
+      const slides = await updateFeaturedWorksSlides(
         env.DB,
-        body as unknown as Parameters<typeof createPortfolioProject>[1],
+        body.slides as Parameters<typeof updateFeaturedWorksSlides>[1],
         admin,
       );
-      if (!created.ok) {
-        return jsonResponse({error: created.error}, created.status, PRIVATE_NO_STORE_HEADERS);
-      }
       await invalidateCache();
-      return jsonResponse({project: created.project}, 201, PRIVATE_NO_STORE_HEADERS);
-    }
-
-    const portfolioPreviewMatch = path.match(/^\/api\/admin\/portfolio\/([^/]+)\/preview-token$/);
-    if (portfolioPreviewMatch && method === 'POST') {
-      const projectId = decodeURIComponent(portfolioPreviewMatch[1]);
-      const res = await createPortfolioPreviewToken(env.DB, projectId, admin);
-      if (!res.ok) {
-        return jsonResponse({error: res.error}, res.status, PRIVATE_NO_STORE_HEADERS);
-      }
-      const siteUrl = getSiteUrl(env, url);
-      return jsonResponse(
-        {
-          token: res.token,
-          expiresAt: res.expiresAt,
-          previewUrl: `${siteUrl}/portfolio/${res.slug}?preview=${encodeURIComponent(res.token)}`,
-          relativePreviewUrl: `/portfolio/${res.slug}?preview=${encodeURIComponent(res.token)}`,
-        },
-        200,
-        PRIVATE_NO_STORE_HEADERS,
-      );
-    }
-
-    const singlePortfolioMatch = path.match(/^\/api\/admin\/portfolio\/([^/]+)$/);
-    if (singlePortfolioMatch) {
-      const projectId = decodeURIComponent(singlePortfolioMatch[1]);
-      if (method === 'GET') {
-        const project = await getAdminPortfolioProjectById(env.DB, projectId);
-        if (!project) {
-          return jsonResponse({error: 'Portfolio project not found.'}, 404, PRIVATE_NO_STORE_HEADERS);
-        }
-        return jsonResponse({project}, 200, PRIVATE_NO_STORE_HEADERS);
-      }
-      if (method === 'PUT') {
-        const body = await parseJsonBody<Record<string, unknown>>(request);
-        if (!body) {
-          return jsonResponse({error: 'Invalid JSON request body.'}, 400, PRIVATE_NO_STORE_HEADERS);
-        }
-        const updated = await updatePortfolioProject(
-          env.DB,
-          projectId,
-          body as unknown as Parameters<typeof updatePortfolioProject>[2],
-          admin,
-        );
-        if (!updated.ok) {
-          return jsonResponse({error: updated.error}, updated.status, PRIVATE_NO_STORE_HEADERS);
-        }
-        await invalidateCache();
-        return jsonResponse({project: updated.project}, 200, PRIVATE_NO_STORE_HEADERS);
-      }
-      if (method === 'DELETE') {
-        const del = await deletePortfolioProject(env.DB, projectId, admin);
-        if (!del.ok) {
-          return jsonResponse({error: del.error}, del.status, PRIVATE_NO_STORE_HEADERS);
-        }
-        await invalidateCache();
-        return jsonResponse({deleted: true}, 200, PRIVATE_NO_STORE_HEADERS);
-      }
+      return jsonResponse({slides}, 200, PRIVATE_NO_STORE_HEADERS);
     }
 
     // Audit Logs

@@ -3,17 +3,30 @@ import {ExternalLink, Film, Play} from 'lucide-react';
 import type {HomepageFeaturedVideoSettings} from '../../worker/types.ts';
 import {getYouTubeThumbnailUrl} from '../utils/embeddedMedia.ts';
 
+interface FeaturedVideoSectionProps {
+  initialVideo?: HomepageFeaturedVideoSettings | null;
+}
+
 function isAllowedYouTubeEmbed(url: string | null | undefined): url is string {
   return Boolean(url && url.startsWith('https://www.youtube-nocookie.com/embed/'));
 }
 
-export const FeaturedVideoSection: React.FC = () => {
-  const [video, setVideo] = useState<HomepageFeaturedVideoSettings | null>(null);
+export const FeaturedVideoSection: React.FC<FeaturedVideoSectionProps> = ({initialVideo}) => {
+  const hasExternalProp = initialVideo !== undefined;
+  const [video, setVideo] = useState<HomepageFeaturedVideoSettings | null>(initialVideo ?? null);
   const [playerLoaded, setPlayerLoaded] = useState(false);
   const [thumbStage, setThumbStage] = useState<'maxres' | 'hq' | 'none'>('maxres');
   const [iframeFailed, setIframeFailed] = useState(false);
 
   useEffect(() => {
+    if (hasExternalProp) {
+      setVideo(initialVideo ?? null);
+      setPlayerLoaded(false);
+      setThumbStage('maxres');
+      setIframeFailed(false);
+      return;
+    }
+
     let active = true;
     fetch('/api/public/featured-video', {cache: 'no-store'})
       .then((res) => (res.ok ? res.json() : null))
@@ -31,7 +44,7 @@ export const FeaturedVideoSection: React.FC = () => {
     return () => {
       active = false;
     };
-  }, []);
+  }, [hasExternalProp, initialVideo]);
 
   if (!video || !video.enabled || !video.youtube_id || !isAllowedYouTubeEmbed(video.embed_url)) {
     return null;
@@ -41,10 +54,13 @@ export const FeaturedVideoSection: React.FC = () => {
   const watchUrl =
     video.video_url || `https://www.youtube.com/watch?v=${encodeURIComponent(youtubeId)}`;
   const activeEmbedSrc = `${video.embed_url}${video.embed_url.includes('?') ? '&' : '?'}autoplay=1&playsinline=1`;
-  const thumbSrc =
-    thumbStage === 'maxres'
+  const hasCustomThumb = Boolean(video.thumbnail_url);
+  const thumbSrc = hasCustomThumb
+    ? video.thumbnail_url!
+    : thumbStage === 'maxres'
       ? `https://i.ytimg.com/vi/${encodeURIComponent(youtubeId)}/maxresdefault.jpg`
       : getYouTubeThumbnailUrl(youtubeId);
+  const showPlayButton = video.show_play_button !== false;
 
   const hasHeader = Boolean(video.heading.trim() || video.description.trim());
 
@@ -121,14 +137,19 @@ export const FeaturedVideoSection: React.FC = () => {
                   aria-label={`Play ${video.heading.trim() || 'featured video'}`}
                   className="group relative flex h-full w-full cursor-pointer items-center justify-center overflow-hidden bg-[#060911] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#D4AF37]"
                 >
-                  {thumbStage !== 'none' ? (
+                  {hasCustomThumb || thumbStage !== 'none' ? (
                     <img
                       src={thumbSrc}
-                      alt={video.heading.trim() || 'White Horse Productions Featured Video'}
+                      alt={
+                        video.thumbnail_alt ||
+                        video.heading.trim() ||
+                        'White Horse Productions Featured Video'
+                      }
                       loading="lazy"
                       decoding="async"
                       onLoad={(e) => {
                         if (
+                          !hasCustomThumb &&
                           thumbStage === 'maxres' &&
                           e.currentTarget.naturalWidth > 0 &&
                           e.currentTarget.naturalWidth <= 120
@@ -137,24 +158,40 @@ export const FeaturedVideoSection: React.FC = () => {
                         }
                       }}
                       onError={() => {
-                        setThumbStage((prev) => (prev === 'maxres' ? 'hq' : 'none'));
+                        if (!hasCustomThumb) {
+                          setThumbStage((prev) => (prev === 'maxres' ? 'hq' : 'none'));
+                        }
                       }}
-                      className="h-full w-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-[1.02]"
+                      className="absolute inset-0 h-full w-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-[1.03]"
                     />
                   ) : (
-                    <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#0f182e] via-[#091020] to-[#060911]">
+                    <div className="absolute inset-0 flex h-full w-full items-center justify-center bg-gradient-to-br from-[#0f182e] via-[#091020] to-[#060911]">
                       <Film className="h-12 w-12 text-[#D4AF37]/45" aria-hidden="true" />
                     </div>
                   )}
 
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#060911]/55 via-[#060911]/15 to-[#060911]/25 transition-opacity duration-300 group-hover:opacity-80"
+                    className="pointer-events-none absolute inset-0 bg-[#060911]/30 transition-colors duration-300 group-hover:bg-[#060911]/20"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#060911]/65 via-[#060911]/10 to-[#060911]/35"
                   />
 
-                  <span className="relative z-10 flex h-16 w-16 items-center justify-center rounded-full border border-[#E7C65A]/85 bg-[#060911]/75 text-[#E7C65A] shadow-[0_12px_32px_rgba(0,0,0,0.65)] backdrop-blur-sm transition-all duration-300 group-hover:scale-105 group-hover:border-[#D4AF37] group-hover:bg-[#D4AF37] group-hover:text-[#060911] sm:h-20 sm:w-20">
-                    <Play className="ml-1 h-7 w-7 fill-current sm:h-8 sm:w-8" aria-hidden="true" />
-                  </span>
+                  {showPlayButton && (
+                    <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-3">
+                      <span className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-[#E7C65A]/90 bg-[#060911]/70 text-[#E7C65A] shadow-[0_12px_36px_rgba(0,0,0,0.75),0_0_24px_rgba(212,175,55,0.2)] backdrop-blur-md transition-all duration-300 ease-out group-hover:scale-110 group-hover:border-[#F5DC86] group-hover:bg-[#060911]/85 group-hover:text-[#F5DC86] group-hover:shadow-[0_16px_44px_rgba(0,0,0,0.8),0_0_40px_rgba(212,175,55,0.45)] sm:h-20 sm:w-20 md:h-24 md:w-24">
+                        <Play
+                          className="ml-1 h-7 w-7 fill-current sm:ml-1.5 sm:h-8 sm:w-8 md:h-10 md:w-10"
+                          aria-hidden="true"
+                        />
+                      </span>
+                      <span className="text-[11px] font-semibold uppercase tracking-[0.24em] text-[#F4F6FA] drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)] transition-colors duration-300 group-hover:text-[#F5DC86] sm:text-xs">
+                        Watch Video
+                      </span>
+                    </div>
+                  )}
                 </button>
               )}
             </div>

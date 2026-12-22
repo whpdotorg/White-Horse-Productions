@@ -8,12 +8,15 @@ import {
   sha256Hex,
   slugify,
 } from './security.ts';
-import {DEFAULT_ABOUT_INPUT} from '../src/data/aboutDefaults.ts';
+import {
+  DEFAULT_FEATURED_VIDEO_SETTINGS,
+  DEFAULT_HOMEPAGE_IMAGE_FALLBACKS,
+  DEFAULT_HOMEPAGE_INPUT,
+} from '../src/data/homepageDefaults.ts';
+import {SERVICES_CATALOG} from '../src/data/services.ts';
 import {parseEmbeddedMediaUrl, sanitizeEmbeddedMediaArray} from '../src/utils/embeddedMedia.ts';
 import {normalizeEventDateInput} from '../src/utils/eventDate.ts';
 import type {
-  AboutPageContent,
-  AboutPageInput,
   AuditLogRecord,
   BlogSettings,
   CategoryRecord,
@@ -21,11 +24,19 @@ import type {
   CmsEnv,
   DashboardStats,
   EmbeddedMediaItem,
+  FeaturedWorksSlideInput,
+  FeaturedWorksSlideItem,
+  HomepageContent,
+  HomepageContentInput,
   HomepageFeaturedVideoInput,
   HomepageFeaturedVideoSettings,
+  HomepageImageSlot,
+  HomepageImageSlotInput,
+  HomepageServiceItem,
+  HomepageServiceItemInput,
+  HomepageStrengthItem,
+  ImageObjectPosition,
   MediaRecord,
-  PortfolioMetric,
-  PortfolioProjectRecord,
   PostGalleryInputItem,
   PostGalleryItem,
   PostRecord,
@@ -68,36 +79,6 @@ interface RawPostRow {
   event_start_date?: string | null;
   event_end_date?: string | null;
   published_at: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
-interface RawPortfolioRow {
-  id: string;
-  title: string;
-  slug: string;
-  category: string;
-  client_name: string;
-  location: string;
-  event_date: string;
-  guests: string;
-  summary: string;
-  challenge: string;
-  execution: string;
-  services_executed_json: string;
-  metrics_json: string;
-  technical_specs_json: string;
-  featured_image_id: string | null;
-  gallery_json: string;
-  embedded_media_json?: string;
-  video_label: string;
-  video_duration: string;
-  video_poster_id: string | null;
-  status: PostStatus;
-  is_featured: number;
-  sort_order: number;
-  seo_title: string;
-  seo_description: string;
   created_at: string;
   updated_at: string;
 }
@@ -331,105 +312,6 @@ async function hydratePosts(db: CmsD1Database, rawPosts: RawPostRow[]): Promise<
   });
 }
 
-function parseMetricsArray(raw: string | null | undefined): PortfolioMetric[] {
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter(
-        (m): m is {label: unknown; value: unknown} =>
-          Boolean(m && typeof m === 'object' && typeof m.label === 'string' && typeof m.value === 'string'),
-      )
-      .map((m) => ({
-        label: String(m.label).trim().slice(0, 80),
-        value: String(m.value).trim().slice(0, 80),
-      }))
-      .filter((m) => m.label && m.value);
-  } catch {
-    return [];
-  }
-}
-
-async function hydratePortfolioProjects(
-  db: CmsD1Database,
-  rawRows: RawPortfolioRow[],
-): Promise<PortfolioProjectRecord[]> {
-  if (rawRows.length === 0) return [];
-
-  const mediaIdSet = new Set<string>();
-  const galleryIdsByProj = new Map<string, string[]>();
-
-  for (const row of rawRows) {
-    if (row.featured_image_id) mediaIdSet.add(row.featured_image_id);
-    if (row.video_poster_id) mediaIdSet.add(row.video_poster_id);
-    const gIds = parseJsonArrayStrings(row.gallery_json);
-    galleryIdsByProj.set(row.id, gIds);
-    for (const gid of gIds) mediaIdSet.add(gid);
-  }
-
-  const mediaMap = new Map<string, MediaRecord>();
-  if (mediaIdSet.size > 0) {
-    const ids = Array.from(mediaIdSet);
-    const ph = ids.map(() => '?').join(',');
-    const res = await db
-      .prepare(`SELECT * FROM media WHERE id IN (${ph})`)
-      .bind(...ids)
-      .all<RawMediaRow>();
-    for (const m of res.results) {
-      mediaMap.set(m.id, mapMediaRow(m));
-    }
-  }
-
-  return rawRows.map((row) => {
-    const gIds = galleryIdsByProj.get(row.id) ?? [];
-    const gallery: PostGalleryItem[] = gIds
-      .map((gid) => mediaMap.get(gid))
-      .filter((m): m is MediaRecord => Boolean(m))
-      .map((m) => ({
-        mediaId: m.id,
-        url: m.url,
-        alt_text: m.alt_text,
-        caption: m.caption,
-        width: m.width,
-        height: m.height,
-      }));
-
-    return {
-      id: row.id,
-      title: row.title,
-      slug: row.slug,
-      category: row.category,
-      client_name: row.client_name || '',
-      location: row.location || '',
-      event_date: row.event_date || '',
-      guests: row.guests || '',
-      summary: row.summary || '',
-      challenge: row.challenge || '',
-      execution: row.execution || '',
-      services_executed: parseJsonArrayStrings(row.services_executed_json),
-      metrics: parseMetricsArray(row.metrics_json),
-      technical_specs: parseJsonArrayStrings(row.technical_specs_json),
-      featured_image_id: row.featured_image_id || null,
-      featured_image: row.featured_image_id ? mediaMap.get(row.featured_image_id) ?? null : null,
-      gallery_ids: gIds,
-      gallery,
-      embedded_media: sanitizeEmbeddedMediaArray(row.embedded_media_json),
-      video_label: row.video_label || '',
-      video_duration: row.video_duration || '',
-      video_poster_id: row.video_poster_id || null,
-      video_poster: row.video_poster_id ? mediaMap.get(row.video_poster_id) ?? null : null,
-      status: row.status,
-      is_featured: Number(row.is_featured ?? 0) === 1,
-      sort_order: Number(row.sort_order ?? 0),
-      seo_title: row.seo_title || '',
-      seo_description: row.seo_description || '',
-      created_at: row.created_at,
-      updated_at: row.updated_at,
-    };
-  });
-}
-
 export async function recordAuditLog(
   db: CmsD1Database,
   administrator: string,
@@ -516,14 +398,29 @@ export async function updateBlogSettings(
 export const HOMEPAGE_FEATURED_VIDEO_KEY = 'homepage_featured_video';
 
 const DEFAULT_FEATURED_VIDEO: HomepageFeaturedVideoSettings = {
-  enabled: false,
-  video_url: '',
-  youtube_id: null,
-  embed_url: null,
-  media_type: 'video',
-  heading: 'Our Work in Motion',
-  description: '',
+  ...DEFAULT_FEATURED_VIDEO_SETTINGS,
 };
+
+async function hydrateMediaByIdMap(
+  db: CmsD1Database,
+  ids: Array<string | null | undefined>,
+): Promise<Map<string, MediaRecord>> {
+  const uniqueIds = Array.from(
+    new Set(ids.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)),
+  );
+  const byId = new Map<string, MediaRecord>();
+  if (uniqueIds.length === 0) return byId;
+
+  const placeholders = uniqueIds.map(() => '?').join(', ');
+  const rows = await db
+    .prepare(`SELECT * FROM media WHERE id IN (${placeholders})`)
+    .bind(...uniqueIds)
+    .all<RawMediaRow>();
+  for (const row of rows.results) {
+    byId.set(row.id, mapMediaRow(row));
+  }
+  return byId;
+}
 
 export async function getHomepageFeaturedVideo(
   db: CmsD1Database,
@@ -551,6 +448,16 @@ export async function getHomepageFeaturedVideo(
       typeof parsed.description === 'string'
         ? parsed.description.trim().slice(0, 320)
         : '';
+    const rawThumbId =
+      typeof parsed.thumbnail_media_id === 'string' && parsed.thumbnail_media_id.trim()
+        ? parsed.thumbnail_media_id.trim().slice(0, 128)
+        : null;
+    const rawThumbAlt =
+      typeof parsed.thumbnail_alt === 'string' ? parsed.thumbnail_alt.trim().slice(0, 240) : '';
+    const showPlayButton = parsed.show_play_button !== false;
+
+    const thumbMap = await hydrateMediaByIdMap(db, [rawThumbId]);
+    const thumbMedia = rawThumbId ? thumbMap.get(rawThumbId) ?? null : null;
 
     return {
       enabled: Boolean(parsed.enabled) && Boolean(validYt),
@@ -560,6 +467,11 @@ export async function getHomepageFeaturedVideo(
       media_type: validYt?.media_type === 'short' ? 'short' : 'video',
       heading,
       description,
+      thumbnail_media_id: thumbMedia ? thumbMedia.id : null,
+      thumbnail_url: thumbMedia ? thumbMedia.url : null,
+      thumbnail_alt: rawThumbAlt || thumbMedia?.alt_text || '',
+      thumbnail_media: thumbMedia,
+      show_play_button: showPlayButton,
     };
   } catch {
     return {...DEFAULT_FEATURED_VIDEO};
@@ -584,6 +496,20 @@ export async function updateHomepageFeaturedVideo(
     typeof input.description === 'string'
       ? input.description.trim().slice(0, 320)
       : current.description;
+  const thumbnailMediaId =
+    'thumbnail_media_id' in input
+      ? input.thumbnail_media_id && typeof input.thumbnail_media_id === 'string'
+        ? input.thumbnail_media_id.trim().slice(0, 128) || null
+        : null
+      : current.thumbnail_media_id;
+  const thumbnailAlt =
+    typeof input.thumbnail_alt === 'string'
+      ? input.thumbnail_alt.trim().slice(0, 240)
+      : current.thumbnail_alt;
+  const showPlayButton =
+    typeof input.show_play_button === 'boolean'
+      ? input.show_play_button
+      : current.show_play_button;
 
   let nextUrl = '';
   let youtubeId: string | null = null;
@@ -612,7 +538,10 @@ export async function updateHomepageFeaturedVideo(
     };
   }
 
-  const next: HomepageFeaturedVideoSettings = {
+  const thumbMap = await hydrateMediaByIdMap(db, [thumbnailMediaId]);
+  const thumbMedia = thumbnailMediaId ? thumbMap.get(thumbnailMediaId) ?? null : null;
+
+  const persisted = {
     enabled: Boolean(enabled && youtubeId),
     video_url: nextUrl,
     youtube_id: youtubeId,
@@ -620,6 +549,9 @@ export async function updateHomepageFeaturedVideo(
     media_type: mediaType,
     heading,
     description,
+    thumbnail_media_id: thumbMedia ? thumbMedia.id : null,
+    thumbnail_alt: thumbnailAlt,
+    show_play_button: showPlayButton,
   };
 
   const now = new Date().toISOString();
@@ -628,7 +560,7 @@ export async function updateHomepageFeaturedVideo(
       `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
     )
-    .bind(HOMEPAGE_FEATURED_VIDEO_KEY, JSON.stringify(next), now)
+    .bind(HOMEPAGE_FEATURED_VIDEO_KEY, JSON.stringify(persisted), now)
     .run();
 
   await recordAuditLog(
@@ -637,14 +569,21 @@ export async function updateHomepageFeaturedVideo(
     'featured_video.update',
     'settings',
     HOMEPAGE_FEATURED_VIDEO_KEY,
-    next.enabled && next.youtube_id
-      ? `Enabled YouTube video (${next.youtube_id})`
-      : next.youtube_id
-        ? `Disabled YouTube video (${next.youtube_id})`
+    persisted.enabled && persisted.youtube_id
+      ? `Enabled YouTube video (${persisted.youtube_id})`
+      : persisted.youtube_id
+        ? `Disabled YouTube video (${persisted.youtube_id})`
         : 'Cleared homepage featured video',
   );
 
-  return {ok: true, video: next};
+  return {
+    ok: true,
+    video: {
+      ...persisted,
+      thumbnail_url: thumbMedia ? thumbMedia.url : null,
+      thumbnail_media: thumbMedia,
+    },
+  };
 }
 
 export const HERO_FEATURED_MEDIA_KEY = 'hero_featured_media_ids';
@@ -738,7 +677,145 @@ export async function updateHeroFeaturedMedia(
   return validMedia;
 }
 
-export const ABOUT_PAGE_CONTENT_KEY = 'about_page_content';
+export const FEATURED_WORKS_SLIDESHOW_KEY = 'featured_works_slideshow';
+const MAX_FEATURED_WORKS_SLIDES = 30;
+
+function parseStoredFeaturedWorksEntries(raw: string | null | undefined): FeaturedWorksSlideInput[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const seen = new Set<string>();
+    const out: FeaturedWorksSlideInput[] = [];
+    for (const item of parsed) {
+      if (!item || typeof item !== 'object') continue;
+      const obj = item as Record<string, unknown>;
+      const mediaId = typeof obj.mediaId === 'string' ? obj.mediaId.trim() : '';
+      if (!mediaId || seen.has(mediaId)) continue;
+      seen.add(mediaId);
+      out.push({
+        mediaId,
+        title: typeof obj.title === 'string' ? obj.title.trim().slice(0, 120) : '',
+        caption: typeof obj.caption === 'string' ? obj.caption.trim().slice(0, 240) : '',
+        enabled: obj.enabled !== false,
+      });
+      if (out.length >= MAX_FEATURED_WORKS_SLIDES) break;
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+export async function getFeaturedWorksSlides(
+  db: CmsD1Database,
+  includeDisabled = false,
+): Promise<FeaturedWorksSlideItem[]> {
+  const row = await db
+    .prepare('SELECT value FROM settings WHERE key = ?')
+    .bind(FEATURED_WORKS_SLIDESHOW_KEY)
+    .first<{value: string}>();
+  const entries = parseStoredFeaturedWorksEntries(row?.value);
+  if (entries.length === 0) return [];
+
+  const filteredEntries = includeDisabled ? entries : entries.filter((e) => e.enabled !== false);
+  if (filteredEntries.length === 0) return [];
+
+  const ids = filteredEntries.map((e) => e.mediaId);
+  const ph = ids.map(() => '?').join(', ');
+  const rows = await db
+    .prepare(`SELECT * FROM media WHERE id IN (${ph})`)
+    .bind(...ids)
+    .all<RawMediaRow>();
+  const byId = new Map<string, MediaRecord>();
+  for (const r of rows.results) {
+    byId.set(r.id, mapMediaRow(r));
+  }
+
+  return filteredEntries
+    .map((entry): FeaturedWorksSlideItem | null => {
+      const media = byId.get(entry.mediaId);
+      if (!media) return null;
+      return {
+        mediaId: media.id,
+        url: media.url,
+        alt_text: media.alt_text || entry.title || media.filename || 'Featured work photograph',
+        title: entry.title ?? '',
+        caption: entry.caption ?? '',
+        enabled: entry.enabled !== false,
+        width: media.width,
+        height: media.height,
+      };
+    })
+    .filter((item): item is FeaturedWorksSlideItem => Boolean(item));
+}
+
+export async function updateFeaturedWorksSlides(
+  db: CmsD1Database,
+  rawSlides: FeaturedWorksSlideInput[],
+  administrator: string,
+): Promise<FeaturedWorksSlideItem[]> {
+  const seen = new Set<string>();
+  const requested: Array<{mediaId: string; title: string; caption: string; enabled: boolean}> = [];
+  for (const slide of rawSlides) {
+    if (!slide || typeof slide !== 'object') continue;
+    const mediaId = typeof slide.mediaId === 'string' ? slide.mediaId.trim() : '';
+    if (!mediaId || seen.has(mediaId)) continue;
+    seen.add(mediaId);
+    requested.push({
+      mediaId,
+      title: typeof slide.title === 'string' ? slide.title.trim().slice(0, 120) : '',
+      caption: typeof slide.caption === 'string' ? slide.caption.trim().slice(0, 240) : '',
+      enabled: slide.enabled !== false,
+    });
+    if (requested.length >= MAX_FEATURED_WORKS_SLIDES) break;
+  }
+
+  let validIds = new Set<string>();
+  if (requested.length > 0) {
+    const ids = requested.map((r) => r.mediaId);
+    const ph = ids.map(() => '?').join(', ');
+    const rows = await db
+      .prepare(`SELECT id FROM media WHERE id IN (${ph})`)
+      .bind(...ids)
+      .all<{id: string}>();
+    validIds = new Set(rows.results.map((r) => r.id));
+  }
+
+  const persisted = requested.filter((r) => validIds.has(r.mediaId));
+  const now = new Date().toISOString();
+  await db
+    .prepare(
+      `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    )
+    .bind(FEATURED_WORKS_SLIDESHOW_KEY, JSON.stringify(persisted), now)
+    .run();
+
+  const enabledCount = persisted.filter((s) => s.enabled).length;
+  await recordAuditLog(
+    db,
+    administrator,
+    'featured_works.update',
+    'settings',
+    FEATURED_WORKS_SLIDESHOW_KEY,
+    `${enabledCount} visible / ${persisted.length} total slideshow slide${persisted.length === 1 ? '' : 's'}`,
+  );
+
+  return getFeaturedWorksSlides(db, true);
+}
+
+export const HOMEPAGE_CONTENT_KEY = 'homepage_content';
+
+const ALLOWED_IMAGE_POSITIONS: ReadonlySet<ImageObjectPosition> = new Set([
+  'center',
+  'top',
+  'bottom',
+  'left',
+  'right',
+  'center 20%',
+  'center 28%',
+]);
 
 function sanitizeTextField(val: unknown, fallback: string, maxLen: number): string {
   if (typeof val !== 'string') return fallback;
@@ -749,7 +826,7 @@ function sanitizeTextField(val: unknown, fallback: string, maxLen: number): stri
 function sanitizeCtaHref(val: unknown, fallback: string): string {
   if (typeof val !== 'string') return fallback;
   const trimmed = val.trim();
-  if (!trimmed) return fallback;
+  if (!trimmed) return '';
   if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
     return trimmed.slice(0, 200);
   }
@@ -766,233 +843,573 @@ function sanitizeNullableId(val: unknown): string | null {
   return trimmed.length > 0 ? trimmed.slice(0, 128) : null;
 }
 
-async function readRawAboutInput(db: CmsD1Database): Promise<AboutPageInput> {
+function sanitizeImagePosition(val: unknown, fallback: ImageObjectPosition): ImageObjectPosition {
+  if (typeof val === 'string' && ALLOWED_IMAGE_POSITIONS.has(val as ImageObjectPosition)) {
+    return val as ImageObjectPosition;
+  }
+  return fallback;
+}
+
+function sanitizeImageSlotInput(
+  raw: unknown,
+  fallback: HomepageImageSlotInput,
+): HomepageImageSlotInput {
+  if (!raw || typeof raw !== 'object') {
+    return {...fallback};
+  }
+  const obj = raw as Record<string, unknown>;
+  const mediaId = 'media_id' in obj ? sanitizeNullableId(obj.media_id) : fallback.media_id;
+  const altText = 'alt_text' in obj ? sanitizeTextField(obj.alt_text, fallback.alt_text, 240) : fallback.alt_text;
+  const position = sanitizeImagePosition(obj.position, fallback.position);
+  const removed = typeof obj.removed === 'boolean' ? obj.removed : Boolean(fallback.removed) && !mediaId;
+  return {
+    media_id: mediaId,
+    alt_text: altText,
+    position,
+    removed: mediaId ? false : removed,
+  };
+}
+
+function sanitizeStrengthItems(
+  raw: unknown,
+  fallback: HomepageStrengthItem[],
+): HomepageStrengthItem[] {
+  if (!Array.isArray(raw)) return fallback.map((s) => ({...s}));
+  const out: HomepageStrengthItem[] = [];
+  for (let i = 0; i < Math.min(raw.length, 6); i += 1) {
+    const item = raw[i];
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const title = sanitizeTextField(obj.title, '', 120);
+    const description = sanitizeTextField(obj.description, '', 360);
+    if (!title && !description) continue;
+    out.push({
+      id: sanitizeTextField(obj.id, `strength-${i + 1}`, 80) || `strength-${i + 1}`,
+      number: String(i + 1).padStart(2, '0'),
+      title,
+      description,
+    });
+  }
+  return out;
+}
+
+function sanitizeServiceItemsInput(
+  raw: unknown,
+  fallback: HomepageServiceItemInput[],
+): HomepageServiceItemInput[] {
+  if (!Array.isArray(raw)) return fallback.map((item) => ({...item, image: {...item.image}}));
+  const catalogBySlug = new Map(SERVICES_CATALOG.map((s) => [s.slug, s]));
+  const seen = new Set<string>();
+  const out: HomepageServiceItemInput[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const slug = typeof obj.slug === 'string' ? obj.slug.trim() : '';
+    const srv = catalogBySlug.get(slug);
+    if (!srv || seen.has(slug)) continue;
+    seen.add(slug);
+    out.push({
+      slug,
+      enabled: obj.enabled !== false,
+      description_override: sanitizeTextField(obj.description_override, '', 360),
+      image: sanitizeImageSlotInput(obj.image, {
+        media_id: null,
+        alt_text: srv.imageAlt,
+        position: 'center',
+        removed: false,
+      }),
+    });
+  }
+  return out;
+}
+
+function sanitizePostIdList(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const id of raw) {
+    if (typeof id !== 'string') continue;
+    const trimmed = id.trim().slice(0, 128);
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    out.push(trimmed);
+    if (out.length >= 12) break;
+  }
+  return out;
+}
+
+function cloneDefaultHomepageInput(): HomepageContentInput {
+  return {
+    hero: {...DEFAULT_HOMEPAGE_INPUT.hero},
+    intro: {
+      ...DEFAULT_HOMEPAGE_INPUT.intro,
+      primary_image: {...DEFAULT_HOMEPAGE_INPUT.intro.primary_image},
+      background_image: {...DEFAULT_HOMEPAGE_INPUT.intro.background_image},
+    },
+    vision: {
+      ...DEFAULT_HOMEPAGE_INPUT.vision,
+      collage: DEFAULT_HOMEPAGE_INPUT.vision.collage.map((slot) => ({...slot})),
+    },
+    why_us: {
+      ...DEFAULT_HOMEPAGE_INPUT.why_us,
+      strengths: DEFAULT_HOMEPAGE_INPUT.why_us.strengths.map((s) => ({...s})),
+      collage: DEFAULT_HOMEPAGE_INPUT.why_us.collage.map((slot) => ({...slot})),
+    },
+    services: {
+      ...DEFAULT_HOMEPAGE_INPUT.services,
+      items: DEFAULT_HOMEPAGE_INPUT.services.items.map((item) => ({
+        ...item,
+        image: {...item.image},
+      })),
+    },
+    featured_works: {
+      ...DEFAULT_HOMEPAGE_INPUT.featured_works,
+      post_ids: [...DEFAULT_HOMEPAGE_INPUT.featured_works.post_ids],
+    },
+  };
+}
+
+function normalizeHomepageInput(
+  parsed: Record<string, unknown>,
+  base: HomepageContentInput,
+): HomepageContentInput {
+  const heroObj =
+    parsed.hero && typeof parsed.hero === 'object'
+      ? (parsed.hero as Record<string, unknown>)
+      : {};
+  const introObj =
+    parsed.intro && typeof parsed.intro === 'object'
+      ? (parsed.intro as Record<string, unknown>)
+      : {};
+  const visionObj =
+    parsed.vision && typeof parsed.vision === 'object'
+      ? (parsed.vision as Record<string, unknown>)
+      : {};
+  const whyUsObj =
+    parsed.why_us && typeof parsed.why_us === 'object'
+      ? (parsed.why_us as Record<string, unknown>)
+      : {};
+  const servicesObj =
+    parsed.services && typeof parsed.services === 'object'
+      ? (parsed.services as Record<string, unknown>)
+      : {};
+  const fwObj =
+    parsed.featured_works && typeof parsed.featured_works === 'object'
+      ? (parsed.featured_works as Record<string, unknown>)
+      : {};
+
+  const normalizeCollage = (
+    raw: unknown,
+    fallback: HomepageImageSlotInput[],
+    maxItems: number,
+  ): HomepageImageSlotInput[] => {
+    if (!Array.isArray(raw)) return fallback.map((s) => ({...s}));
+    const count = Math.min(Math.max(raw.length, 0), maxItems);
+    const out: HomepageImageSlotInput[] = [];
+    for (let i = 0; i < count; i += 1) {
+      const fb = fallback[i] ?? {
+        media_id: null,
+        alt_text: '',
+        position: 'center' as ImageObjectPosition,
+        removed: false,
+      };
+      out.push(sanitizeImageSlotInput(raw[i], fb));
+    }
+    return out;
+  };
+
+  return {
+    hero: {
+      headline_line_1:
+        'headline_line_1' in heroObj
+          ? sanitizeTextField(heroObj.headline_line_1, base.hero.headline_line_1, 80)
+          : base.hero.headline_line_1,
+      headline_line_2:
+        'headline_line_2' in heroObj
+          ? sanitizeTextField(heroObj.headline_line_2, base.hero.headline_line_2, 80)
+          : base.hero.headline_line_2,
+      description:
+        'description' in heroObj
+          ? sanitizeTextField(heroObj.description, base.hero.description, 400)
+          : base.hero.description,
+      primary_cta_label:
+        'primary_cta_label' in heroObj
+          ? sanitizeTextField(heroObj.primary_cta_label, base.hero.primary_cta_label, 60)
+          : base.hero.primary_cta_label,
+      primary_cta_href:
+        'primary_cta_href' in heroObj
+          ? sanitizeCtaHref(heroObj.primary_cta_href, base.hero.primary_cta_href) ||
+            base.hero.primary_cta_href
+          : base.hero.primary_cta_href,
+      secondary_cta_label:
+        'secondary_cta_label' in heroObj
+          ? sanitizeTextField(heroObj.secondary_cta_label, base.hero.secondary_cta_label, 60)
+          : base.hero.secondary_cta_label,
+      secondary_cta_href:
+        'secondary_cta_href' in heroObj
+          ? sanitizeCtaHref(heroObj.secondary_cta_href, base.hero.secondary_cta_href) ||
+            base.hero.secondary_cta_href
+          : base.hero.secondary_cta_href,
+    },
+    intro: {
+      eyebrow:
+        'eyebrow' in introObj
+          ? sanitizeTextField(introObj.eyebrow, base.intro.eyebrow, 120)
+          : base.intro.eyebrow,
+      heading:
+        'heading' in introObj
+          ? sanitizeTextField(introObj.heading, base.intro.heading, 120)
+          : base.intro.heading,
+      description:
+        'description' in introObj
+          ? sanitizeTextField(introObj.description, base.intro.description, 1500)
+          : base.intro.description,
+      supporting_text:
+        'supporting_text' in introObj
+          ? sanitizeTextField(introObj.supporting_text, base.intro.supporting_text, 1500)
+          : base.intro.supporting_text,
+      motto:
+        'motto' in introObj
+          ? sanitizeTextField(introObj.motto, base.intro.motto, 240)
+          : base.intro.motto,
+      cta_label:
+        'cta_label' in introObj
+          ? sanitizeTextField(introObj.cta_label, base.intro.cta_label, 80)
+          : base.intro.cta_label,
+      cta_href:
+        'cta_href' in introObj
+          ? sanitizeCtaHref(introObj.cta_href, '')
+          : base.intro.cta_href,
+      primary_image:
+        'primary_image' in introObj
+          ? sanitizeImageSlotInput(introObj.primary_image, base.intro.primary_image)
+          : {...base.intro.primary_image},
+      background_image:
+        'background_image' in introObj
+          ? sanitizeImageSlotInput(introObj.background_image, base.intro.background_image)
+          : {...base.intro.background_image},
+    },
+    vision: {
+      heading:
+        'heading' in visionObj
+          ? sanitizeTextField(visionObj.heading, base.vision.heading, 120)
+          : base.vision.heading,
+      description:
+        'description' in visionObj
+          ? sanitizeTextField(visionObj.description, base.vision.description, 1500)
+          : base.vision.description,
+      supporting_text:
+        'supporting_text' in visionObj
+          ? sanitizeTextField(visionObj.supporting_text, base.vision.supporting_text, 1500)
+          : base.vision.supporting_text,
+      collage:
+        'collage' in visionObj
+          ? normalizeCollage(visionObj.collage, base.vision.collage, 6)
+          : base.vision.collage.map((s) => ({...s})),
+    },
+    why_us: {
+      heading:
+        'heading' in whyUsObj
+          ? sanitizeTextField(whyUsObj.heading, base.why_us.heading, 120)
+          : base.why_us.heading,
+      description:
+        'description' in whyUsObj
+          ? sanitizeTextField(whyUsObj.description, base.why_us.description, 1500)
+          : base.why_us.description,
+      strengths:
+        'strengths' in whyUsObj
+          ? sanitizeStrengthItems(whyUsObj.strengths, base.why_us.strengths)
+          : base.why_us.strengths.map((s) => ({...s})),
+      collage:
+        'collage' in whyUsObj
+          ? normalizeCollage(whyUsObj.collage, base.why_us.collage, 6)
+          : base.why_us.collage.map((s) => ({...s})),
+    },
+    services: {
+      enabled:
+        typeof servicesObj.enabled === 'boolean' ? servicesObj.enabled : base.services.enabled,
+      eyebrow:
+        'eyebrow' in servicesObj
+          ? sanitizeTextField(servicesObj.eyebrow, base.services.eyebrow, 120)
+          : base.services.eyebrow,
+      heading:
+        'heading' in servicesObj
+          ? sanitizeTextField(servicesObj.heading, base.services.heading, 120)
+          : base.services.heading,
+      description:
+        'description' in servicesObj
+          ? sanitizeTextField(servicesObj.description, base.services.description, 600)
+          : base.services.description,
+      items:
+        'items' in servicesObj
+          ? sanitizeServiceItemsInput(servicesObj.items, base.services.items)
+          : base.services.items.map((item) => ({...item, image: {...item.image}})),
+    },
+    featured_works: {
+      enabled:
+        typeof fwObj.enabled === 'boolean' ? fwObj.enabled : base.featured_works.enabled,
+      eyebrow:
+        'eyebrow' in fwObj
+          ? sanitizeTextField(fwObj.eyebrow, base.featured_works.eyebrow, 120)
+          : base.featured_works.eyebrow,
+      heading:
+        'heading' in fwObj
+          ? sanitizeTextField(fwObj.heading, base.featured_works.heading, 120)
+          : base.featured_works.heading,
+      description:
+        'description' in fwObj
+          ? sanitizeTextField(fwObj.description, base.featured_works.description, 600)
+          : base.featured_works.description,
+      view_all_label:
+        'view_all_label' in fwObj
+          ? sanitizeTextField(fwObj.view_all_label, base.featured_works.view_all_label, 80)
+          : base.featured_works.view_all_label,
+      post_ids:
+        'post_ids' in fwObj
+          ? sanitizePostIdList(fwObj.post_ids)
+          : [...base.featured_works.post_ids],
+    },
+  };
+}
+
+async function readRawHomepageInput(db: CmsD1Database): Promise<HomepageContentInput> {
   const row = await db
     .prepare('SELECT value FROM settings WHERE key = ?')
-    .bind(ABOUT_PAGE_CONTENT_KEY)
+    .bind(HOMEPAGE_CONTENT_KEY)
     .first<{value: string}>();
 
-  if (!row?.value) return {...DEFAULT_ABOUT_INPUT};
+  const defaults = cloneDefaultHomepageInput();
+  if (!row?.value) return defaults;
 
   try {
     const parsed = JSON.parse(row.value) as Record<string, unknown>;
-    return {
-      intro_eyebrow: sanitizeTextField(parsed.intro_eyebrow, DEFAULT_ABOUT_INPUT.intro_eyebrow, 160),
-      intro_heading: sanitizeTextField(parsed.intro_heading, DEFAULT_ABOUT_INPUT.intro_heading, 220),
-      intro_description: sanitizeTextField(
-        parsed.intro_description,
-        DEFAULT_ABOUT_INPUT.intro_description,
-        2500,
-      ),
-      intro_image_id: sanitizeNullableId(parsed.intro_image_id),
-      motto_eyebrow: sanitizeTextField(parsed.motto_eyebrow, DEFAULT_ABOUT_INPUT.motto_eyebrow, 160),
-      motto_heading: sanitizeTextField(parsed.motto_heading, DEFAULT_ABOUT_INPUT.motto_heading, 220),
-      motto_description: sanitizeTextField(
-        parsed.motto_description,
-        DEFAULT_ABOUT_INPUT.motto_description,
-        2500,
-      ),
-      founder_eyebrow: sanitizeTextField(
-        parsed.founder_eyebrow,
-        DEFAULT_ABOUT_INPUT.founder_eyebrow,
-        160,
-      ),
-      founder_heading: sanitizeTextField(
-        parsed.founder_heading,
-        DEFAULT_ABOUT_INPUT.founder_heading,
-        220,
-      ),
-      founder_name: sanitizeTextField(parsed.founder_name, DEFAULT_ABOUT_INPUT.founder_name, 140),
-      founder_role: sanitizeTextField(parsed.founder_role, DEFAULT_ABOUT_INPUT.founder_role, 180),
-      founder_bio: sanitizeTextField(parsed.founder_bio, DEFAULT_ABOUT_INPUT.founder_bio, 4000),
-      founder_image_id: sanitizeNullableId(parsed.founder_image_id),
-      team_eyebrow: sanitizeTextField(parsed.team_eyebrow, DEFAULT_ABOUT_INPUT.team_eyebrow, 160),
-      team_heading: sanitizeTextField(parsed.team_heading, DEFAULT_ABOUT_INPUT.team_heading, 220),
-      team_description: sanitizeTextField(
-        parsed.team_description,
-        DEFAULT_ABOUT_INPUT.team_description,
-        2500,
-      ),
-      team_image_id: sanitizeNullableId(parsed.team_image_id),
-      closing_heading: sanitizeTextField(
-        parsed.closing_heading,
-        DEFAULT_ABOUT_INPUT.closing_heading,
-        220,
-      ),
-      closing_description: sanitizeTextField(
-        parsed.closing_description,
-        DEFAULT_ABOUT_INPUT.closing_description,
-        2000,
-      ),
-      closing_cta_label: sanitizeTextField(
-        parsed.closing_cta_label,
-        DEFAULT_ABOUT_INPUT.closing_cta_label,
-        100,
-      ),
-      closing_cta_href: sanitizeCtaHref(
-        parsed.closing_cta_href,
-        DEFAULT_ABOUT_INPUT.closing_cta_href,
-      ),
-    };
+    return normalizeHomepageInput(parsed, defaults);
   } catch {
-    return {...DEFAULT_ABOUT_INPUT};
+    return defaults;
   }
 }
 
-async function hydrateAboutContent(
-  db: CmsD1Database,
-  input: AboutPageInput,
-): Promise<AboutPageContent> {
-  const ids = [input.intro_image_id, input.founder_image_id, input.team_image_id].filter(
-    (id): id is string => Boolean(id),
-  );
-  const uniqueIds = Array.from(new Set(ids));
-  const byId = new Map<string, MediaRecord>();
-
-  if (uniqueIds.length > 0) {
-    const placeholders = uniqueIds.map(() => '?').join(', ');
-    const rows = await db
-      .prepare(`SELECT * FROM media WHERE id IN (${placeholders})`)
-      .bind(...uniqueIds)
-      .all<RawMediaRow>();
-    for (const row of rows.results) {
-      byId.set(row.id, mapMediaRow(row));
-    }
+function hydrateImageSlot(
+  slot: HomepageImageSlotInput,
+  byId: Map<string, MediaRecord>,
+  fallback?: {url: string; alt_text: string; position: ImageObjectPosition},
+): HomepageImageSlot {
+  const media = slot.media_id ? byId.get(slot.media_id) ?? null : null;
+  if (media) {
+    return {
+      media_id: media.id,
+      alt_text: slot.alt_text || media.alt_text || fallback?.alt_text || '',
+      position: slot.position || fallback?.position || 'center',
+      removed: false,
+      media,
+      url: media.url,
+      is_default: false,
+    };
   }
-
-  const intro_image = input.intro_image_id ? byId.get(input.intro_image_id) ?? null : null;
-  const founder_image = input.founder_image_id ? byId.get(input.founder_image_id) ?? null : null;
-  const team_image = input.team_image_id ? byId.get(input.team_image_id) ?? null : null;
-
+  if (slot.removed) {
+    return {
+      media_id: null,
+      alt_text: slot.alt_text || '',
+      position: slot.position || fallback?.position || 'center',
+      removed: true,
+      media: null,
+      url: null,
+      is_default: false,
+    };
+  }
   return {
-    ...input,
-    intro_image_id: intro_image ? intro_image.id : null,
-    founder_image_id: founder_image ? founder_image.id : null,
-    team_image_id: team_image ? team_image.id : null,
-    intro_image,
-    founder_image,
-    team_image,
+    media_id: null,
+    alt_text: slot.alt_text || fallback?.alt_text || '',
+    position: slot.position || fallback?.position || 'center',
+    removed: false,
+    media: null,
+    url: fallback?.url ?? null,
+    is_default: Boolean(fallback?.url),
   };
 }
 
-export async function getAboutPageContent(db: CmsD1Database): Promise<AboutPageContent> {
-  const raw = await readRawAboutInput(db);
-  return hydrateAboutContent(db, raw);
+async function hydrateHomepageContent(
+  db: CmsD1Database,
+  input: HomepageContentInput,
+): Promise<HomepageContent> {
+  const mediaIds: Array<string | null> = [
+    input.intro.primary_image.media_id,
+    input.intro.background_image.media_id,
+    ...input.vision.collage.map((s) => s.media_id),
+    ...input.why_us.collage.map((s) => s.media_id),
+    ...input.services.items.map((item) => item.image.media_id),
+  ];
+
+  const [byId, heroMedia, featuredVideo] = await Promise.all([
+    hydrateMediaByIdMap(db, mediaIds),
+    getHeroFeaturedMedia(db),
+    getHomepageFeaturedVideo(db),
+  ]);
+
+  const catalogBySlug = new Map(SERVICES_CATALOG.map((s) => [s.slug, s]));
+  const hydratedServices: HomepageServiceItem[] = input.services.items
+    .map((item) => {
+      const srv = catalogBySlug.get(item.slug);
+      if (!srv) return null;
+      return {
+        slug: item.slug,
+        enabled: item.enabled,
+        description_override: item.description_override,
+        title: srv.title,
+        short_title: srv.shortTitle,
+        default_description: srv.summary,
+        resolved_description: item.description_override || srv.summary,
+        image: hydrateImageSlot(item.image, byId, {
+          url: srv.image,
+          alt_text: srv.imageAlt,
+          position: 'center',
+        }),
+      };
+    })
+    .filter((item): item is HomepageServiceItem => Boolean(item));
+
+  let featuredPosts: PostRecord[] = [];
+  if (input.featured_works.post_ids.length > 0) {
+    const placeholders = input.featured_works.post_ids.map(() => '?').join(', ');
+    const postRows = await db
+      .prepare(
+        `SELECT * FROM posts WHERE id IN (${placeholders}) AND status = 'published'`,
+      )
+      .bind(...input.featured_works.post_ids)
+      .all<RawPostRow>();
+    const hydrated = await hydratePosts(db, postRows.results);
+    const postById = new Map(hydrated.map((p) => [p.id, p]));
+    featuredPosts = input.featured_works.post_ids
+      .map((id) => postById.get(id))
+      .filter((p): p is PostRecord => Boolean(p));
+  }
+
+  return {
+    hero: {...input.hero},
+    hero_media: heroMedia,
+    featured_video: featuredVideo,
+    intro: {
+      ...input.intro,
+      primary_image: hydrateImageSlot(
+        input.intro.primary_image,
+        byId,
+        DEFAULT_HOMEPAGE_IMAGE_FALLBACKS.intro_primary,
+      ),
+      background_image: hydrateImageSlot(
+        input.intro.background_image,
+        byId,
+        DEFAULT_HOMEPAGE_IMAGE_FALLBACKS.intro_background,
+      ),
+    },
+    vision: {
+      ...input.vision,
+      collage: input.vision.collage.map((slot, idx) =>
+        hydrateImageSlot(slot, byId, DEFAULT_HOMEPAGE_IMAGE_FALLBACKS.vision_collage[idx]),
+      ),
+    },
+    why_us: {
+      ...input.why_us,
+      strengths: input.why_us.strengths.map((s) => ({...s})),
+      collage: input.why_us.collage.map((slot, idx) =>
+        hydrateImageSlot(slot, byId, DEFAULT_HOMEPAGE_IMAGE_FALLBACKS.why_us_collage[idx]),
+      ),
+    },
+    services: {
+      ...input.services,
+      items: hydratedServices,
+    },
+    featured_works: {
+      ...input.featured_works,
+      post_ids: featuredPosts.map((p) => p.id),
+      posts: featuredPosts,
+    },
+  };
 }
 
-export async function updateAboutPageContent(
+export async function getHomepageContent(db: CmsD1Database): Promise<HomepageContent> {
+  const raw = await readRawHomepageInput(db);
+  return hydrateHomepageContent(db, raw);
+}
+
+export async function updateHomepageContent(
   db: CmsD1Database,
   patch: Record<string, unknown>,
   administrator: string,
-): Promise<AboutPageContent> {
-  const current = await readRawAboutInput(db);
+): Promise<HomepageContent> {
+  const current = await readRawHomepageInput(db);
+  const next = normalizeHomepageInput(patch, current);
+  const hydrated = await hydrateHomepageContent(db, next);
 
-  const next: AboutPageInput = {
-    intro_eyebrow:
-      'intro_eyebrow' in patch
-        ? sanitizeTextField(patch.intro_eyebrow, current.intro_eyebrow, 160)
-        : current.intro_eyebrow,
-    intro_heading:
-      'intro_heading' in patch
-        ? sanitizeTextField(patch.intro_heading, current.intro_heading, 220)
-        : current.intro_heading,
-    intro_description:
-      'intro_description' in patch
-        ? sanitizeTextField(patch.intro_description, current.intro_description, 2500)
-        : current.intro_description,
-    intro_image_id:
-      'intro_image_id' in patch ? sanitizeNullableId(patch.intro_image_id) : current.intro_image_id,
-    motto_eyebrow:
-      'motto_eyebrow' in patch
-        ? sanitizeTextField(patch.motto_eyebrow, current.motto_eyebrow, 160)
-        : current.motto_eyebrow,
-    motto_heading:
-      'motto_heading' in patch
-        ? sanitizeTextField(patch.motto_heading, current.motto_heading, 220)
-        : current.motto_heading,
-    motto_description:
-      'motto_description' in patch
-        ? sanitizeTextField(patch.motto_description, current.motto_description, 2500)
-        : current.motto_description,
-    founder_eyebrow:
-      'founder_eyebrow' in patch
-        ? sanitizeTextField(patch.founder_eyebrow, current.founder_eyebrow, 160)
-        : current.founder_eyebrow,
-    founder_heading:
-      'founder_heading' in patch
-        ? sanitizeTextField(patch.founder_heading, current.founder_heading, 220)
-        : current.founder_heading,
-    founder_name:
-      'founder_name' in patch
-        ? sanitizeTextField(patch.founder_name, current.founder_name, 140)
-        : current.founder_name,
-    founder_role:
-      'founder_role' in patch
-        ? sanitizeTextField(patch.founder_role, current.founder_role, 180)
-        : current.founder_role,
-    founder_bio:
-      'founder_bio' in patch
-        ? sanitizeTextField(patch.founder_bio, current.founder_bio, 4000)
-        : current.founder_bio,
-    founder_image_id:
-      'founder_image_id' in patch
-        ? sanitizeNullableId(patch.founder_image_id)
-        : current.founder_image_id,
-    team_eyebrow:
-      'team_eyebrow' in patch
-        ? sanitizeTextField(patch.team_eyebrow, current.team_eyebrow, 160)
-        : current.team_eyebrow,
-    team_heading:
-      'team_heading' in patch
-        ? sanitizeTextField(patch.team_heading, current.team_heading, 220)
-        : current.team_heading,
-    team_description:
-      'team_description' in patch
-        ? sanitizeTextField(patch.team_description, current.team_description, 2500)
-        : current.team_description,
-    team_image_id:
-      'team_image_id' in patch ? sanitizeNullableId(patch.team_image_id) : current.team_image_id,
-    closing_heading:
-      'closing_heading' in patch
-        ? sanitizeTextField(patch.closing_heading, current.closing_heading, 220)
-        : current.closing_heading,
-    closing_description:
-      'closing_description' in patch
-        ? sanitizeTextField(patch.closing_description, current.closing_description, 2000)
-        : current.closing_description,
-    closing_cta_label:
-      'closing_cta_label' in patch
-        ? sanitizeTextField(patch.closing_cta_label, current.closing_cta_label, 100)
-        : current.closing_cta_label,
-    closing_cta_href:
-      'closing_cta_href' in patch
-        ? sanitizeCtaHref(patch.closing_cta_href, current.closing_cta_href)
-        : current.closing_cta_href,
-  };
-
-  const hydrated = await hydrateAboutContent(db, next);
-  const persisted: AboutPageInput = {
-    intro_eyebrow: hydrated.intro_eyebrow,
-    intro_heading: hydrated.intro_heading,
-    intro_description: hydrated.intro_description,
-    intro_image_id: hydrated.intro_image_id,
-    motto_eyebrow: hydrated.motto_eyebrow,
-    motto_heading: hydrated.motto_heading,
-    motto_description: hydrated.motto_description,
-    founder_eyebrow: hydrated.founder_eyebrow,
-    founder_heading: hydrated.founder_heading,
-    founder_name: hydrated.founder_name,
-    founder_role: hydrated.founder_role,
-    founder_bio: hydrated.founder_bio,
-    founder_image_id: hydrated.founder_image_id,
-    team_eyebrow: hydrated.team_eyebrow,
-    team_heading: hydrated.team_heading,
-    team_description: hydrated.team_description,
-    team_image_id: hydrated.team_image_id,
-    closing_heading: hydrated.closing_heading,
-    closing_description: hydrated.closing_description,
-    closing_cta_label: hydrated.closing_cta_label,
-    closing_cta_href: hydrated.closing_cta_href,
+  const persisted: HomepageContentInput = {
+    hero: {...hydrated.hero},
+    intro: {
+      eyebrow: hydrated.intro.eyebrow,
+      heading: hydrated.intro.heading,
+      description: hydrated.intro.description,
+      supporting_text: hydrated.intro.supporting_text,
+      motto: hydrated.intro.motto,
+      cta_label: hydrated.intro.cta_label,
+      cta_href: hydrated.intro.cta_href,
+      primary_image: {
+        media_id: hydrated.intro.primary_image.media_id,
+        alt_text: hydrated.intro.primary_image.alt_text,
+        position: hydrated.intro.primary_image.position,
+        removed: hydrated.intro.primary_image.removed,
+      },
+      background_image: {
+        media_id: hydrated.intro.background_image.media_id,
+        alt_text: hydrated.intro.background_image.alt_text,
+        position: hydrated.intro.background_image.position,
+        removed: hydrated.intro.background_image.removed,
+      },
+    },
+    vision: {
+      heading: hydrated.vision.heading,
+      description: hydrated.vision.description,
+      supporting_text: hydrated.vision.supporting_text,
+      collage: hydrated.vision.collage.map((slot) => ({
+        media_id: slot.media_id,
+        alt_text: slot.alt_text,
+        position: slot.position,
+        removed: slot.removed,
+      })),
+    },
+    why_us: {
+      heading: hydrated.why_us.heading,
+      description: hydrated.why_us.description,
+      strengths: hydrated.why_us.strengths.map((s) => ({...s})),
+      collage: hydrated.why_us.collage.map((slot) => ({
+        media_id: slot.media_id,
+        alt_text: slot.alt_text,
+        position: slot.position,
+        removed: slot.removed,
+      })),
+    },
+    services: {
+      enabled: hydrated.services.enabled,
+      eyebrow: hydrated.services.eyebrow,
+      heading: hydrated.services.heading,
+      description: hydrated.services.description,
+      items: hydrated.services.items.map((item) => ({
+        slug: item.slug,
+        enabled: item.enabled,
+        description_override: item.description_override,
+        image: {
+          media_id: item.image.media_id,
+          alt_text: item.image.alt_text,
+          position: item.image.position,
+          removed: item.image.removed,
+        },
+      })),
+    },
+    featured_works: {
+      enabled: hydrated.featured_works.enabled,
+      eyebrow: hydrated.featured_works.eyebrow,
+      heading: hydrated.featured_works.heading,
+      description: hydrated.featured_works.description,
+      view_all_label: hydrated.featured_works.view_all_label,
+      post_ids: hydrated.featured_works.post_ids,
+    },
   };
 
   await db
@@ -1000,16 +1417,16 @@ export async function updateAboutPageContent(
       `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
     )
-    .bind(ABOUT_PAGE_CONTENT_KEY, JSON.stringify(persisted), new Date().toISOString())
+    .bind(HOMEPAGE_CONTENT_KEY, JSON.stringify(persisted), new Date().toISOString())
     .run();
 
   await recordAuditLog(
     db,
     administrator,
-    'about_page.update',
+    'homepage.update',
     'settings',
-    ABOUT_PAGE_CONTENT_KEY,
-    'Updated About page copy and media selections',
+    HOMEPAGE_CONTENT_KEY,
+    'Updated homepage content, layout selections, and imagery',
   );
 
   return hydrated;
@@ -1814,15 +2231,6 @@ export async function getDashboardStats(db: CmsD1Database): Promise<DashboardSta
   const mediaCount = await db
     .prepare('SELECT COUNT(*) as total FROM media')
     .first<{total: number}>();
-  const projectCounts = await db
-    .prepare(
-      `SELECT
-        COUNT(*) as total,
-        SUM(CASE WHEN status = 'published' THEN 1 ELSE 0 END) as published,
-        SUM(CASE WHEN is_featured = 1 AND status = 'published' THEN 1 ELSE 0 END) as featured
-       FROM portfolio_projects`,
-    )
-    .first<{total: number; published: number; featured: number}>();
 
   const recentEditedRows = await db
     .prepare('SELECT * FROM posts ORDER BY updated_at DESC LIMIT 5')
@@ -1847,9 +2255,6 @@ export async function getDashboardStats(db: CmsD1Database): Promise<DashboardSta
     archivedArticles: Number(counts?.archived ?? 0),
     totalCategories: Number(catCount?.total ?? 0),
     totalMedia: Number(mediaCount?.total ?? 0),
-    totalProjects: Number(projectCounts?.total ?? 0),
-    publishedProjects: Number(projectCounts?.published ?? 0),
-    featuredProjects: Number(projectCounts?.featured ?? 0),
     recentlyEdited,
     recentlyPublished,
   };
@@ -2118,22 +2523,21 @@ export async function deleteMedia(
       .run();
   }
 
-  await env.DB.prepare('UPDATE portfolio_projects SET featured_image_id = NULL WHERE featured_image_id = ?')
-    .bind(id)
-    .run();
-  await env.DB.prepare('UPDATE portfolio_projects SET video_poster_id = NULL WHERE video_poster_id = ?')
-    .bind(id)
-    .run();
-  const projectsWithGallery = await env.DB.prepare(
-    `SELECT id, gallery_json FROM portfolio_projects WHERE gallery_json LIKE ?`,
-  )
-    .bind(`%${id}%`)
-    .all<{id: string; gallery_json: string}>();
-  for (const row of projectsWithGallery.results) {
-    const filtered = parseJsonArrayStrings(row.gallery_json).filter((gid) => gid !== id);
-    await env.DB.prepare('UPDATE portfolio_projects SET gallery_json = ? WHERE id = ?')
-      .bind(JSON.stringify(filtered), row.id)
-      .run();
+  // Strip deleted media id from Featured Works slideshow setting
+  const fwRow = await env.DB.prepare('SELECT value FROM settings WHERE key = ?')
+    .bind(FEATURED_WORKS_SLIDESHOW_KEY)
+    .first<{value: string}>();
+  if (fwRow?.value) {
+    const fwEntries = parseStoredFeaturedWorksEntries(fwRow.value);
+    if (fwEntries.some((entry) => entry.mediaId === id)) {
+      const nextEntries = fwEntries.filter((entry) => entry.mediaId !== id);
+      await env.DB.prepare(
+        `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+      )
+        .bind(FEATURED_WORKS_SLIDESHOW_KEY, JSON.stringify(nextEntries), new Date().toISOString())
+        .run();
+    }
   }
 
   // Remove deleted media id from homepage hero featured selection
@@ -2148,24 +2552,66 @@ export async function deleteMedia(
       .run();
   }
 
-  // Clear deleted media id from About page image slots
-  const aboutRaw = await readRawAboutInput(env.DB);
-  if (
-    aboutRaw.intro_image_id === id ||
-    aboutRaw.founder_image_id === id ||
-    aboutRaw.team_image_id === id
-  ) {
-    const nextAbout: AboutPageInput = {
-      ...aboutRaw,
-      intro_image_id: aboutRaw.intro_image_id === id ? null : aboutRaw.intro_image_id,
-      founder_image_id: aboutRaw.founder_image_id === id ? null : aboutRaw.founder_image_id,
-      team_image_id: aboutRaw.team_image_id === id ? null : aboutRaw.team_image_id,
-    };
+  // Clear deleted media id from homepage featured video thumbnail
+  const fvRow = await env.DB.prepare('SELECT value FROM settings WHERE key = ?')
+    .bind(HOMEPAGE_FEATURED_VIDEO_KEY)
+    .first<{value: string}>();
+  if (fvRow?.value) {
+    try {
+      const fvParsed = JSON.parse(fvRow.value) as Record<string, unknown>;
+      if (fvParsed.thumbnail_media_id === id) {
+        fvParsed.thumbnail_media_id = null;
+        await env.DB.prepare(
+          `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+           ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+        )
+          .bind(HOMEPAGE_FEATURED_VIDEO_KEY, JSON.stringify(fvParsed), new Date().toISOString())
+          .run();
+      }
+    } catch {
+      // Ignore malformed JSON
+    }
+  }
+
+  // Clear deleted media id from Homepage CMS image slots (setting removed: true so no stale image reappears)
+  const hpRaw = await readRawHomepageInput(env.DB);
+  let hpChanged = false;
+  const stripSlot = (slot: HomepageImageSlotInput): HomepageImageSlotInput => {
+    if (slot.media_id === id) {
+      hpChanged = true;
+      return {...slot, media_id: null, removed: true};
+    }
+    return slot;
+  };
+  const nextHp: HomepageContentInput = {
+    ...hpRaw,
+    intro: {
+      ...hpRaw.intro,
+      primary_image: stripSlot(hpRaw.intro.primary_image),
+      background_image: stripSlot(hpRaw.intro.background_image),
+    },
+    vision: {
+      ...hpRaw.vision,
+      collage: hpRaw.vision.collage.map(stripSlot),
+    },
+    why_us: {
+      ...hpRaw.why_us,
+      collage: hpRaw.why_us.collage.map(stripSlot),
+    },
+    services: {
+      ...hpRaw.services,
+      items: hpRaw.services.items.map((item) => ({
+        ...item,
+        image: stripSlot(item.image),
+      })),
+    },
+  };
+  if (hpChanged) {
     await env.DB.prepare(
       `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
     )
-      .bind(ABOUT_PAGE_CONTENT_KEY, JSON.stringify(nextAbout), new Date().toISOString())
+      .bind(HOMEPAGE_CONTENT_KEY, JSON.stringify(nextHp), new Date().toISOString())
       .run();
   }
 
@@ -2202,533 +2648,5 @@ export async function listIndexableSitemapPosts(
        ORDER BY COALESCE(published_at, created_at) DESC`,
     )
     .all<{slug: string; updated_at: string; published_at: string | null}>();
-  return res.results;
-}
-
-/* ---------- Portfolio Projects CMS ---------- */
-
-export interface UpsertPortfolioProjectInput {
-  title: string;
-  slug?: string;
-  category?: string;
-  client_name?: string;
-  location?: string;
-  event_date?: string;
-  guests?: string;
-  summary?: string;
-  challenge?: string;
-  execution?: string;
-  services_executed?: string[];
-  metrics?: PortfolioMetric[];
-  technical_specs?: string[];
-  featured_image_id?: string | null;
-  gallery_ids?: string[];
-  embedded_media?: EmbeddedMediaItem[];
-  video_label?: string;
-  video_duration?: string;
-  video_poster_id?: string | null;
-  status?: PostStatus;
-  is_featured?: boolean;
-  sort_order?: number;
-  seo_title?: string;
-  seo_description?: string;
-}
-
-export async function checkPortfolioSlugAvailability(
-  db: CmsD1Database,
-  rawSlug: string,
-  excludeProjectId?: string,
-): Promise<{available: boolean; normalizedSlug: string}> {
-  const normalizedSlug = slugify(rawSlug);
-  if (!normalizedSlug) {
-    return {available: false, normalizedSlug: ''};
-  }
-  const existing = excludeProjectId
-    ? await db
-        .prepare('SELECT id FROM portfolio_projects WHERE slug = ? AND id != ? LIMIT 1')
-        .bind(normalizedSlug, excludeProjectId)
-        .first<{id: string}>()
-    : await db
-        .prepare('SELECT id FROM portfolio_projects WHERE slug = ? LIMIT 1')
-        .bind(normalizedSlug)
-        .first<{id: string}>();
-
-  return {
-    available: !existing,
-    normalizedSlug,
-  };
-}
-
-async function resolveUniquePortfolioSlug(db: CmsD1Database, baseTitle: string): Promise<string> {
-  const base = slugify(baseTitle) || `project-${Date.now().toString(36)}`;
-  let candidate = base;
-  let suffix = 2;
-  while (true) {
-    const check = await checkPortfolioSlugAvailability(db, candidate);
-    if (check.available) return candidate;
-    candidate = `${base}-${suffix}`;
-    suffix += 1;
-  }
-}
-
-export async function listPublicPortfolioProjects(
-  db: CmsD1Database,
-  opts: {category?: string; featuredOnly?: boolean} = {},
-): Promise<PortfolioProjectRecord[]> {
-  const whereParts = [`status = 'published'`];
-  const binds: unknown[] = [];
-
-  if (opts.category && opts.category !== 'All') {
-    whereParts.push('category = ?');
-    binds.push(opts.category.trim());
-  }
-  if (opts.featuredOnly) {
-    whereParts.push('is_featured = 1');
-  }
-
-  const rows = await db
-    .prepare(
-      `SELECT * FROM portfolio_projects
-       WHERE ${whereParts.join(' AND ')}
-       ORDER BY is_featured DESC, sort_order ASC, updated_at DESC`,
-    )
-    .bind(...binds)
-    .all<RawPortfolioRow>();
-
-  return hydratePortfolioProjects(db, rows.results);
-}
-
-export async function getPublicPortfolioProjectBySlug(
-  db: CmsD1Database,
-  slug: string,
-  previewToken?: string | null,
-): Promise<{
-  project: PortfolioProjectRecord;
-  isPreview: boolean;
-  relatedProjects: PortfolioProjectRecord[];
-} | null> {
-  const cleanSlug = slug.trim().toLowerCase();
-  const row = await db
-    .prepare('SELECT * FROM portfolio_projects WHERE slug = ? LIMIT 1')
-    .bind(cleanSlug)
-    .first<RawPortfolioRow>();
-  if (!row) return null;
-
-  let isPreview = false;
-  if (row.status !== 'published') {
-    if (!previewToken) return null;
-    const tokenHash = await sha256Hex(previewToken.trim());
-    const stored = await db
-      .prepare('SELECT value FROM settings WHERE key = ? LIMIT 1')
-      .bind(`portfolio_preview_${tokenHash}`)
-      .first<{value: string}>();
-    if (!stored?.value) return null;
-    try {
-      const parsed = JSON.parse(stored.value) as {projectId?: string; expiresAt?: string};
-      if (
-        parsed.projectId !== row.id ||
-        !parsed.expiresAt ||
-        parsed.expiresAt <= new Date().toISOString()
-      ) {
-        return null;
-      }
-    } catch {
-      return null;
-    }
-    isPreview = true;
-  } else if (previewToken) {
-    const tokenHash = await sha256Hex(previewToken.trim());
-    const stored = await db
-      .prepare('SELECT value FROM settings WHERE key = ? LIMIT 1')
-      .bind(`portfolio_preview_${tokenHash}`)
-      .first<{value: string}>();
-    if (stored?.value) isPreview = true;
-  }
-
-  const [project] = await hydratePortfolioProjects(db, [row]);
-  if (!project) return null;
-
-  const relatedRowsRes = await db
-    .prepare(
-      `SELECT * FROM portfolio_projects
-       WHERE status = 'published' AND id != ?
-       ORDER BY CASE WHEN category = ? THEN 0 ELSE 1 END, is_featured DESC, sort_order ASC
-       LIMIT 3`,
-    )
-    .bind(project.id, project.category)
-    .all<RawPortfolioRow>();
-  const relatedProjects = await hydratePortfolioProjects(db, relatedRowsRes.results);
-  return {project, isPreview, relatedProjects};
-}
-
-export async function listAdminPortfolioProjects(
-  db: CmsD1Database,
-  opts: {status?: string; category?: string; search?: string} = {},
-): Promise<PortfolioProjectRecord[]> {
-  const whereParts = ['1=1'];
-  const binds: unknown[] = [];
-
-  if (opts.status && ['draft', 'published', 'archived'].includes(opts.status)) {
-    whereParts.push('status = ?');
-    binds.push(opts.status);
-  }
-  if (opts.category && opts.category !== 'All') {
-    whereParts.push('category = ?');
-    binds.push(opts.category);
-  }
-  if (opts.search && opts.search.trim()) {
-    const q = `%${opts.search.trim()}%`;
-    whereParts.push('(title LIKE ? OR client_name LIKE ? OR location LIKE ? OR slug LIKE ?)');
-    binds.push(q, q, q, q);
-  }
-
-  const rows = await db
-    .prepare(
-      `SELECT * FROM portfolio_projects
-       WHERE ${whereParts.join(' AND ')}
-       ORDER BY is_featured DESC, sort_order ASC, updated_at DESC`,
-    )
-    .bind(...binds)
-    .all<RawPortfolioRow>();
-
-  return hydratePortfolioProjects(db, rows.results);
-}
-
-export async function getAdminPortfolioProjectById(
-  db: CmsD1Database,
-  id: string,
-): Promise<PortfolioProjectRecord | null> {
-  const row = await db
-    .prepare('SELECT * FROM portfolio_projects WHERE id = ? LIMIT 1')
-    .bind(id)
-    .first<RawPortfolioRow>();
-  if (!row) return null;
-  const [project] = await hydratePortfolioProjects(db, [row]);
-  return project ?? null;
-}
-
-export async function createPortfolioProject(
-  db: CmsD1Database,
-  input: UpsertPortfolioProjectInput,
-  administrator: string,
-): Promise<{ok: true; project: PortfolioProjectRecord} | {ok: false; status: number; error: string}> {
-  const title = typeof input.title === 'string' ? input.title.trim().slice(0, 220) : '';
-  if (!title) {
-    return {ok: false, status: 400, error: 'Project title is required.'};
-  }
-
-  let finalSlug = '';
-  if (input.slug && input.slug.trim()) {
-    const check = await checkPortfolioSlugAvailability(db, input.slug);
-    if (!check.normalizedSlug) {
-      return {ok: false, status: 400, error: 'URL slug must contain letters or numbers.'};
-    }
-    if (!check.available) {
-      return {
-        ok: false,
-        status: 409,
-        error: `The URL slug "${check.normalizedSlug}" is already assigned to another project.`,
-      };
-    }
-    finalSlug = check.normalizedSlug;
-  } else {
-    finalSlug = await resolveUniquePortfolioSlug(db, title);
-  }
-
-  const validFeatured = input.featured_image_id
-    ? (await validateMediaIds(db, [input.featured_image_id]))[0] ?? null
-    : null;
-  const validPoster = input.video_poster_id
-    ? (await validateMediaIds(db, [input.video_poster_id]))[0] ?? null
-    : null;
-  const validGallery = await validateMediaIds(
-    db,
-    Array.isArray(input.gallery_ids) ? input.gallery_ids : [],
-  );
-  const sanitizedEmbeds = sanitizeEmbeddedMediaArray(input.embedded_media);
-
-  const servicesExecuted = Array.isArray(input.services_executed)
-    ? input.services_executed
-        .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
-        .map((s) => s.trim().slice(0, 120))
-    : [];
-  const technicalSpecs = Array.isArray(input.technical_specs)
-    ? input.technical_specs
-        .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
-        .map((s) => s.trim().slice(0, 280))
-    : [];
-  const metrics: PortfolioMetric[] = Array.isArray(input.metrics)
-    ? input.metrics
-        .filter(
-          (m): m is PortfolioMetric =>
-            Boolean(m && typeof m.label === 'string' && typeof m.value === 'string'),
-        )
-        .map((m) => ({
-          label: m.label.trim().slice(0, 80),
-          value: m.value.trim().slice(0, 80),
-        }))
-        .filter((m) => m.label && m.value)
-    : [];
-
-  const status: PostStatus =
-    input.status === 'published' || input.status === 'archived' ? input.status : 'draft';
-  const id = generateId('proj');
-  const now = new Date().toISOString();
-
-  await db
-    .prepare(
-      `INSERT INTO portfolio_projects (
-        id, title, slug, category, client_name, location, event_date, guests,
-        summary, challenge, execution, services_executed_json, metrics_json, technical_specs_json,
-        featured_image_id, gallery_json, embedded_media_json, video_label, video_duration, video_poster_id,
-        status, is_featured, sort_order, seo_title, seo_description, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .bind(
-      id,
-      title,
-      finalSlug,
-      typeof input.category === 'string' && input.category.trim()
-        ? input.category.trim().slice(0, 80)
-        : 'Corporate & MICE',
-      typeof input.client_name === 'string' ? input.client_name.trim().slice(0, 160) : '',
-      typeof input.location === 'string' ? input.location.trim().slice(0, 140) : '',
-      typeof input.event_date === 'string' ? input.event_date.trim().slice(0, 100) : '',
-      typeof input.guests === 'string' ? input.guests.trim().slice(0, 100) : '',
-      typeof input.summary === 'string' ? input.summary.trim().slice(0, 500) : '',
-      typeof input.challenge === 'string' ? input.challenge.trim().slice(0, 1200) : '',
-      typeof input.execution === 'string' ? input.execution.trim().slice(0, 1200) : '',
-      JSON.stringify(servicesExecuted),
-      JSON.stringify(metrics),
-      JSON.stringify(technicalSpecs),
-      validFeatured,
-      JSON.stringify(validGallery),
-      JSON.stringify(sanitizedEmbeds),
-      typeof input.video_label === 'string' ? input.video_label.trim().slice(0, 120) : '',
-      typeof input.video_duration === 'string' ? input.video_duration.trim().slice(0, 20) : '',
-      validPoster,
-      status,
-      input.is_featured === true ? 1 : 0,
-      Number.isFinite(input.sort_order) ? Math.round(Number(input.sort_order)) : 0,
-      typeof input.seo_title === 'string' ? input.seo_title.trim().slice(0, 160) : '',
-      typeof input.seo_description === 'string' ? input.seo_description.trim().slice(0, 320) : '',
-      now,
-      now,
-    )
-    .run();
-
-  await recordAuditLog(db, administrator, `portfolio.create_${status}`, 'portfolio', id, title);
-  const created = await getAdminPortfolioProjectById(db, id);
-  if (!created) return {ok: false, status: 500, error: 'Failed to retrieve created project.'};
-  return {ok: true, project: created};
-}
-
-export async function updatePortfolioProject(
-  db: CmsD1Database,
-  id: string,
-  input: Partial<UpsertPortfolioProjectInput>,
-  administrator: string,
-): Promise<{ok: true; project: PortfolioProjectRecord} | {ok: false; status: number; error: string}> {
-  const existing = await getAdminPortfolioProjectById(db, id);
-  if (!existing) {
-    return {ok: false, status: 404, error: 'Portfolio project not found.'};
-  }
-
-  const title =
-    typeof input.title === 'string' ? input.title.trim().slice(0, 220) : existing.title;
-  if (!title) return {ok: false, status: 400, error: 'Project title cannot be empty.'};
-
-  let finalSlug = existing.slug;
-  if (typeof input.slug === 'string') {
-    const check = await checkPortfolioSlugAvailability(db, input.slug, id);
-    if (!check.normalizedSlug) {
-      return {ok: false, status: 400, error: 'URL slug must contain letters or numbers.'};
-    }
-    if (!check.available) {
-      return {
-        ok: false,
-        status: 409,
-        error: `The URL slug "${check.normalizedSlug}" is already assigned to another project.`,
-      };
-    }
-    finalSlug = check.normalizedSlug;
-  }
-
-  const validFeatured =
-    input.featured_image_id === undefined
-      ? existing.featured_image_id
-      : input.featured_image_id
-        ? (await validateMediaIds(db, [input.featured_image_id]))[0] ?? null
-        : null;
-  const validPoster =
-    input.video_poster_id === undefined
-      ? existing.video_poster_id
-      : input.video_poster_id
-        ? (await validateMediaIds(db, [input.video_poster_id]))[0] ?? null
-        : null;
-  const validGallery =
-    input.gallery_ids === undefined
-      ? existing.gallery_ids
-      : await validateMediaIds(db, Array.isArray(input.gallery_ids) ? input.gallery_ids : []);
-  const sanitizedEmbeds =
-    input.embedded_media === undefined
-      ? existing.embedded_media
-      : sanitizeEmbeddedMediaArray(input.embedded_media);
-
-  const servicesExecuted =
-    input.services_executed !== undefined
-      ? input.services_executed
-          .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
-          .map((s) => s.trim().slice(0, 120))
-      : existing.services_executed;
-  const technicalSpecs =
-    input.technical_specs !== undefined
-      ? input.technical_specs
-          .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
-          .map((s) => s.trim().slice(0, 280))
-      : existing.technical_specs;
-  const metrics =
-    input.metrics !== undefined
-      ? input.metrics
-          .filter(
-            (m): m is PortfolioMetric =>
-              Boolean(m && typeof m.label === 'string' && typeof m.value === 'string'),
-          )
-          .map((m) => ({
-            label: m.label.trim().slice(0, 80),
-            value: m.value.trim().slice(0, 80),
-          }))
-          .filter((m) => m.label && m.value)
-      : existing.metrics;
-
-  const status: PostStatus =
-    input.status === 'draft' || input.status === 'published' || input.status === 'archived'
-      ? input.status
-      : existing.status;
-
-  const now = new Date().toISOString();
-  await db
-    .prepare(
-      `UPDATE portfolio_projects SET
-        title = ?, slug = ?, category = ?, client_name = ?, location = ?, event_date = ?, guests = ?,
-        summary = ?, challenge = ?, execution = ?, services_executed_json = ?, metrics_json = ?, technical_specs_json = ?,
-        featured_image_id = ?, gallery_json = ?, embedded_media_json = ?, video_label = ?, video_duration = ?, video_poster_id = ?,
-        status = ?, is_featured = ?, sort_order = ?, seo_title = ?, seo_description = ?, updated_at = ?
-       WHERE id = ?`,
-    )
-    .bind(
-      title,
-      finalSlug,
-      typeof input.category === 'string' && input.category.trim()
-        ? input.category.trim().slice(0, 80)
-        : existing.category,
-      typeof input.client_name === 'string'
-        ? input.client_name.trim().slice(0, 160)
-        : existing.client_name,
-      typeof input.location === 'string' ? input.location.trim().slice(0, 140) : existing.location,
-      typeof input.event_date === 'string'
-        ? input.event_date.trim().slice(0, 100)
-        : existing.event_date,
-      typeof input.guests === 'string' ? input.guests.trim().slice(0, 100) : existing.guests,
-      typeof input.summary === 'string' ? input.summary.trim().slice(0, 500) : existing.summary,
-      typeof input.challenge === 'string'
-        ? input.challenge.trim().slice(0, 1200)
-        : existing.challenge,
-      typeof input.execution === 'string'
-        ? input.execution.trim().slice(0, 1200)
-        : existing.execution,
-      JSON.stringify(servicesExecuted),
-      JSON.stringify(metrics),
-      JSON.stringify(technicalSpecs),
-      validFeatured,
-      JSON.stringify(validGallery),
-      JSON.stringify(sanitizedEmbeds),
-      typeof input.video_label === 'string'
-        ? input.video_label.trim().slice(0, 120)
-        : existing.video_label,
-      typeof input.video_duration === 'string'
-        ? input.video_duration.trim().slice(0, 20)
-        : existing.video_duration,
-      validPoster,
-      status,
-      typeof input.is_featured === 'boolean'
-        ? input.is_featured
-          ? 1
-          : 0
-        : existing.is_featured
-          ? 1
-          : 0,
-      Number.isFinite(input.sort_order) ? Math.round(Number(input.sort_order)) : existing.sort_order,
-      typeof input.seo_title === 'string' ? input.seo_title.trim().slice(0, 160) : existing.seo_title,
-      typeof input.seo_description === 'string'
-        ? input.seo_description.trim().slice(0, 320)
-        : existing.seo_description,
-      now,
-      id,
-    )
-    .run();
-
-  await recordAuditLog(db, administrator, 'portfolio.update', 'portfolio', id, `${title} (${status})`);
-  const updated = await getAdminPortfolioProjectById(db, id);
-  if (!updated) return {ok: false, status: 500, error: 'Failed to reload portfolio project.'};
-  return {ok: true, project: updated};
-}
-
-export async function createPortfolioPreviewToken(
-  db: CmsD1Database,
-  projectId: string,
-  administrator: string,
-): Promise<
-  {ok: true; token: string; expiresAt: string; slug: string} | {ok: false; status: number; error: string}
-> {
-  const project = await getAdminPortfolioProjectById(db, projectId);
-  if (!project) {
-    return {ok: false, status: 404, error: 'Portfolio project not found.'};
-  }
-  const rawToken = generateRandomToken(24);
-  const tokenHash = await sha256Hex(rawToken);
-  const now = new Date();
-  const expiresAt = new Date(now.getTime() + 2 * 60 * 60 * 1000).toISOString();
-
-  await db
-    .prepare(
-      `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
-       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-    )
-    .bind(
-      `portfolio_preview_${tokenHash}`,
-      JSON.stringify({projectId: project.id, expiresAt}),
-      now.toISOString(),
-    )
-    .run();
-
-  await recordAuditLog(db, administrator, 'portfolio.preview_token', 'portfolio', projectId, project.slug);
-  return {ok: true, token: rawToken, expiresAt, slug: project.slug};
-}
-
-export async function deletePortfolioProject(
-  db: CmsD1Database,
-  id: string,
-  administrator: string,
-): Promise<{ok: true} | {ok: false; status: number; error: string}> {
-  const existing = await getAdminPortfolioProjectById(db, id);
-  if (!existing) {
-    return {ok: false, status: 404, error: 'Portfolio project not found.'};
-  }
-  await db.prepare('DELETE FROM portfolio_projects WHERE id = ?').bind(id).run();
-  await recordAuditLog(db, administrator, 'portfolio.delete', 'portfolio', id, existing.title);
-  return {ok: true};
-}
-
-export async function listIndexableSitemapPortfolioProjects(
-  db: CmsD1Database,
-): Promise<Array<{slug: string; updated_at: string}>> {
-  const res = await db
-    .prepare(
-      `SELECT slug, updated_at FROM portfolio_projects
-       WHERE status = 'published'
-       ORDER BY is_featured DESC, sort_order ASC, updated_at DESC`,
-    )
-    .all<{slug: string; updated_at: string}>();
   return res.results;
 }

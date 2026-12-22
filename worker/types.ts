@@ -56,6 +56,24 @@ export interface PostGalleryInputItem {
   caption?: string;
 }
 
+export interface FeaturedWorksSlideInput {
+  mediaId: string;
+  title?: string;
+  caption?: string;
+  enabled?: boolean;
+}
+
+export interface FeaturedWorksSlideItem {
+  mediaId: string;
+  url: string;
+  alt_text: string;
+  title: string;
+  caption: string;
+  enabled: boolean;
+  width: number | null;
+  height: number | null;
+}
+
 export type EmbeddedMediaProvider = 'instagram' | 'youtube';
 export type EmbeddedMediaType = 'post' | 'reel' | 'carousel' | 'video' | 'short';
 export type EmbeddedMediaPlacement = 'top' | 'inline' | 'bottom';
@@ -102,49 +120,33 @@ export interface PostRecord {
   updated_at: string;
 }
 
-export interface PortfolioMetric {
-  label: string;
-  value: string;
-}
-
-export interface PortfolioProjectRecord {
-  id: string;
-  title: string;
-  slug: string;
-  category: string;
-  client_name: string;
-  location: string;
-  event_date: string;
-  guests: string;
-  summary: string;
-  challenge: string;
-  execution: string;
-  services_executed: string[];
-  metrics: PortfolioMetric[];
-  technical_specs: string[];
-  featured_image_id: string | null;
-  featured_image: MediaRecord | null;
-  gallery_ids: string[];
-  gallery: PostGalleryItem[];
-  embedded_media: EmbeddedMediaItem[];
-  video_label: string;
-  video_duration: string;
-  video_poster_id: string | null;
-  video_poster: MediaRecord | null;
-  status: PostStatus;
-  is_featured: boolean;
-  sort_order: number;
-  seo_title: string;
-  seo_description: string;
-  created_at: string;
-  updated_at: string;
-}
-
 export interface BlogSettings {
   blog_title: string;
   blog_description: string;
   posts_per_page: number;
   default_author: string;
+}
+
+export type ImageObjectPosition =
+  | 'center'
+  | 'top'
+  | 'bottom'
+  | 'left'
+  | 'right'
+  | 'center 20%'
+  | 'center 28%';
+
+export interface HomepageImageSlotInput {
+  media_id: string | null;
+  alt_text: string;
+  position: ImageObjectPosition;
+  removed?: boolean;
+}
+
+export interface HomepageImageSlot extends HomepageImageSlotInput {
+  media: MediaRecord | null;
+  url: string | null;
+  is_default: boolean;
 }
 
 export interface HomepageFeaturedVideoSettings {
@@ -155,6 +157,11 @@ export interface HomepageFeaturedVideoSettings {
   media_type: 'video' | 'short';
   heading: string;
   description: string;
+  thumbnail_media_id: string | null;
+  thumbnail_url: string | null;
+  thumbnail_alt: string;
+  thumbnail_media: MediaRecord | null;
+  show_play_button: boolean;
 }
 
 export interface HomepageFeaturedVideoInput {
@@ -162,36 +169,125 @@ export interface HomepageFeaturedVideoInput {
   video_url?: string;
   heading?: string;
   description?: string;
+  thumbnail_media_id?: string | null;
+  thumbnail_alt?: string;
+  show_play_button?: boolean;
 }
 
-export interface AboutPageInput {
-  intro_eyebrow: string;
-  intro_heading: string;
-  intro_description: string;
-  intro_image_id: string | null;
-  motto_eyebrow: string;
-  motto_heading: string;
-  motto_description: string;
-  founder_eyebrow: string;
-  founder_heading: string;
-  founder_name: string;
-  founder_role: string;
-  founder_bio: string;
-  founder_image_id: string | null;
-  team_eyebrow: string;
-  team_heading: string;
-  team_description: string;
-  team_image_id: string | null;
-  closing_heading: string;
-  closing_description: string;
-  closing_cta_label: string;
-  closing_cta_href: string;
+export interface HomepageHeroContent {
+  headline_line_1: string;
+  headline_line_2: string;
+  description: string;
+  primary_cta_label: string;
+  primary_cta_href: string;
+  secondary_cta_label: string;
+  secondary_cta_href: string;
 }
 
-export interface AboutPageContent extends AboutPageInput {
-  intro_image: MediaRecord | null;
-  founder_image: MediaRecord | null;
-  team_image: MediaRecord | null;
+export interface HomepageIntroInput {
+  eyebrow: string;
+  heading: string;
+  description: string;
+  supporting_text: string;
+  motto: string;
+  cta_label: string;
+  cta_href: string;
+  primary_image: HomepageImageSlotInput;
+  background_image: HomepageImageSlotInput;
+}
+
+export interface HomepageIntroContent extends Omit<HomepageIntroInput, 'primary_image' | 'background_image'> {
+  primary_image: HomepageImageSlot;
+  background_image: HomepageImageSlot;
+}
+
+export interface HomepageVisionInput {
+  heading: string;
+  description: string;
+  supporting_text: string;
+  collage: HomepageImageSlotInput[];
+}
+
+export interface HomepageVisionContent extends Omit<HomepageVisionInput, 'collage'> {
+  collage: HomepageImageSlot[];
+}
+
+export interface HomepageStrengthItem {
+  id: string;
+  number: string;
+  title: string;
+  description: string;
+}
+
+export interface HomepageWhyUsInput {
+  heading: string;
+  description: string;
+  strengths: HomepageStrengthItem[];
+  collage: HomepageImageSlotInput[];
+}
+
+export interface HomepageWhyUsContent extends Omit<HomepageWhyUsInput, 'collage'> {
+  collage: HomepageImageSlot[];
+}
+
+export interface HomepageServiceItemInput {
+  slug: string;
+  enabled: boolean;
+  description_override: string;
+  image: HomepageImageSlotInput;
+}
+
+export interface HomepageServiceItem extends Omit<HomepageServiceItemInput, 'image'> {
+  title: string;
+  short_title: string;
+  default_description: string;
+  resolved_description: string;
+  image: HomepageImageSlot;
+}
+
+export interface HomepageServicesInput {
+  enabled: boolean;
+  eyebrow: string;
+  heading: string;
+  description: string;
+  items: HomepageServiceItemInput[];
+}
+
+export interface HomepageServicesContent extends Omit<HomepageServicesInput, 'items'> {
+  items: HomepageServiceItem[];
+}
+
+export interface HomepageFeaturedWorksInput {
+  enabled: boolean;
+  eyebrow: string;
+  heading: string;
+  description: string;
+  view_all_label: string;
+  post_ids: string[];
+}
+
+export interface HomepageFeaturedWorksContent extends HomepageFeaturedWorksInput {
+  posts: PostRecord[];
+}
+
+export interface HomepageContentInput {
+  hero: HomepageHeroContent;
+  intro: HomepageIntroInput;
+  vision: HomepageVisionInput;
+  why_us: HomepageWhyUsInput;
+  services: HomepageServicesInput;
+  featured_works: HomepageFeaturedWorksInput;
+}
+
+export interface HomepageContent {
+  hero: HomepageHeroContent;
+  hero_media: MediaRecord[];
+  featured_video: HomepageFeaturedVideoSettings;
+  intro: HomepageIntroContent;
+  vision: HomepageVisionContent;
+  why_us: HomepageWhyUsContent;
+  services: HomepageServicesContent;
+  featured_works: HomepageFeaturedWorksContent;
 }
 
 export interface AuditLogRecord {
@@ -219,9 +315,6 @@ export interface DashboardStats {
   archivedArticles: number;
   totalCategories: number;
   totalMedia: number;
-  totalProjects: number;
-  publishedProjects: number;
-  featuredProjects: number;
   recentlyEdited: PostRecord[];
   recentlyPublished: PostRecord[];
 }

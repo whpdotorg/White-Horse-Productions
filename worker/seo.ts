@@ -3,7 +3,6 @@ import {escapeHtml, extractPlainTextFromTipTap, safeJsonLd} from './security.ts'
 import type {
   BlogSettings,
   CategoryRecord,
-  PortfolioProjectRecord,
   PostRecord,
 } from './types.ts';
 
@@ -207,74 +206,6 @@ export function buildServiceDetailMeta(siteUrl: string, service: ServiceItem): P
             position: 3,
             name: service.shortTitle,
             item: canonicalUrl,
-          },
-        ],
-      },
-    ],
-  };
-}
-
-export function buildPortfolioProjectMeta(
-  siteUrl: string,
-  project: PortfolioProjectRecord,
-  isPreview: boolean,
-): PageMetaInput {
-  const projectUrl = resolveAbsoluteUrl(siteUrl, `/portfolio/${project.slug}`);
-  const title = (project.seo_title || `${project.title} — White Horse Productions`).trim();
-  const description = (project.seo_description || project.summary).trim();
-  const ogImage = resolveAbsoluteUrl(
-    siteUrl,
-    project.featured_image?.url || '/assets/brochure/akamai_summit.jpg',
-  );
-  const robots =
-    isPreview || project.status !== 'published' ? 'noindex, nofollow' : 'index, follow';
-
-  return {
-    title,
-    description,
-    canonicalUrl: projectUrl,
-    ogType: 'article',
-    ogTitle: title,
-    ogDescription: description,
-    ogImage,
-    robots,
-    modifiedTime: project.updated_at,
-    jsonLd: [
-      {
-        '@context': 'https://schema.org',
-        '@type': 'CreativeWork',
-        name: project.title,
-        description,
-        image: ogImage,
-        locationCreated: project.location,
-        creator: {
-          '@type': 'Organization',
-          name: 'White Horse Productions',
-          url: siteUrl,
-        },
-        url: projectUrl,
-      },
-      {
-        '@context': 'https://schema.org',
-        '@type': 'BreadcrumbList',
-        itemListElement: [
-          {
-            '@type': 'ListItem',
-            position: 1,
-            name: 'Home',
-            item: resolveAbsoluteUrl(siteUrl, '/'),
-          },
-          {
-            '@type': 'ListItem',
-            position: 2,
-            name: 'Portfolio',
-            item: resolveAbsoluteUrl(siteUrl, '/portfolio'),
-          },
-          {
-            '@type': 'ListItem',
-            position: 3,
-            name: project.title,
-            item: projectUrl,
           },
         ],
       },

@@ -421,7 +421,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({value, onChange, onNo
               type="text"
               value={linkUrl}
               onChange={(e) => setLinkUrl(e.target.value)}
-              placeholder="https://whitehorseproductions.org/portfolio"
+              placeholder="https://whitehorseproductions.org/works"
               autoFocus
               className="mt-4 h-10 w-full rounded-lg border border-[#1d2b48] bg-[#060911] px-3 text-xs text-[#F4F6FA] focus:border-[#D4AF37] focus:outline-none"
             />

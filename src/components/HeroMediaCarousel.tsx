@@ -32,9 +32,24 @@ function usePrefersReducedMotion(): boolean {
   return reduced;
 }
 
-export const HeroMediaCarousel: React.FC = () => {
-  const [slides, setSlides] = useState<HeroSlide[]>([]);
-  const [loadedFromApi, setLoadedFromApi] = useState(false);
+interface HeroMediaCarouselProps {
+  initialMedia?: MediaRecord[];
+}
+
+export const HeroMediaCarousel: React.FC<HeroMediaCarouselProps> = ({initialMedia}) => {
+  const hasExternalMedia = initialMedia !== undefined;
+  const [slides, setSlides] = useState<HeroSlide[]>(() =>
+    (initialMedia ?? [])
+      .filter((item) => Boolean(item?.url))
+      .map((item) => ({
+        id: item.id,
+        src: item.url,
+        alt: item.alt_text || item.caption || item.filename || 'White Horse Productions event',
+        width: item.width && item.width > 0 ? item.width : 1280,
+        height: item.height && item.height > 0 ? item.height : 800,
+      })),
+  );
+  const [loadedFromApi, setLoadedFromApi] = useState(hasExternalMedia);
   const [activeIndex, setActiveIndex] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
@@ -48,6 +63,22 @@ export const HeroMediaCarousel: React.FC = () => {
   const didSwipe = useRef(false);
 
   useEffect(() => {
+    if (hasExternalMedia) {
+      const rows = (initialMedia ?? []).filter((item) => Boolean(item?.url));
+      setSlides(
+        rows.map((item) => ({
+          id: item.id,
+          src: item.url,
+          alt: item.alt_text || item.caption || item.filename || 'White Horse Productions event',
+          width: item.width && item.width > 0 ? item.width : 1280,
+          height: item.height && item.height > 0 ? item.height : 800,
+        })),
+      );
+      setActiveIndex(0);
+      setLoadedFromApi(true);
+      return;
+    }
+
     let active = true;
     fetch('/api/public/hero-media', {cache: 'no-store'})
       .then((res) => (res.ok ? res.json() : null))
@@ -85,7 +116,7 @@ export const HeroMediaCarousel: React.FC = () => {
     return () => {
       active = false;
     };
-  }, []);
+  }, [hasExternalMedia, initialMedia]);
 
   // Preload only the first prominent slide image (when CMS featured media resolves)
   useEffect(() => {
