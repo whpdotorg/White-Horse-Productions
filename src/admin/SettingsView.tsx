@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {ArrowRight, Home, Save} from 'lucide-react';
 import type {AuditLogRecord, BlogSettings} from '../../worker/types.ts';
 import {adminApi} from './adminApi.ts';
@@ -6,18 +6,45 @@ import {adminApi} from './adminApi.ts';
 interface SettingsViewProps {
   onNotify: (message: string, type?: 'success' | 'error') => void;
   onOpenHomepage?: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
-export const SettingsView: React.FC<SettingsViewProps> = ({onNotify, onOpenHomepage}) => {
+export const SettingsView: React.FC<SettingsViewProps> = ({
+  onNotify,
+  onOpenHomepage,
+  onDirtyChange,
+}) => {
   const [settings, setSettings] = useState<BlogSettings>({
     blog_title: 'White Horse Productions Blog',
     blog_description: '',
     posts_per_page: 9,
     default_author: 'White Horse Productions',
+    updated_at: null,
   });
   const [logs, setLogs] = useState<AuditLogRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const savingRef = useRef(false);
+  const updatedAtRef = useRef<string | null | undefined>(undefined);
+
+  const markDirty = useCallback(
+    (next: boolean) => {
+      setDirty(next);
+      onDirtyChange?.(next);
+    },
+    [onDirtyChange],
+  );
+
+  useEffect(() => {
+    if (!dirty) return;
+    const handler = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [dirty]);
 
   useEffect(() => {
     let active = true;
@@ -25,7 +52,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onNotify, onOpenHomep
       .then(([sRes, lRes]) => {
         if (!active) return;
         setSettings(sRes.settings);
+        updatedAtRef.current = sRes.settings.updated_at ?? null;
         setLogs(lRes.logs);
+        markDirty(false);
       })
       .catch((err) => {
         if (active) {
@@ -37,21 +66,33 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onNotify, onOpenHomep
       });
     return () => {
       active = false;
+      onDirtyChange?.(false);
     };
-  }, [onNotify]);
+  }, [onNotify, markDirty, onDirtyChange]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     try {
-      const res = await adminApi.updateSettings(settings);
+      const res = await adminApi.updateSettings({
+        blog_title: settings.blog_title,
+        blog_description: settings.blog_description,
+        posts_per_page: settings.posts_per_page,
+        default_author: settings.default_author,
+        expected_updated_at: updatedAtRef.current,
+      });
       setSettings(res.settings);
+      updatedAtRef.current = res.settings.updated_at ?? null;
+      markDirty(false);
       const refreshedLogs = await adminApi.listAuditLogs(40);
       setLogs(refreshedLogs.logs);
       onNotify('Blog settings updated successfully.', 'success');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to save settings.', 'error');
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -106,7 +147,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onNotify, onOpenHomep
               type="text"
               required
               value={settings.blog_title}
-              onChange={(e) => setSettings({...settings, blog_title: e.target.value})}
+              onChange={(e) => {
+                setSettings({...settings, blog_title: e.target.value});
+                markDirty(true);
+              }}
               className="mt-1.5 h-10 w-full rounded-lg border border-[#1d2b48] bg-[#060911] px-3 text-xs text-[#F4F6FA] focus:border-[#D4AF37] focus:outline-none"
             />
           </div>
@@ -118,7 +162,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onNotify, onOpenHomep
             <textarea
               rows={3}
               value={settings.blog_description}
-              onChange={(e) => setSettings({...settings, blog_description: e.target.value})}
+              onChange={(e) => {
+                setSettings({...settings, blog_description: e.target.value});
+                markDirty(true);
+              }}
               className="mt-1.5 w-full rounded-lg border border-[#1d2b48] bg-[#060911] p-3 text-xs text-[#F4F6FA] focus:border-[#D4AF37] focus:outline-none"
             />
           </div>
@@ -130,7 +177,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onNotify, onOpenHomep
                 type="text"
                 required
                 value={settings.default_author}
-                onChange={(e) => setSettings({...settings, default_author: e.target.value})}
+                onChange={(e) => {
+                  setSettings({...settings, default_author: e.target.value});
+                  markDirty(true);
+                }}
                 className="mt-1.5 h-10 w-full rounded-lg border border-[#1d2b48] bg-[#060911] px-3 text-xs text-[#F4F6FA] focus:border-[#D4AF37] focus:outline-none"
               />
             </div>
@@ -142,9 +192,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onNotify, onOpenHomep
                 min={1}
                 max={50}
                 value={settings.posts_per_page}
-                onChange={(e) =>
-                  setSettings({...settings, posts_per_page: Number(e.target.value) || 9})
-                }
+                onChange={(e) => {
+                  setSettings({...settings, posts_per_page: Number(e.target.value) || 9});
+                  markDirty(true);
+                }}
                 className="mt-1.5 h-10 w-full rounded-lg border border-[#1d2b48] bg-[#060911] px-3 font-mono text-xs text-[#F4F6FA] tabular-nums focus:border-[#D4AF37] focus:outline-none"
               />
             </div>
@@ -156,7 +207,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onNotify, onOpenHomep
             className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-[#D4AF37] px-5 text-xs font-semibold text-[#060911] hover:bg-[#E7C65A] disabled:opacity-60"
           >
             <Save className="h-3.5 w-3.5" />
-            {saving ? 'Saving Settings...' : 'Save Blog Settings'}
+            {saving ? 'Saving Settings...' : dirty ? 'Save Changes' : 'Save Blog Settings'}
           </button>
         </form>
 

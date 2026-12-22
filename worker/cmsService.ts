@@ -21,6 +21,7 @@ import type {
   BlogSettings,
   CategoryRecord,
   CmsD1Database,
+  CmsD1Result,
   CmsEnv,
   DashboardStats,
   EmbeddedMediaItem,
@@ -312,6 +313,76 @@ async function hydratePosts(db: CmsD1Database, rawPosts: RawPostRow[]): Promise<
   });
 }
 
+export function assertD1Write(result: CmsD1Result | null | undefined, context: string): void {
+  if (!result || result.success === false) {
+    throw new Error(`Database write failed (${context}).`);
+  }
+}
+
+export async function getSettingWithMeta(
+  db: CmsD1Database,
+  key: string,
+): Promise<{value: string; updated_at: string} | null> {
+  const row = await db
+    .prepare('SELECT value, updated_at FROM settings WHERE key = ? LIMIT 1')
+    .bind(key)
+    .first<{value: string; updated_at: string}>();
+  return row ?? null;
+}
+
+export async function upsertSettingOptimistic(
+  db: CmsD1Database,
+  key: string,
+  value: string,
+  expectedUpdatedAt?: string | null,
+): Promise<{ok: true; updated_at: string} | {ok: false; status: 409; error: string}> {
+  const now = new Date().toISOString();
+
+  if (expectedUpdatedAt === null) {
+    const insertRes = await db
+      .prepare('INSERT OR IGNORE INTO settings (key, value, updated_at) VALUES (?, ?, ?)')
+      .bind(key, value, now)
+      .run();
+    assertD1Write(insertRes, `settings.insert:${key}`);
+    if (Number(insertRes.meta?.changes ?? 0) === 0) {
+      return {
+        ok: false,
+        status: 409,
+        error:
+          'This content was modified in another session. Please reload the latest version before saving again.',
+      };
+    }
+    return {ok: true, updated_at: now};
+  }
+
+  if (typeof expectedUpdatedAt === 'string' && expectedUpdatedAt.trim().length > 0) {
+    const updateRes = await db
+      .prepare('UPDATE settings SET value = ?, updated_at = ? WHERE key = ? AND updated_at = ?')
+      .bind(value, now, key, expectedUpdatedAt.trim())
+      .run();
+    assertD1Write(updateRes, `settings.update:${key}`);
+    if (Number(updateRes.meta?.changes ?? 0) === 0) {
+      return {
+        ok: false,
+        status: 409,
+        error:
+          'This content was modified in another session. Please reload the latest version before saving again.',
+      };
+    }
+    return {ok: true, updated_at: now};
+  }
+
+  const upsertRes = await db
+    .prepare(
+      `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    )
+    .bind(key, value, now)
+    .run();
+  assertD1Write(upsertRes, `settings.upsert:${key}`);
+  return {ok: true, updated_at: now};
+}
+
 export async function recordAuditLog(
   db: CmsD1Database,
   administrator: string,
@@ -322,47 +393,72 @@ export async function recordAuditLog(
 ): Promise<void> {
   const id = generateId('audit');
   const createdAt = new Date().toISOString();
-  await db
+  const res = await db
     .prepare(
       `INSERT INTO audit_logs (id, administrator, action, entity_type, entity_id, details, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
     )
     .bind(id, administrator, action, entityType, entityId, details.slice(0, 500), createdAt)
     .run();
+  assertD1Write(res, `audit_logs.insert:${action}`);
 }
 
 export async function getBlogSettings(db: CmsD1Database): Promise<BlogSettings> {
   const rows = await db
     .prepare(
-      `SELECT key, value FROM settings WHERE key IN ('blog_title', 'blog_description', 'posts_per_page', 'default_author')`,
+      `SELECT key, value, updated_at FROM settings WHERE key IN ('blog_title', 'blog_description', 'posts_per_page', 'default_author')`,
     )
-    .all<{key: string; value: string}>();
+    .all<{key: string; value: string; updated_at: string}>();
 
   const map = new Map(rows.results.map((r) => [r.key, r.value]));
+  const latestUpdatedAt =
+    rows.results
+      .map((r) => r.updated_at)
+      .filter((v): v is string => typeof v === 'string' && v.length > 0)
+      .sort()
+      .pop() ?? null;
   const parsedPerPage = Number(map.get('posts_per_page') ?? 9);
   return {
     blog_title: map.get('blog_title') || 'White Horse Productions Works',
-    blog_description:
-      map.get('blog_description') ||
-      'Production stories, stage architecture insights, and event management dispatches from White Horse Productions.',
+    blog_description: map.has('blog_description')
+      ? (map.get('blog_description') ?? '')
+      : 'Production stories, stage architecture insights, and event management dispatches from White Horse Productions.',
     posts_per_page: Number.isFinite(parsedPerPage) && parsedPerPage >= 1 && parsedPerPage <= 50 ? parsedPerPage : 9,
     default_author: map.get('default_author') || 'White Horse Productions',
+    updated_at: latestUpdatedAt,
   };
 }
 
 export async function updateBlogSettings(
   db: CmsD1Database,
-  input: Partial<BlogSettings>,
-): Promise<BlogSettings> {
-  const now = new Date().toISOString();
+  input: Partial<BlogSettings> & {expected_updated_at?: string | null},
+): Promise<{ok: true; settings: BlogSettings} | {ok: false; status: number; error: string}> {
   const current = await getBlogSettings(db);
+
+  if (input.expected_updated_at !== undefined) {
+    const currentToken = current.updated_at ?? null;
+    const expectedToken =
+      typeof input.expected_updated_at === 'string' && input.expected_updated_at.trim()
+        ? input.expected_updated_at.trim()
+        : null;
+    if (currentToken !== expectedToken) {
+      return {
+        ok: false,
+        status: 409,
+        error:
+          'Settings were updated in another session. Please reload the latest settings before saving again.',
+      };
+    }
+  }
+
+  const now = new Date().toISOString();
   const next: BlogSettings = {
     blog_title:
       typeof input.blog_title === 'string' && input.blog_title.trim()
         ? input.blog_title.trim().slice(0, 140)
         : current.blog_title,
     blog_description:
-      typeof input.blog_description === 'string' && input.blog_description.trim()
+      typeof input.blog_description === 'string'
         ? input.blog_description.trim().slice(0, 400)
         : current.blog_description,
     posts_per_page:
@@ -382,17 +478,19 @@ export async function updateBlogSettings(
     ['default_author', next.default_author],
   ];
 
-  for (const [k, v] of pairs) {
-    await db
-      .prepare(
-        `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
-         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-      )
-      .bind(k, v, now)
-      .run();
-  }
+  const batchResults = await db.batch(
+    pairs.map(([k, v]) =>
+      db
+        .prepare(
+          `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+           ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+        )
+        .bind(k, v, now),
+    ),
+  );
+  batchResults.forEach((r, idx) => assertD1Write(r, `settings.blog:${pairs[idx][0]}`));
 
-  return next;
+  return {ok: true, settings: await getBlogSettings(db)};
 }
 
 export const HOMEPAGE_FEATURED_VIDEO_KEY = 'homepage_featured_video';
@@ -425,13 +523,10 @@ async function hydrateMediaByIdMap(
 export async function getHomepageFeaturedVideo(
   db: CmsD1Database,
 ): Promise<HomepageFeaturedVideoSettings> {
-  const row = await db
-    .prepare('SELECT value FROM settings WHERE key = ?')
-    .bind(HOMEPAGE_FEATURED_VIDEO_KEY)
-    .first<{value: string}>();
+  const row = await getSettingWithMeta(db, HOMEPAGE_FEATURED_VIDEO_KEY);
 
   if (!row?.value) {
-    return {...DEFAULT_FEATURED_VIDEO};
+    return {...DEFAULT_FEATURED_VIDEO, updated_at: null};
   }
 
   try {
@@ -472,9 +567,10 @@ export async function getHomepageFeaturedVideo(
       thumbnail_alt: rawThumbAlt || thumbMedia?.alt_text || '',
       thumbnail_media: thumbMedia,
       show_play_button: showPlayButton,
+      updated_at: row.updated_at || null,
     };
   } catch {
-    return {...DEFAULT_FEATURED_VIDEO};
+    return {...DEFAULT_FEATURED_VIDEO, updated_at: row.updated_at || null};
   }
 }
 
@@ -554,14 +650,15 @@ export async function updateHomepageFeaturedVideo(
     show_play_button: showPlayButton,
   };
 
-  const now = new Date().toISOString();
-  await db
-    .prepare(
-      `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
-       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-    )
-    .bind(HOMEPAGE_FEATURED_VIDEO_KEY, JSON.stringify(persisted), now)
-    .run();
+  const saveRes = await upsertSettingOptimistic(
+    db,
+    HOMEPAGE_FEATURED_VIDEO_KEY,
+    JSON.stringify(persisted),
+    input.expected_updated_at,
+  );
+  if (!saveRes.ok) {
+    return saveRes;
+  }
 
   await recordAuditLog(
     db,
@@ -576,14 +673,8 @@ export async function updateHomepageFeaturedVideo(
         : 'Cleared homepage featured video',
   );
 
-  return {
-    ok: true,
-    video: {
-      ...persisted,
-      thumbnail_url: thumbMedia ? thumbMedia.url : null,
-      thumbnail_media: thumbMedia,
-    },
-  };
+  const fresh = await getHomepageFeaturedVideo(db);
+  return {ok: true, video: fresh};
 }
 
 export const HERO_FEATURED_MEDIA_KEY = 'hero_featured_media_ids';
@@ -608,26 +699,50 @@ export async function getHeroFeaturedMediaIds(db: CmsD1Database): Promise<string
   return unique;
 }
 
-export async function getHeroFeaturedMedia(db: CmsD1Database): Promise<MediaRecord[]> {
-  const ids = await getHeroFeaturedMediaIds(db);
-  if (ids.length === 0) return [];
+export async function getHeroFeaturedMediaWithMeta(
+  db: CmsD1Database,
+): Promise<{media: MediaRecord[]; updated_at: string | null}> {
+  const row = await getSettingWithMeta(db, HERO_FEATURED_MEDIA_KEY);
+  if (!row?.value) return {media: [], updated_at: null};
+  const parsed = parseJsonArrayStrings(row.value);
+  const seen = new Set<string>();
+  const ids: string[] = [];
+  for (const id of parsed) {
+    const trimmed = id.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    ids.push(trimmed);
+    if (ids.length >= MAX_HERO_FEATURED_MEDIA) break;
+  }
+  if (ids.length === 0) return {media: [], updated_at: row.updated_at || null};
   const placeholders = ids.map(() => '?').join(', ');
   const rows = await db
     .prepare(`SELECT * FROM media WHERE id IN (${placeholders})`)
     .bind(...ids)
     .all<RawMediaRow>();
   const byId = new Map<string, MediaRecord>();
-  for (const row of rows.results) {
-    byId.set(row.id, mapMediaRow(row));
+  for (const r of rows.results) {
+    byId.set(r.id, mapMediaRow(r));
   }
-  return ids.map((id) => byId.get(id)).filter((item): item is MediaRecord => Boolean(item));
+  return {
+    media: ids.map((id) => byId.get(id)).filter((item): item is MediaRecord => Boolean(item)),
+    updated_at: row.updated_at || null,
+  };
+}
+
+export async function getHeroFeaturedMedia(db: CmsD1Database): Promise<MediaRecord[]> {
+  const res = await getHeroFeaturedMediaWithMeta(db);
+  return res.media;
 }
 
 export async function updateHeroFeaturedMedia(
   db: CmsD1Database,
   mediaIds: string[],
   administrator: string,
-): Promise<MediaRecord[]> {
+  expectedUpdatedAt?: string | null,
+): Promise<
+  {ok: true; media: MediaRecord[]; updated_at: string | null} | {ok: false; status: number; error: string}
+> {
   const seen = new Set<string>();
   const requested: string[] = [];
   for (const rawId of mediaIds) {
@@ -656,14 +771,15 @@ export async function updateHeroFeaturedMedia(
   }
 
   const orderedIds = validMedia.map((m) => m.id);
-  const now = new Date().toISOString();
-  await db
-    .prepare(
-      `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
-       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-    )
-    .bind(HERO_FEATURED_MEDIA_KEY, JSON.stringify(orderedIds), now)
-    .run();
+  const saveRes = await upsertSettingOptimistic(
+    db,
+    HERO_FEATURED_MEDIA_KEY,
+    JSON.stringify(orderedIds),
+    expectedUpdatedAt,
+  );
+  if (!saveRes.ok) {
+    return saveRes;
+  }
 
   await recordAuditLog(
     db,
@@ -674,7 +790,8 @@ export async function updateHeroFeaturedMedia(
     `${orderedIds.length} featured hero image${orderedIds.length === 1 ? '' : 's'}`,
   );
 
-  return validMedia;
+  const fresh = await getHeroFeaturedMediaWithMeta(db);
+  return {ok: true, media: fresh.media, updated_at: fresh.updated_at};
 }
 
 export const FEATURED_WORKS_SLIDESHOW_KEY = 'featured_works_slideshow';
@@ -707,19 +824,16 @@ function parseStoredFeaturedWorksEntries(raw: string | null | undefined): Featur
   }
 }
 
-export async function getFeaturedWorksSlides(
+export async function getFeaturedWorksSlidesWithMeta(
   db: CmsD1Database,
   includeDisabled = false,
-): Promise<FeaturedWorksSlideItem[]> {
-  const row = await db
-    .prepare('SELECT value FROM settings WHERE key = ?')
-    .bind(FEATURED_WORKS_SLIDESHOW_KEY)
-    .first<{value: string}>();
+): Promise<{slides: FeaturedWorksSlideItem[]; updated_at: string | null}> {
+  const row = await getSettingWithMeta(db, FEATURED_WORKS_SLIDESHOW_KEY);
   const entries = parseStoredFeaturedWorksEntries(row?.value);
-  if (entries.length === 0) return [];
+  if (entries.length === 0) return {slides: [], updated_at: row?.updated_at ?? null};
 
   const filteredEntries = includeDisabled ? entries : entries.filter((e) => e.enabled !== false);
-  if (filteredEntries.length === 0) return [];
+  if (filteredEntries.length === 0) return {slides: [], updated_at: row?.updated_at ?? null};
 
   const ids = filteredEntries.map((e) => e.mediaId);
   const ph = ids.map(() => '?').join(', ');
@@ -732,7 +846,7 @@ export async function getFeaturedWorksSlides(
     byId.set(r.id, mapMediaRow(r));
   }
 
-  return filteredEntries
+  const slides = filteredEntries
     .map((entry): FeaturedWorksSlideItem | null => {
       const media = byId.get(entry.mediaId);
       if (!media) return null;
@@ -748,13 +862,26 @@ export async function getFeaturedWorksSlides(
       };
     })
     .filter((item): item is FeaturedWorksSlideItem => Boolean(item));
+  return {slides, updated_at: row?.updated_at ?? null};
+}
+
+export async function getFeaturedWorksSlides(
+  db: CmsD1Database,
+  includeDisabled = false,
+): Promise<FeaturedWorksSlideItem[]> {
+  const res = await getFeaturedWorksSlidesWithMeta(db, includeDisabled);
+  return res.slides;
 }
 
 export async function updateFeaturedWorksSlides(
   db: CmsD1Database,
   rawSlides: FeaturedWorksSlideInput[],
   administrator: string,
-): Promise<FeaturedWorksSlideItem[]> {
+  expectedUpdatedAt?: string | null,
+): Promise<
+  | {ok: true; slides: FeaturedWorksSlideItem[]; updated_at: string | null}
+  | {ok: false; status: number; error: string}
+> {
   const seen = new Set<string>();
   const requested: Array<{mediaId: string; title: string; caption: string; enabled: boolean}> = [];
   for (const slide of rawSlides) {
@@ -783,14 +910,15 @@ export async function updateFeaturedWorksSlides(
   }
 
   const persisted = requested.filter((r) => validIds.has(r.mediaId));
-  const now = new Date().toISOString();
-  await db
-    .prepare(
-      `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
-       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-    )
-    .bind(FEATURED_WORKS_SLIDESHOW_KEY, JSON.stringify(persisted), now)
-    .run();
+  const saveRes = await upsertSettingOptimistic(
+    db,
+    FEATURED_WORKS_SLIDESHOW_KEY,
+    JSON.stringify(persisted),
+    expectedUpdatedAt,
+  );
+  if (!saveRes.ok) {
+    return saveRes;
+  }
 
   const enabledCount = persisted.filter((s) => s.enabled).length;
   await recordAuditLog(
@@ -802,7 +930,8 @@ export async function updateFeaturedWorksSlides(
     `${enabledCount} visible / ${persisted.length} total slideshow slide${persisted.length === 1 ? '' : 's'}`,
   );
 
-  return getFeaturedWorksSlides(db, true);
+  const fresh = await getFeaturedWorksSlidesWithMeta(db, true);
+  return {ok: true, slides: fresh.slides, updated_at: fresh.updated_at};
 }
 
 export const HOMEPAGE_CONTENT_KEY = 'homepage_content';
@@ -1172,21 +1301,24 @@ function normalizeHomepageInput(
   };
 }
 
-async function readRawHomepageInput(db: CmsD1Database): Promise<HomepageContentInput> {
-  const row = await db
-    .prepare('SELECT value FROM settings WHERE key = ?')
-    .bind(HOMEPAGE_CONTENT_KEY)
-    .first<{value: string}>();
-
+async function readRawHomepageInputWithMeta(
+  db: CmsD1Database,
+): Promise<{input: HomepageContentInput; updated_at: string | null}> {
+  const row = await getSettingWithMeta(db, HOMEPAGE_CONTENT_KEY);
   const defaults = cloneDefaultHomepageInput();
-  if (!row?.value) return defaults;
+  if (!row?.value) return {input: defaults, updated_at: null};
 
   try {
     const parsed = JSON.parse(row.value) as Record<string, unknown>;
-    return normalizeHomepageInput(parsed, defaults);
+    return {input: normalizeHomepageInput(parsed, defaults), updated_at: row.updated_at || null};
   } catch {
-    return defaults;
+    return {input: defaults, updated_at: row.updated_at || null};
   }
+}
+
+async function readRawHomepageInput(db: CmsD1Database): Promise<HomepageContentInput> {
+  const res = await readRawHomepageInputWithMeta(db);
+  return res.input;
 }
 
 function hydrateImageSlot(
@@ -1231,6 +1363,7 @@ function hydrateImageSlot(
 async function hydrateHomepageContent(
   db: CmsD1Database,
   input: HomepageContentInput,
+  updatedAt: string | null,
 ): Promise<HomepageContent> {
   const mediaIds: Array<string | null> = [
     input.intro.primary_image.media_id,
@@ -1240,9 +1373,9 @@ async function hydrateHomepageContent(
     ...input.services.items.map((item) => item.image.media_id),
   ];
 
-  const [byId, heroMedia, featuredVideo] = await Promise.all([
+  const [byId, heroMediaResult, featuredVideo] = await Promise.all([
     hydrateMediaByIdMap(db, mediaIds),
-    getHeroFeaturedMedia(db),
+    getHeroFeaturedMediaWithMeta(db),
     getHomepageFeaturedVideo(db),
   ]);
 
@@ -1286,7 +1419,8 @@ async function hydrateHomepageContent(
 
   return {
     hero: {...input.hero},
-    hero_media: heroMedia,
+    hero_media: heroMediaResult.media,
+    hero_media_updated_at: heroMediaResult.updated_at,
     featured_video: featuredVideo,
     intro: {
       ...input.intro,
@@ -1320,54 +1454,80 @@ async function hydrateHomepageContent(
     },
     featured_works: {
       ...input.featured_works,
-      post_ids: featuredPosts.map((p) => p.id),
+      // Preserve configured post IDs even if a selected post is temporarily draft/unpublished
+      post_ids: [...input.featured_works.post_ids],
       posts: featuredPosts,
     },
+    updated_at: updatedAt,
   };
 }
 
 export async function getHomepageContent(db: CmsD1Database): Promise<HomepageContent> {
-  const raw = await readRawHomepageInput(db);
-  return hydrateHomepageContent(db, raw);
+  const {input, updated_at} = await readRawHomepageInputWithMeta(db);
+  return hydrateHomepageContent(db, input, updated_at);
 }
 
 export async function updateHomepageContent(
   db: CmsD1Database,
   patch: Record<string, unknown>,
   administrator: string,
-): Promise<HomepageContent> {
-  const current = await readRawHomepageInput(db);
+  expectedUpdatedAt?: string | null,
+): Promise<
+  {ok: true; homepage: HomepageContent} | {ok: false; status: number; error: string}
+> {
+  const {input: current} = await readRawHomepageInputWithMeta(db);
   const next = normalizeHomepageInput(patch, current);
-  const hydrated = await hydrateHomepageContent(db, next);
+
+  // Validate requested featured post IDs for existence in `posts` WITHOUT dropping drafts/unpublished posts
+  let validPostIds: string[] = [];
+  if (next.featured_works.post_ids.length > 0) {
+    const placeholders = next.featured_works.post_ids.map(() => '?').join(', ');
+    const rows = await db
+      .prepare(`SELECT id FROM posts WHERE id IN (${placeholders})`)
+      .bind(...next.featured_works.post_ids)
+      .all<{id: string}>();
+    const existingSet = new Set(rows.results.map((r) => r.id));
+    validPostIds = next.featured_works.post_ids.filter((id) => existingSet.has(id));
+  }
+
+  const nextWithValidatedPosts: HomepageContentInput = {
+    ...next,
+    featured_works: {
+      ...next.featured_works,
+      post_ids: validPostIds,
+    },
+  };
+
+  const hydratedForPersist = await hydrateHomepageContent(db, nextWithValidatedPosts, null);
 
   const persisted: HomepageContentInput = {
-    hero: {...hydrated.hero},
+    hero: {...hydratedForPersist.hero},
     intro: {
-      eyebrow: hydrated.intro.eyebrow,
-      heading: hydrated.intro.heading,
-      description: hydrated.intro.description,
-      supporting_text: hydrated.intro.supporting_text,
-      motto: hydrated.intro.motto,
-      cta_label: hydrated.intro.cta_label,
-      cta_href: hydrated.intro.cta_href,
+      eyebrow: hydratedForPersist.intro.eyebrow,
+      heading: hydratedForPersist.intro.heading,
+      description: hydratedForPersist.intro.description,
+      supporting_text: hydratedForPersist.intro.supporting_text,
+      motto: hydratedForPersist.intro.motto,
+      cta_label: hydratedForPersist.intro.cta_label,
+      cta_href: hydratedForPersist.intro.cta_href,
       primary_image: {
-        media_id: hydrated.intro.primary_image.media_id,
-        alt_text: hydrated.intro.primary_image.alt_text,
-        position: hydrated.intro.primary_image.position,
-        removed: hydrated.intro.primary_image.removed,
+        media_id: hydratedForPersist.intro.primary_image.media_id,
+        alt_text: hydratedForPersist.intro.primary_image.alt_text,
+        position: hydratedForPersist.intro.primary_image.position,
+        removed: hydratedForPersist.intro.primary_image.removed,
       },
       background_image: {
-        media_id: hydrated.intro.background_image.media_id,
-        alt_text: hydrated.intro.background_image.alt_text,
-        position: hydrated.intro.background_image.position,
-        removed: hydrated.intro.background_image.removed,
+        media_id: hydratedForPersist.intro.background_image.media_id,
+        alt_text: hydratedForPersist.intro.background_image.alt_text,
+        position: hydratedForPersist.intro.background_image.position,
+        removed: hydratedForPersist.intro.background_image.removed,
       },
     },
     vision: {
-      heading: hydrated.vision.heading,
-      description: hydrated.vision.description,
-      supporting_text: hydrated.vision.supporting_text,
-      collage: hydrated.vision.collage.map((slot) => ({
+      heading: hydratedForPersist.vision.heading,
+      description: hydratedForPersist.vision.description,
+      supporting_text: hydratedForPersist.vision.supporting_text,
+      collage: hydratedForPersist.vision.collage.map((slot) => ({
         media_id: slot.media_id,
         alt_text: slot.alt_text,
         position: slot.position,
@@ -1375,10 +1535,10 @@ export async function updateHomepageContent(
       })),
     },
     why_us: {
-      heading: hydrated.why_us.heading,
-      description: hydrated.why_us.description,
-      strengths: hydrated.why_us.strengths.map((s) => ({...s})),
-      collage: hydrated.why_us.collage.map((slot) => ({
+      heading: hydratedForPersist.why_us.heading,
+      description: hydratedForPersist.why_us.description,
+      strengths: hydratedForPersist.why_us.strengths.map((s) => ({...s})),
+      collage: hydratedForPersist.why_us.collage.map((slot) => ({
         media_id: slot.media_id,
         alt_text: slot.alt_text,
         position: slot.position,
@@ -1386,11 +1546,11 @@ export async function updateHomepageContent(
       })),
     },
     services: {
-      enabled: hydrated.services.enabled,
-      eyebrow: hydrated.services.eyebrow,
-      heading: hydrated.services.heading,
-      description: hydrated.services.description,
-      items: hydrated.services.items.map((item) => ({
+      enabled: hydratedForPersist.services.enabled,
+      eyebrow: hydratedForPersist.services.eyebrow,
+      heading: hydratedForPersist.services.heading,
+      description: hydratedForPersist.services.description,
+      items: hydratedForPersist.services.items.map((item) => ({
         slug: item.slug,
         enabled: item.enabled,
         description_override: item.description_override,
@@ -1403,22 +1563,33 @@ export async function updateHomepageContent(
       })),
     },
     featured_works: {
-      enabled: hydrated.featured_works.enabled,
-      eyebrow: hydrated.featured_works.eyebrow,
-      heading: hydrated.featured_works.heading,
-      description: hydrated.featured_works.description,
-      view_all_label: hydrated.featured_works.view_all_label,
-      post_ids: hydrated.featured_works.post_ids,
+      enabled: hydratedForPersist.featured_works.enabled,
+      eyebrow: hydratedForPersist.featured_works.eyebrow,
+      heading: hydratedForPersist.featured_works.heading,
+      description: hydratedForPersist.featured_works.description,
+      view_all_label: hydratedForPersist.featured_works.view_all_label,
+      post_ids: validPostIds,
     },
   };
 
-  await db
-    .prepare(
-      `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
-       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-    )
-    .bind(HOMEPAGE_CONTENT_KEY, JSON.stringify(persisted), new Date().toISOString())
-    .run();
+  const effectiveExpected =
+    expectedUpdatedAt !== undefined
+      ? expectedUpdatedAt
+      : 'expected_updated_at' in patch
+        ? typeof patch.expected_updated_at === 'string'
+          ? patch.expected_updated_at
+          : null
+        : undefined;
+
+  const saveRes = await upsertSettingOptimistic(
+    db,
+    HOMEPAGE_CONTENT_KEY,
+    JSON.stringify(persisted),
+    effectiveExpected,
+  );
+  if (!saveRes.ok) {
+    return saveRes;
+  }
 
   await recordAuditLog(
     db,
@@ -1429,7 +1600,9 @@ export async function updateHomepageContent(
     'Updated homepage content, layout selections, and imagery',
   );
 
-  return hydrated;
+  // Re-read confirmed persisted state from database
+  const fresh = await getHomepageContent(db);
+  return {ok: true, homepage: fresh};
 }
 
 export async function listPublicPosts(
@@ -1752,6 +1925,7 @@ export interface UpsertPostInput {
   is_featured?: boolean;
   event_start_date?: string | null;
   event_end_date?: string | null;
+  expected_updated_at?: string | null;
 }
 
 function resolveValidatedEventDates(
@@ -1807,20 +1981,26 @@ async function syncPostCategories(
   postId: string,
   categoryIds: string[],
 ): Promise<void> {
-  await db.prepare('DELETE FROM post_categories WHERE post_id = ?').bind(postId).run();
   const unique = Array.from(new Set(categoryIds.filter((c) => typeof c === 'string' && c.trim())));
-  if (unique.length === 0) return;
-  const ph = unique.map(() => '?').join(',');
-  const validCats = await db
-    .prepare(`SELECT id FROM categories WHERE id IN (${ph})`)
-    .bind(...unique)
-    .all<{id: string}>();
-  for (const cat of validCats.results) {
-    await db
-      .prepare('INSERT OR IGNORE INTO post_categories (post_id, category_id) VALUES (?, ?)')
-      .bind(postId, cat.id)
-      .run();
+  let validCategoryIds: string[] = [];
+  if (unique.length > 0) {
+    const ph = unique.map(() => '?').join(',');
+    const validCats = await db
+      .prepare(`SELECT id FROM categories WHERE id IN (${ph})`)
+      .bind(...unique)
+      .all<{id: string}>();
+    validCategoryIds = validCats.results.map((cat) => cat.id);
   }
+  const statements = [
+    db.prepare('DELETE FROM post_categories WHERE post_id = ?').bind(postId),
+    ...validCategoryIds.map((catId) =>
+      db
+        .prepare('INSERT OR IGNORE INTO post_categories (post_id, category_id) VALUES (?, ?)')
+        .bind(postId, catId),
+    ),
+  ];
+  const results = await db.batch(statements);
+  results.forEach((r, idx) => assertD1Write(r, `post_categories.sync:${idx}`));
 }
 
 export async function createPost(
@@ -2072,7 +2252,9 @@ export async function updatePost(
       ? input.author.trim().slice(0, 100)
       : existing.author;
 
-  await db
+  const hasExpected =
+    typeof input.expected_updated_at === 'string' && input.expected_updated_at.trim().length > 0;
+  const updateRes = await db
     .prepare(
       `UPDATE posts SET
         title = ?, slug = ?, excerpt = ?, content_json = ?,
@@ -2081,7 +2263,7 @@ export async function updatePost(
         og_title = ?, og_description = ?, og_image_id = ?,
         allow_indexing = ?, is_featured = ?, event_start_date = ?, event_end_date = ?,
         published_at = ?, updated_at = ?
-       WHERE id = ?`,
+       WHERE id = ?${hasExpected ? ' AND updated_at = ?' : ''}`,
     )
     .bind(
       title,
@@ -2124,8 +2306,18 @@ export async function updatePost(
       publishedAt,
       now,
       id,
+      ...(hasExpected ? [input.expected_updated_at!.trim()] : []),
     )
     .run();
+  assertD1Write(updateRes, `posts.update:${id}`);
+  if (hasExpected && Number(updateRes.meta?.changes ?? 0) === 0) {
+    return {
+      ok: false,
+      status: 409,
+      error:
+        'This article was modified in another session. Please reload the latest version before saving again.',
+    };
+  }
 
   if (Array.isArray(input.category_ids)) {
     await syncPostCategories(db, id, input.category_ids);
@@ -2664,7 +2856,8 @@ export async function deleteMedia(
     }
   }
 
-  await env.DB.prepare('DELETE FROM media WHERE id = ?').bind(id).run();
+  const delMediaRes = await env.DB.prepare('DELETE FROM media WHERE id = ?').bind(id).run();
+  assertD1Write(delMediaRes, `media.delete:${id}`);
 
   if (!existing.storage_key.startsWith('assets/')) {
     try {

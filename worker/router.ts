@@ -19,6 +19,7 @@ import {
   updateServicesPageSettings,
 } from './servicesService.ts';
 import {
+  assertD1Write,
   checkSlugAvailability,
   createCategory,
   createPost,
@@ -31,7 +32,9 @@ import {
   getCategoryBySlug,
   getDashboardStats,
   getFeaturedWorksSlides,
+  getFeaturedWorksSlidesWithMeta,
   getHeroFeaturedMedia,
+  getHeroFeaturedMediaWithMeta,
   getHomepageContent,
   getHomepageFeaturedVideo,
   getPublicPostBySlug,
@@ -740,23 +743,33 @@ export async function handleCmsApiRequest(
       });
 
       const createdAt = now.toISOString();
-      await env.DB.prepare(
-        `INSERT INTO media (id, filename, storage_key, mime_type, file_size, width, height, alt_text, caption, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-        .bind(
-          id,
-          originalName,
-          storageKey,
-          validated.mimeType,
-          bytes.byteLength,
-          validated.width,
-          validated.height,
-          altText,
-          caption,
-          createdAt,
+      try {
+        const insertRes = await env.DB.prepare(
+          `INSERT INTO media (id, filename, storage_key, mime_type, file_size, width, height, alt_text, caption, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .run();
+          .bind(
+            id,
+            originalName,
+            storageKey,
+            validated.mimeType,
+            bytes.byteLength,
+            validated.width,
+            validated.height,
+            altText,
+            caption,
+            createdAt,
+          )
+          .run();
+        assertD1Write(insertRes, `media.insert:${id}`);
+      } catch (err) {
+        try {
+          await env.MEDIA_BUCKET.delete(storageKey);
+        } catch (cleanupErr) {
+          console.warn('[CMS] R2 cleanup warning after failed DB insert:', cleanupErr);
+        }
+        throw err;
+      }
 
       await recordAuditLog(env.DB, admin, 'media.upload', 'media', id, originalName);
       const media = mapMediaRow({
@@ -804,19 +817,28 @@ export async function handleCmsApiRequest(
 
     // Homepage Hero Featured Media
     if (path === '/api/admin/hero-media' && method === 'GET') {
-      const media = await getHeroFeaturedMedia(env.DB);
-      return jsonResponse({media}, 200, PRIVATE_NO_STORE_HEADERS);
+      const res = await getHeroFeaturedMediaWithMeta(env.DB);
+      return jsonResponse({media: res.media, updated_at: res.updated_at}, 200, PRIVATE_NO_STORE_HEADERS);
     }
 
     if (path === '/api/admin/hero-media' && method === 'PUT') {
-      const body = await parseJsonBody<{media_ids?: unknown}>(request);
+      const body = await parseJsonBody<{media_ids?: unknown; expected_updated_at?: unknown}>(request);
       if (!body || !Array.isArray(body.media_ids)) {
         return jsonResponse({error: 'media_ids array is required.'}, 400, PRIVATE_NO_STORE_HEADERS);
       }
       const mediaIds = body.media_ids.filter((id): id is string => typeof id === 'string');
-      const media = await updateHeroFeaturedMedia(env.DB, mediaIds, admin);
+      const expectedUpdatedAt =
+        'expected_updated_at' in body
+          ? typeof body.expected_updated_at === 'string'
+            ? body.expected_updated_at
+            : null
+          : undefined;
+      const res = await updateHeroFeaturedMedia(env.DB, mediaIds, admin, expectedUpdatedAt);
+      if (!res.ok) {
+        return jsonResponse({error: res.error}, res.status, PRIVATE_NO_STORE_HEADERS);
+      }
       await invalidateCache();
-      return jsonResponse({media}, 200, PRIVATE_NO_STORE_HEADERS);
+      return jsonResponse({media: res.media, updated_at: res.updated_at}, 200, PRIVATE_NO_STORE_HEADERS);
     }
 
     // Homepage Featured Video
@@ -834,6 +856,7 @@ export async function handleCmsApiRequest(
         thumbnail_media_id?: unknown;
         thumbnail_alt?: unknown;
         show_play_button?: unknown;
+        expected_updated_at?: unknown;
       }>(request);
       if (!body) return jsonResponse({error: 'Invalid JSON body.'}, 400, PRIVATE_NO_STORE_HEADERS);
       const res = await updateHomepageFeaturedVideo(
@@ -852,6 +875,12 @@ export async function handleCmsApiRequest(
           thumbnail_alt: typeof body.thumbnail_alt === 'string' ? body.thumbnail_alt : undefined,
           show_play_button:
             typeof body.show_play_button === 'boolean' ? body.show_play_button : undefined,
+          expected_updated_at:
+            'expected_updated_at' in body
+              ? typeof body.expected_updated_at === 'string'
+                ? body.expected_updated_at
+                : null
+              : undefined,
         },
         admin,
       );
@@ -871,9 +900,12 @@ export async function handleCmsApiRequest(
     if (path === '/api/admin/homepage' && method === 'PUT') {
       const body = await parseJsonBody<Record<string, unknown>>(request);
       if (!body) return jsonResponse({error: 'Invalid JSON body.'}, 400, PRIVATE_NO_STORE_HEADERS);
-      const homepage = await updateHomepageContent(env.DB, body, admin);
+      const res = await updateHomepageContent(env.DB, body, admin);
+      if (!res.ok) {
+        return jsonResponse({error: res.error}, res.status, PRIVATE_NO_STORE_HEADERS);
+      }
       await invalidateCache();
-      return jsonResponse({homepage}, 200, PRIVATE_NO_STORE_HEADERS);
+      return jsonResponse({homepage: res.homepage}, 200, PRIVATE_NO_STORE_HEADERS);
     }
 
     /* ==================== ADMIN SERVICES CMS ==================== */
@@ -885,13 +917,16 @@ export async function handleCmsApiRequest(
     if (path === '/api/admin/services/settings' && method === 'PUT') {
       const body = await parseJsonBody<Record<string, unknown>>(request);
       if (!body) return jsonResponse({error: 'Invalid JSON body.'}, 400, PRIVATE_NO_STORE_HEADERS);
-      const settings = await updateServicesPageSettings(
+      const res = await updateServicesPageSettings(
         env.DB,
         body as Parameters<typeof updateServicesPageSettings>[1],
         admin,
       );
+      if (!res.ok) {
+        return jsonResponse({error: res.error}, res.status, PRIVATE_NO_STORE_HEADERS);
+      }
       await invalidateCache();
-      return jsonResponse({settings}, 200, PRIVATE_NO_STORE_HEADERS);
+      return jsonResponse({settings: res.settings}, 200, PRIVATE_NO_STORE_HEADERS);
     }
 
     if (path === '/api/admin/services/categories' && method === 'GET') {
@@ -1059,37 +1094,56 @@ export async function handleCmsApiRequest(
     if (path === '/api/admin/settings' && method === 'PUT') {
       const body = await parseJsonBody<Record<string, unknown>>(request);
       if (!body) return jsonResponse({error: 'Invalid JSON body.'}, 400, PRIVATE_NO_STORE_HEADERS);
-      const settings = await updateBlogSettings(env.DB, {
+      const res = await updateBlogSettings(env.DB, {
         blog_title: typeof body.blog_title === 'string' ? body.blog_title : undefined,
         blog_description:
           typeof body.blog_description === 'string' ? body.blog_description : undefined,
         posts_per_page:
           typeof body.posts_per_page === 'number' ? body.posts_per_page : undefined,
         default_author: typeof body.default_author === 'string' ? body.default_author : undefined,
+        expected_updated_at:
+          'expected_updated_at' in body
+            ? typeof body.expected_updated_at === 'string'
+              ? body.expected_updated_at
+              : null
+            : undefined,
       });
-      await recordAuditLog(env.DB, admin, 'settings.update', 'settings', 'blog', settings.blog_title);
+      if (!res.ok) {
+        return jsonResponse({error: res.error}, res.status, PRIVATE_NO_STORE_HEADERS);
+      }
+      await recordAuditLog(env.DB, admin, 'settings.update', 'settings', 'blog', res.settings.blog_title);
       await invalidateCache();
-      return jsonResponse({settings}, 200, PRIVATE_NO_STORE_HEADERS);
+      return jsonResponse({settings: res.settings}, 200, PRIVATE_NO_STORE_HEADERS);
     }
 
     // Featured Works Slideshow (CMS-managed)
     if (path === '/api/admin/featured-works' && method === 'GET') {
-      const slides = await getFeaturedWorksSlides(env.DB, true);
-      return jsonResponse({slides}, 200, PRIVATE_NO_STORE_HEADERS);
+      const res = await getFeaturedWorksSlidesWithMeta(env.DB, true);
+      return jsonResponse({slides: res.slides, updated_at: res.updated_at}, 200, PRIVATE_NO_STORE_HEADERS);
     }
 
     if (path === '/api/admin/featured-works' && method === 'PUT') {
-      const body = await parseJsonBody<{slides?: unknown}>(request);
+      const body = await parseJsonBody<{slides?: unknown; expected_updated_at?: unknown}>(request);
       if (!body || !Array.isArray(body.slides)) {
         return jsonResponse({error: 'slides array is required.'}, 400, PRIVATE_NO_STORE_HEADERS);
       }
-      const slides = await updateFeaturedWorksSlides(
+      const expectedUpdatedAt =
+        'expected_updated_at' in body
+          ? typeof body.expected_updated_at === 'string'
+            ? body.expected_updated_at
+            : null
+          : undefined;
+      const res = await updateFeaturedWorksSlides(
         env.DB,
         body.slides as Parameters<typeof updateFeaturedWorksSlides>[1],
         admin,
+        expectedUpdatedAt,
       );
+      if (!res.ok) {
+        return jsonResponse({error: res.error}, res.status, PRIVATE_NO_STORE_HEADERS);
+      }
       await invalidateCache();
-      return jsonResponse({slides}, 200, PRIVATE_NO_STORE_HEADERS);
+      return jsonResponse({slides: res.slides, updated_at: res.updated_at}, 200, PRIVATE_NO_STORE_HEADERS);
     }
 
     // Audit Logs

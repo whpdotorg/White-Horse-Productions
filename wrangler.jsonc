@@ -14,6 +14,8 @@
       "/services/*",
       "/portfolio",
       "/portfolio/*",
+      "/works",
+      "/works/*",
       "/blog",
       "/blog/*",
       "/contact",

@@ -115,8 +115,19 @@ export class LocalSqliteD1Adapter implements CmsD1Database {
     }
   }
 
+  private isReadQuery(query: string): boolean {
+    const cleaned = query.replace(/^\s*(?:--[^\n]*\n|\/\*[\s\S]*?\*\/\s*)*/, '').trim();
+    return /^(SELECT|WITH|PRAGMA|EXPLAIN)\b/i.test(cleaned);
+  }
+
+  private statementRunners = new WeakMap<
+    CmsD1PreparedStatement,
+    {execute: () => CmsD1Result<unknown>}
+  >();
+
   prepare(query: string): CmsD1PreparedStatement {
     const stmt = this.db.prepare(query);
+    const isRead = this.isReadQuery(query);
     let boundArgs: Array<string | number | bigint | Uint8Array | null> = [];
 
     const wrapper: CmsD1PreparedStatement = {
@@ -133,6 +144,10 @@ export class LocalSqliteD1Adapter implements CmsD1Database {
         return row as T;
       },
       async all<T = Record<string, unknown>>(): Promise<CmsD1Result<T>> {
+        if (!isRead) {
+          const info = stmt.run(...boundArgs);
+          return {results: [], success: true, meta: {changes: info.changes}};
+        }
         const rows = stmt.all(...boundArgs) as T[];
         return {results: rows, success: true};
       },
@@ -141,22 +156,53 @@ export class LocalSqliteD1Adapter implements CmsD1Database {
         return {results: [], success: true, meta: {changes: info.changes}};
       },
     };
+    this.statementRunners.set(wrapper, {
+      execute: () => {
+        if (isRead) {
+          const rows = stmt.all(...boundArgs);
+          return {results: rows, success: true};
+        }
+        const info = stmt.run(...boundArgs);
+        return {results: [], success: true, meta: {changes: info.changes}};
+      },
+    });
     return wrapper;
   }
 
   async batch<T = Record<string, unknown>>(
     statements: CmsD1PreparedStatement[],
   ): Promise<CmsD1Result<T>[]> {
+    if (statements.length === 0) return [];
     const results: CmsD1Result<T>[] = [];
-    for (const s of statements) {
-      results.push(await s.all<T>());
+    this.db.exec('BEGIN IMMEDIATE;');
+    try {
+      for (const s of statements) {
+        const runner = this.statementRunners.get(s);
+        if (runner) {
+          results.push(runner.execute() as CmsD1Result<T>);
+        } else {
+          results.push(await s.all<T>());
+        }
+      }
+      this.db.exec('COMMIT;');
+      return results;
+    } catch (err) {
+      try {
+        this.db.exec('ROLLBACK;');
+      } catch {
+        // Ignore rollback errors if SQLite already rolled back
+      }
+      throw err;
     }
-    return results;
   }
 
   async exec(query: string): Promise<unknown> {
     this.db.exec(query);
     return {success: true};
+  }
+
+  close(): void {
+    this.db.close();
   }
 }
 

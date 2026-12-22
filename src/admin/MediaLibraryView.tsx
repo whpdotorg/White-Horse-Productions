@@ -73,12 +73,15 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
     return map;
   }, [heroMedia]);
 
+  const heroUpdatedAtRef = React.useRef<string | null | undefined>(undefined);
+
   const loadHeroMedia = useCallback(async () => {
     if (pickerMode) return;
     setHeroLoading(true);
     try {
       const res = await adminApi.getHeroMedia();
       setHeroMedia(Array.isArray(res.media) ? res.media : []);
+      heroUpdatedAtRef.current = res.updated_at ?? null;
     } catch (err) {
       onNotify?.(
         err instanceof Error ? err.message : 'Unable to load homepage hero selection.',
@@ -95,8 +98,12 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
       setHeroMedia(next);
       setHeroSaving(true);
       try {
-        const res = await adminApi.updateHeroMedia(next.map((m) => m.id));
+        const res = await adminApi.updateHeroMedia(
+          next.map((m) => m.id),
+          heroUpdatedAtRef.current,
+        );
         if (Array.isArray(res.media)) setHeroMedia(res.media);
+        heroUpdatedAtRef.current = res.updated_at ?? null;
         if (successMessage) onNotify?.(successMessage, 'success');
       } catch (err) {
         setHeroMedia(previous);

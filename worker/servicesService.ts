@@ -6,7 +6,13 @@ import {
   sha256Hex,
   slugify,
 } from './security.ts';
-import {mapMediaRow, recordAuditLog} from './cmsService.ts';
+import {
+  assertD1Write,
+  getSettingWithMeta,
+  mapMediaRow,
+  recordAuditLog,
+  upsertSettingOptimistic,
+} from './cmsService.ts';
 import type {
   CmsD1Database,
   EmbeddedMediaItem,
@@ -294,10 +300,7 @@ async function ensureUniqueServiceSlug(
 /* ==================== SERVICES PAGE SETTINGS ==================== */
 
 export async function getServicesPageSettings(db: CmsD1Database): Promise<ServicesPageSettings> {
-  const row = await db
-    .prepare('SELECT value FROM settings WHERE key = ? LIMIT 1')
-    .bind(SERVICES_PAGE_SETTINGS_KEY)
-    .first<{value: string}>();
+  const row = await getSettingWithMeta(db, SERVICES_PAGE_SETTINGS_KEY);
 
   let parsed: Record<string, unknown> = {};
   if (row?.value) {
@@ -359,6 +362,7 @@ export async function getServicesPageSettings(db: CmsD1Database): Promise<Servic
       parsed.closing_cta_href,
       DEFAULT_SERVICES_PAGE_SETTINGS_RAW.closing_cta_href,
     ),
+    updated_at: row?.updated_at ?? null,
   };
 }
 
@@ -366,7 +370,7 @@ export async function updateServicesPageSettings(
   db: CmsD1Database,
   patch: ServicesPageSettingsInput,
   administrator: string,
-): Promise<ServicesPageSettings> {
+): Promise<{ok: true; settings: ServicesPageSettings} | {ok: false; status: number; error: string}> {
   const current = await getServicesPageSettings(db);
   const nextHeroId =
     'hero_image_id' in patch
@@ -421,13 +425,15 @@ export async function updateServicesPageSettings(
         : current.closing_cta_href,
   };
 
-  await db
-    .prepare(
-      `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
-       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-    )
-    .bind(SERVICES_PAGE_SETTINGS_KEY, JSON.stringify(stored), new Date().toISOString())
-    .run();
+  const saveRes = await upsertSettingOptimistic(
+    db,
+    SERVICES_PAGE_SETTINGS_KEY,
+    JSON.stringify(stored),
+    patch.expected_updated_at,
+  );
+  if (!saveRes.ok) {
+    return saveRes;
+  }
 
   await recordAuditLog(
     db,
@@ -438,7 +444,7 @@ export async function updateServicesPageSettings(
     stored.heading,
   );
 
-  return getServicesPageSettings(db);
+  return {ok: true, settings: await getServicesPageSettings(db)};
 }
 
 /* ==================== SERVICE CATEGORIES ==================== */
@@ -610,12 +616,14 @@ export async function updateServiceCategory(
       ? Math.max(0, Math.round(input.sort_order))
       : existing.sort_order;
 
-  await db
+  const hasExpected =
+    typeof input.expected_updated_at === 'string' && input.expected_updated_at.trim().length > 0;
+  const updateRes = await db
     .prepare(
       `UPDATE service_categories
        SET name = ?, slug = ?, description = ?, cover_image_id = ?, cover_image_alt = ?,
            enabled = ?, sort_order = ?, updated_at = ?
-       WHERE id = ?`,
+       WHERE id = ?${hasExpected ? ' AND updated_at = ?' : ''}`,
     )
     .bind(
       name,
@@ -627,8 +635,18 @@ export async function updateServiceCategory(
       sortOrder,
       new Date().toISOString(),
       id,
+      ...(hasExpected ? [input.expected_updated_at!.trim()] : []),
     )
     .run();
+  assertD1Write(updateRes, `service_categories.update:${id}`);
+  if (hasExpected && Number(updateRes.meta?.changes ?? 0) === 0) {
+    return {
+      ok: false,
+      status: 409,
+      error:
+        'This service category was modified in another session. Please reload the latest version before saving again.',
+    };
+  }
 
   await recordAuditLog(db, administrator, 'service_category.update', 'service_category', id, name);
   const category = await getServiceCategoryById(db, id);
@@ -641,12 +659,16 @@ export async function reorderServiceCategories(
   administrator: string,
 ): Promise<ServiceCategoryRecord[]> {
   const cleanIds = Array.from(new Set(orderedIds.filter((v): v is string => typeof v === 'string' && v.trim().length > 0)));
-  const now = new Date().toISOString();
-  for (let idx = 0; idx < cleanIds.length; idx++) {
-    await db
-      .prepare('UPDATE service_categories SET sort_order = ?, updated_at = ? WHERE id = ?')
-      .bind(idx, now, cleanIds[idx])
-      .run();
+  if (cleanIds.length > 0) {
+    const now = new Date().toISOString();
+    const results = await db.batch(
+      cleanIds.map((catId, idx) =>
+        db
+          .prepare('UPDATE service_categories SET sort_order = ?, updated_at = ? WHERE id = ?')
+          .bind(idx, now, catId),
+      ),
+    );
+    results.forEach((r, idx) => assertD1Write(r, `service_categories.reorder:${idx}`));
   }
   await recordAuditLog(
     db,
@@ -1094,14 +1116,16 @@ export async function updateService(
       ? Math.max(0, Math.round(input.sort_order))
       : existing.sort_order;
 
-  await db
+  const hasExpected =
+    typeof input.expected_updated_at === 'string' && input.expected_updated_at.trim().length > 0;
+  const updateRes = await db
     .prepare(
       `UPDATE services
        SET category_id = ?, title = ?, short_title = ?, slug = ?, short_description = ?,
            content_json = ?, main_image_id = ?, main_image_alt = ?, gallery_json = ?,
            embedded_media_json = ?, deliverables_json = ?, ideal_for_json = ?,
            status = ?, sort_order = ?, published_at = ?, updated_at = ?
-       WHERE id = ?`,
+       WHERE id = ?${hasExpected ? ' AND updated_at = ?' : ''}`,
     )
     .bind(
       categoryId,
@@ -1121,8 +1145,18 @@ export async function updateService(
       publishedAt,
       now,
       id,
+      ...(hasExpected ? [input.expected_updated_at!.trim()] : []),
     )
     .run();
+  assertD1Write(updateRes, `services.update:${id}`);
+  if (hasExpected && Number(updateRes.meta?.changes ?? 0) === 0) {
+    return {
+      ok: false,
+      status: 409,
+      error:
+        'This service was modified in another session. Please reload the latest version before saving again.',
+    };
+  }
 
   await recordAuditLog(db, administrator, 'service.update', 'service', id, title);
   const service = await getAdminServiceById(db, id);
@@ -1138,19 +1172,20 @@ export async function reorderServicesInCategory(
   const cleanIds = Array.from(
     new Set(orderedIds.filter((v): v is string => typeof v === 'string' && v.trim().length > 0)),
   );
-  const now = new Date().toISOString();
-  for (let idx = 0; idx < cleanIds.length; idx++) {
-    if (categoryId !== undefined) {
-      await db
-        .prepare('UPDATE services SET sort_order = ?, category_id = ?, updated_at = ? WHERE id = ?')
-        .bind(idx, categoryId, now, cleanIds[idx])
-        .run();
-    } else {
-      await db
-        .prepare('UPDATE services SET sort_order = ?, updated_at = ? WHERE id = ?')
-        .bind(idx, now, cleanIds[idx])
-        .run();
-    }
+  if (cleanIds.length > 0) {
+    const now = new Date().toISOString();
+    const results = await db.batch(
+      cleanIds.map((srvId, idx) =>
+        categoryId !== undefined
+          ? db
+              .prepare('UPDATE services SET sort_order = ?, category_id = ?, updated_at = ? WHERE id = ?')
+              .bind(idx, categoryId, now, srvId)
+          : db
+              .prepare('UPDATE services SET sort_order = ?, updated_at = ? WHERE id = ?')
+              .bind(idx, now, srvId),
+      ),
+    );
+    results.forEach((r, idx) => assertD1Write(r, `services.reorder:${idx}`));
   }
   await recordAuditLog(
     db,

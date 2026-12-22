@@ -1,7 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import {ArrowRight, Calendar} from 'lucide-react';
 import type {HomepageContent, PostRecord} from '../../worker/types.ts';
-import {DEFAULT_HOMEPAGE_CONTENT} from '../data/homepageDefaults.ts';
 import type {ContactPrefill, PageRoute} from '../types.ts';
 import {formatEventDateRange, getEventDateTimeAttr} from '../utils/eventDate.ts';
 import {BrandLogo} from './BrandLogo.tsx';
@@ -43,24 +42,40 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenService,
   onOpenArticle,
 }) => {
-  const [homepage, setHomepage] = useState<HomepageContent>(DEFAULT_HOMEPAGE_CONTENT);
+  const [homepage, setHomepage] = useState<HomepageContent | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
 
   useEffect(() => {
     let active = true;
+    setLoadError(null);
     fetch('/api/public/homepage', {cache: 'no-store'})
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: {homepage?: HomepageContent} | null) => {
-        if (active && data?.homepage) {
-          setHomepage(data.homepage);
+      .then(async (res) => {
+        if (!res.ok) {
+          throw new Error(`Unable to load homepage content (${res.status}).`);
+        }
+        const data = (await res.json()) as {homepage?: HomepageContent};
+        if (!data?.homepage) {
+          throw new Error('Homepage content response was incomplete.');
+        }
+        return data.homepage;
+      })
+      .then((loaded) => {
+        if (active) {
+          setHomepage(loaded);
         }
       })
-      .catch(() => {
-        // Retain default homepage content when offline or unreachable
+      .catch((err) => {
+        if (active) {
+          setLoadError(
+            err instanceof Error ? err.message : 'Unable to load latest homepage content.',
+          );
+        }
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [reloadNonce]);
 
   const handleCtaClick = (e: React.MouseEvent<HTMLAnchorElement>, href: string) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey) return;
@@ -96,6 +111,48 @@ export const HomeView: React.FC<HomeViewProps> = ({
     }
     window.location.assign(href);
   };
+
+  if (!homepage) {
+    if (loadError) {
+      return (
+        <div className="mx-auto flex min-h-[60vh] max-w-xl flex-col items-center justify-center px-6 py-20 text-center">
+          <p className="text-xs font-medium uppercase tracking-[0.2em] text-[#D4AF37]">
+            Temporarily Unavailable
+          </p>
+          <h1 className="mt-3 font-display text-3xl font-semibold text-[#F4F6FA]">
+            Could not load latest homepage content
+          </h1>
+          <p className="mt-3 text-sm leading-relaxed text-[#A3B1C6]">{loadError}</p>
+          <button
+            type="button"
+            onClick={() => setReloadNonce((n) => n + 1)}
+            className="mt-6 inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[#D4AF37] px-6 text-sm font-semibold text-[#060911] transition-colors hover:bg-[#E7C65A]"
+          >
+            Try Again
+          </button>
+        </div>
+      );
+    }
+
+    return (
+      <div className="page-transition-enter">
+        <section className="relative overflow-hidden border-b border-[#1b2844]">
+          <div className="mx-auto max-w-6xl px-5 pt-10 pb-8 sm:px-6 sm:pt-14 sm:pb-12 lg:px-10 lg:pt-16 lg:pb-14">
+            <div className="mx-auto flex max-w-3xl flex-col items-center gap-4">
+              <div className="h-12 w-3/4 animate-pulse rounded-lg bg-[#0f172a] sm:h-16" />
+              <div className="h-12 w-2/3 animate-pulse rounded-lg bg-[#0f172a] sm:h-16" />
+              <div className="mt-2 h-4 w-5/6 max-w-md animate-pulse rounded bg-[#0f172a]" />
+              <div className="mt-5 flex gap-3">
+                <div className="h-11 w-36 animate-pulse rounded-lg bg-[#162038]" />
+                <div className="h-11 w-36 animate-pulse rounded-lg bg-[#0f172a]" />
+              </div>
+            </div>
+            <div className="mt-10 aspect-[16/9] w-full animate-pulse rounded-2xl border border-[#1b2844] bg-[#0b1120]" />
+          </div>
+        </section>
+      </div>
+    );
+  }
 
   const {hero, hero_media, featured_video, intro, vision, why_us, services, featured_works} =
     homepage;

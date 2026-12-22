@@ -339,7 +339,6 @@ async function ensureServicesCatalogSeed(db: CmsD1Database): Promise<void> {
 
 export async function ensureInitialEditorialSeed(db: CmsD1Database): Promise<void> {
   if (localSeedCheckDone) return;
-  localSeedCheckDone = true;
 
   try {
     const now = '2026-12-10T09:30:00.000Z';
@@ -370,6 +369,7 @@ export async function ensureInitialEditorialSeed(db: CmsD1Database): Promise<voi
     await ensureServicesCatalogSeed(db);
 
     // Blog posts are never auto-seeded; the CMS database is the single source of truth.
+    localSeedCheckDone = true;
   } catch (err) {
     console.warn('[CMS Seed] Skipped initial seed:', err);
   }

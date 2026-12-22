@@ -160,6 +160,7 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
       section === 'homepage' ||
       section === 'services' ||
       section === 'featured-works' ||
+      section === 'settings' ||
       (section === 'works' && worksTab === 'editor');
 
     const isDifferentDestination =
@@ -859,6 +860,7 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
               <SettingsView
                 onNotify={notify}
                 onOpenHomepage={() => navigateSection('homepage')}
+                onDirtyChange={setEditorDirty}
               />
             )}
           </div>

@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {Edit3, FolderPlus, Trash2, X} from 'lucide-react';
 import type {CategoryRecord} from '../../worker/types.ts';
 import {AdminApiError, adminApi} from './adminApi.ts';
@@ -15,6 +15,7 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({onNotify}) => {
   const [slug, setSlug] = useState('');
   const [description, setDescription] = useState('');
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
 
   const [deleteTarget, setDeleteTarget] = useState<{
     category: CategoryRecord;
@@ -54,7 +55,8 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({onNotify}) => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (!name.trim() || savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     try {
       if (editingId) {
@@ -78,6 +80,7 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({onNotify}) => {
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to save category.', 'error');
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };

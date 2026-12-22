@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -321,6 +321,11 @@ export const HomepageEditor: React.FC<HomepageEditorProps> = ({onNotify, onDirty
     works: false,
   });
 
+  const savingRef = useRef(false);
+  const homepageUpdatedAtRef = useRef<string | null | undefined>(undefined);
+  const heroUpdatedAtRef = useRef<string | null | undefined>(undefined);
+  const videoUpdatedAtRef = useRef<string | null | undefined>(undefined);
+
   const markDirty = useCallback(
     (next: boolean) => {
       setDirty(next);
@@ -328,6 +333,16 @@ export const HomepageEditor: React.FC<HomepageEditorProps> = ({onNotify, onDirty
     },
     [onDirtyChange],
   );
+
+  useEffect(() => {
+    if (!dirty) return;
+    const handler = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [dirty]);
 
   useEffect(() => {
     let active = true;
@@ -341,6 +356,9 @@ export const HomepageEditor: React.FC<HomepageEditorProps> = ({onNotify, onDirty
         setContent(hpRes.homepage);
         setHeroMedia(hpRes.homepage.hero_media || []);
         setVideo(hpRes.homepage.featured_video || DEFAULT_FEATURED_VIDEO_SETTINGS);
+        homepageUpdatedAtRef.current = hpRes.homepage.updated_at ?? null;
+        heroUpdatedAtRef.current = hpRes.homepage.hero_media_updated_at ?? null;
+        videoUpdatedAtRef.current = hpRes.homepage.featured_video?.updated_at ?? null;
         setPublishedPosts(postsRes.posts || []);
         markDirty(false);
       })
@@ -393,6 +411,7 @@ export const HomepageEditor: React.FC<HomepageEditorProps> = ({onNotify, onDirty
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (savingRef.current) return;
     setVideoError(null);
 
     if (video.video_url.trim() && !parsedYouTube) {
@@ -412,12 +431,41 @@ export const HomepageEditor: React.FC<HomepageEditorProps> = ({onNotify, onDirty
       return;
     }
 
+    savingRef.current = true;
     setSaving(true);
+    const savedLabels: string[] = [];
+    const failedLabels: string[] = [];
+    let firstError = '';
+
     try {
-      const [hpRes, heroRes, videoRes] = await Promise.all([
-        adminApi.updateHomepage(toHomepagePayload(content)),
-        adminApi.updateHeroMedia(heroMedia.map((m) => m.id)),
-        adminApi.updateFeaturedVideo({
+      try {
+        const hpRes = await adminApi.updateHomepage({
+          ...toHomepagePayload(content),
+          expected_updated_at: homepageUpdatedAtRef.current,
+        });
+        setContent(hpRes.homepage);
+        homepageUpdatedAtRef.current = hpRes.homepage.updated_at ?? null;
+        savedLabels.push('Homepage sections');
+      } catch (err) {
+        failedLabels.push('Homepage sections');
+        firstError = firstError || (err instanceof Error ? err.message : 'Homepage save failed.');
+      }
+
+      try {
+        const heroRes = await adminApi.updateHeroMedia(
+          heroMedia.map((m) => m.id),
+          heroUpdatedAtRef.current,
+        );
+        setHeroMedia(heroRes.media);
+        heroUpdatedAtRef.current = heroRes.updated_at ?? null;
+        savedLabels.push('Hero carousel');
+      } catch (err) {
+        failedLabels.push('Hero carousel');
+        firstError = firstError || (err instanceof Error ? err.message : 'Hero carousel save failed.');
+      }
+
+      try {
+        const videoRes = await adminApi.updateFeaturedVideo({
           enabled: video.enabled,
           video_url: video.video_url.trim(),
           heading: video.heading,
@@ -425,16 +473,28 @@ export const HomepageEditor: React.FC<HomepageEditorProps> = ({onNotify, onDirty
           thumbnail_media_id: video.thumbnail_media?.id ?? video.thumbnail_media_id ?? null,
           thumbnail_alt: video.thumbnail_alt,
           show_play_button: video.show_play_button,
-        }),
-      ]);
-      setContent(hpRes.homepage);
-      setHeroMedia(heroRes.media);
-      setVideo(videoRes.video);
-      markDirty(false);
-      onNotify('Homepage saved and published.', 'success');
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Unable to save homepage changes.', 'error');
+          expected_updated_at: videoUpdatedAtRef.current,
+        });
+        setVideo(videoRes.video);
+        videoUpdatedAtRef.current = videoRes.video.updated_at ?? null;
+        savedLabels.push('Featured video');
+      } catch (err) {
+        failedLabels.push('Featured video');
+        firstError = firstError || (err instanceof Error ? err.message : 'Featured video save failed.');
+      }
+
+      if (failedLabels.length === 0) {
+        markDirty(false);
+        onNotify('Homepage saved and published.', 'success');
+      } else {
+        const summary =
+          savedLabels.length > 0
+            ? `Saved ${savedLabels.join(', ')}, but failed to save ${failedLabels.join(', ')}: ${firstError}`
+            : `Failed to save homepage changes: ${firstError}`;
+        onNotify(summary, 'error');
+      }
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };

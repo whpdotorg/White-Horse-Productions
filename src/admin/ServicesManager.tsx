@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
   ArrowDown,
   ArrowLeft,
@@ -61,6 +61,7 @@ interface ServiceEditorDraft {
   deliverables: string[];
   ideal_for: string[];
   status: ServiceStatus;
+  updated_at?: string | null;
 }
 
 type MediaPickerTarget =
@@ -124,6 +125,7 @@ function serviceToDraft(srv: ServiceRecord): ServiceEditorDraft {
     deliverables: [...(srv.deliverables || [])],
     ideal_for: [...(srv.ideal_for || [])],
     status: srv.status,
+    updated_at: srv.updated_at ?? null,
   };
 }
 
@@ -188,6 +190,12 @@ export const ServicesManager: React.FC<ServicesManagerProps> = ({onNotify, onDir
 
   // Page settings state
   const [savingSettings, setSavingSettings] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const savingServiceRef = useRef(false);
+  const savingCategoryRef = useRef(false);
+  const savingSettingsRef = useRef(false);
+  const editingCategoryUpdatedAtRef = useRef<string | null | undefined>(undefined);
+  const settingsUpdatedAtRef = useRef<string | null | undefined>(undefined);
 
   // Media Picker Modal
   const [pickerTarget, setPickerTarget] = useState<MediaPickerTarget>(null);
@@ -210,6 +218,7 @@ export const ServicesManager: React.FC<ServicesManagerProps> = ({onNotify, onDir
       setCategories(catRes.categories);
       setServices(srvRes.services);
       setPageSettings(setRes.settings);
+      settingsUpdatedAtRef.current = setRes.settings.updated_at ?? null;
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Unable to load services data.', 'error');
     } finally {
@@ -222,15 +231,29 @@ export const ServicesManager: React.FC<ServicesManagerProps> = ({onNotify, onDir
   }, [loadAll]);
 
   useEffect(() => {
+    if (!dirty) return;
+    const handler = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [dirty]);
+
+  useEffect(() => {
     return () => {
       onDirtyChange(false);
     };
   }, [onDirtyChange]);
 
-  const markServiceDirty = () => onDirtyChange(true);
+  const markServiceDirty = () => {
+    setDirty(true);
+    onDirtyChange(true);
+  };
 
   const resetCategoryForm = () => {
     setEditingCategoryId(null);
+    editingCategoryUpdatedAtRef.current = undefined;
     setCatName('');
     setCatSlug('');
     setCatDesc('');
@@ -242,6 +265,7 @@ export const ServicesManager: React.FC<ServicesManagerProps> = ({onNotify, onDir
 
   const handleEditCategory = (cat: ServiceCategoryRecord) => {
     setEditingCategoryId(cat.id);
+    editingCategoryUpdatedAtRef.current = cat.updated_at ?? null;
     setCatName(cat.name);
     setCatSlug(cat.slug);
     setCatDesc(cat.description);
@@ -253,7 +277,8 @@ export const ServicesManager: React.FC<ServicesManagerProps> = ({onNotify, onDir
 
   const handleSaveCategory = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!catName.trim()) return;
+    if (!catName.trim() || savingCategoryRef.current) return;
+    savingCategoryRef.current = true;
     setSavingCategory(true);
     try {
       if (editingCategoryId) {
@@ -264,6 +289,7 @@ export const ServicesManager: React.FC<ServicesManagerProps> = ({onNotify, onDir
           cover_image_id: catCoverId,
           cover_image_alt: catCoverAlt.trim(),
           enabled: catEnabled,
+          expected_updated_at: editingCategoryUpdatedAtRef.current,
         });
         setCategories((prev) => prev.map((c) => (c.id === res.category.id ? res.category : c)));
         onNotify(`Updated category "${res.category.name}".`, 'success');
@@ -284,6 +310,7 @@ export const ServicesManager: React.FC<ServicesManagerProps> = ({onNotify, onDir
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to save category.', 'error');
     } finally {
+      savingCategoryRef.current = false;
       setSavingCategory(false);
     }
   };
@@ -343,6 +370,8 @@ export const ServicesManager: React.FC<ServicesManagerProps> = ({onNotify, onDir
       return;
     }
     const statusToSave = targetStatus ?? serviceDraft.status;
+    if (savingServiceRef.current) return;
+    savingServiceRef.current = true;
     setSavingService(true);
     try {
       const payload = {
@@ -363,12 +392,14 @@ export const ServicesManager: React.FC<ServicesManagerProps> = ({onNotify, onDir
         deliverables: serviceDraft.deliverables.map((d) => d.trim()).filter(Boolean),
         ideal_for: serviceDraft.ideal_for.map((d) => d.trim()).filter(Boolean),
         status: statusToSave,
+        ...(serviceDraft.id ? {expected_updated_at: serviceDraft.updated_at} : {}),
       };
       const res = serviceDraft.id
         ? await adminApi.updateService(serviceDraft.id, payload)
         : await adminApi.createService(payload);
 
       setServiceDraft(serviceToDraft(res.service));
+      setDirty(false);
       onDirtyChange(false);
       onNotify(
         statusToSave === 'published'
@@ -380,6 +411,7 @@ export const ServicesManager: React.FC<ServicesManagerProps> = ({onNotify, onDir
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to save service.', 'error');
     } finally {
+      savingServiceRef.current = false;
       setSavingService(false);
     }
   };
@@ -470,6 +502,8 @@ export const ServicesManager: React.FC<ServicesManagerProps> = ({onNotify, onDir
   /* ==================== PAGE SETTINGS HANDLER ==================== */
   const handleSavePageSettings = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (savingSettingsRef.current) return;
+    savingSettingsRef.current = true;
     setSavingSettings(true);
     try {
       const res = await adminApi.updateServicesSettings({
@@ -485,13 +519,17 @@ export const ServicesManager: React.FC<ServicesManagerProps> = ({onNotify, onDir
         closing_heading: pageSettings.closing_heading,
         closing_cta_label: pageSettings.closing_cta_label,
         closing_cta_href: pageSettings.closing_cta_href,
+        expected_updated_at: settingsUpdatedAtRef.current,
       });
       setPageSettings(res.settings);
+      settingsUpdatedAtRef.current = res.settings.updated_at ?? null;
+      setDirty(false);
       onDirtyChange(false);
       onNotify('Services page settings saved.', 'success');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to save page settings.', 'error');
     } finally {
+      savingSettingsRef.current = false;
       setSavingSettings(false);
     }
   };

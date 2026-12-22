@@ -37,11 +37,23 @@ export const FeaturedWorksManager: React.FC<FeaturedWorksManagerProps> = ({
   const [dropActive, setDropActive] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const savingRef = useRef(false);
+  const updatedAtRef = useRef<string | null | undefined>(undefined);
 
   const markDirty = (val: boolean) => {
     setDirty(val);
     onDirtyChange?.(val);
   };
+
+  useEffect(() => {
+    if (!dirty) return;
+    const handler = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [dirty]);
 
   useEffect(() => {
     let active = true;
@@ -50,6 +62,7 @@ export const FeaturedWorksManager: React.FC<FeaturedWorksManagerProps> = ({
       .then((res) => {
         if (!active) return;
         setSlides(res.slides || []);
+        updatedAtRef.current = res.updated_at ?? null;
         markDirty(false);
       })
       .catch((err) => {
@@ -152,6 +165,8 @@ export const FeaturedWorksManager: React.FC<FeaturedWorksManagerProps> = ({
   };
 
   const handleSave = async () => {
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     try {
       const res = await adminApi.updateFeaturedWorks(
@@ -161,13 +176,16 @@ export const FeaturedWorksManager: React.FC<FeaturedWorksManagerProps> = ({
           caption: s.caption,
           enabled: s.enabled,
         })),
+        updatedAtRef.current,
       );
       setSlides(res.slides || []);
+      updatedAtRef.current = res.updated_at ?? null;
       markDirty(false);
       onNotify('Featured Works slideshow saved.', 'success');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Unable to save slideshow.', 'error');
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };

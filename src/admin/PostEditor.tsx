@@ -96,6 +96,8 @@ export const PostEditor: React.FC<PostEditorProps> = ({
   const [draggingGalleryId, setDraggingGalleryId] = useState<string | null>(null);
   const [dragOverGalleryId, setDragOverGalleryId] = useState<string | null>(null);
   const galleryUploadInputRef = useRef<HTMLInputElement>(null);
+  const savingRef = useRef(false);
+  const updatedAtRef = useRef<string | null | undefined>(undefined);
   const [embeddedMedia, setEmbeddedMedia] = useState<EmbeddedMediaItem[]>([]);
   const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>([]);
   const [author, setAuthor] = useState(defaultAuthor);
@@ -155,6 +157,7 @@ export const PostEditor: React.FC<PostEditorProps> = ({
           if (!active) return;
           const p = postRes.post;
           setCurrentPostId(p.id);
+          updatedAtRef.current = p.updated_at ?? null;
           setStatus(p.status);
           setTitle(p.title);
           setSlug(p.slug);
@@ -197,6 +200,7 @@ export const PostEditor: React.FC<PostEditorProps> = ({
           clearDirty();
         } else {
           setCurrentPostId(null);
+          updatedAtRef.current = undefined;
           setStatus('draft');
           setTitle('');
           setSlug('');
@@ -290,6 +294,7 @@ export const PostEditor: React.FC<PostEditorProps> = ({
       is_featured: isFeatured,
       event_start_date: startDate,
       event_end_date: endDate,
+      ...(currentPostId ? {expected_updated_at: updatedAtRef.current} : {}),
     };
   };
 
@@ -311,6 +316,8 @@ export const PostEditor: React.FC<PostEditorProps> = ({
       return null;
     }
 
+    if (savingRef.current) return null;
+    savingRef.current = true;
     setSaving(true);
     try {
       const payload = buildPayload(targetStatus);
@@ -319,6 +326,7 @@ export const PostEditor: React.FC<PostEditorProps> = ({
         : await adminApi.createPost(payload);
 
       setCurrentPostId(res.post.id);
+      updatedAtRef.current = res.post.updated_at ?? null;
       setStatus(res.post.status);
       setSlug(res.post.slug);
       setSlugTouched(true);
@@ -341,6 +349,7 @@ export const PostEditor: React.FC<PostEditorProps> = ({
       onNotify(err instanceof Error ? err.message : 'Unable to save article.', 'error');
       return null;
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };

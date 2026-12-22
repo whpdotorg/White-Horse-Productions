@@ -125,6 +125,7 @@ export interface BlogSettings {
   blog_description: string;
   posts_per_page: number;
   default_author: string;
+  updated_at?: string | null;
 }
 
 export type ImageObjectPosition =
@@ -162,6 +163,7 @@ export interface HomepageFeaturedVideoSettings {
   thumbnail_alt: string;
   thumbnail_media: MediaRecord | null;
   show_play_button: boolean;
+  updated_at?: string | null;
 }
 
 export interface HomepageFeaturedVideoInput {
@@ -172,6 +174,7 @@ export interface HomepageFeaturedVideoInput {
   thumbnail_media_id?: string | null;
   thumbnail_alt?: string;
   show_play_button?: boolean;
+  expected_updated_at?: string | null;
 }
 
 export interface HomepageHeroContent {
@@ -282,12 +285,14 @@ export interface HomepageContentInput {
 export interface HomepageContent {
   hero: HomepageHeroContent;
   hero_media: MediaRecord[];
+  hero_media_updated_at?: string | null;
   featured_video: HomepageFeaturedVideoSettings;
   intro: HomepageIntroContent;
   vision: HomepageVisionContent;
   why_us: HomepageWhyUsContent;
   services: HomepageServicesContent;
   featured_works: HomepageFeaturedWorksContent;
+  updated_at?: string | null;
 }
 
 export type ServiceStatus = 'draft' | 'published';
@@ -317,6 +322,7 @@ export interface ServiceCategoryInput {
   cover_image_alt?: string;
   enabled?: boolean;
   sort_order?: number;
+  expected_updated_at?: string | null;
 }
 
 export interface ServiceGalleryItem {
@@ -372,6 +378,7 @@ export interface ServiceInput {
   ideal_for?: string[];
   status?: ServiceStatus;
   sort_order?: number;
+  expected_updated_at?: string | null;
 }
 
 export interface ServicesPageSettings {
@@ -388,6 +395,7 @@ export interface ServicesPageSettings {
   closing_heading: string;
   closing_cta_label: string;
   closing_cta_href: string;
+  updated_at?: string | null;
 }
 
 export interface ServicesPageSettingsInput {
@@ -403,6 +411,7 @@ export interface ServicesPageSettingsInput {
   closing_heading?: string;
   closing_cta_label?: string;
   closing_cta_href?: string;
+  expected_updated_at?: string | null;
 }
 
 export interface PublicServicesPayload {

@@ -58,6 +58,7 @@ async function adminFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
     ...init,
     headers,
     credentials: 'include',
+    cache: 'no-store',
   });
 
   const text = await res.text();
@@ -103,6 +104,7 @@ export interface UpsertPostPayload {
   is_featured?: boolean;
   event_start_date: string | null;
   event_end_date: string | null;
+  expected_updated_at?: string | null;
 }
 
 export const adminApi = {
@@ -284,25 +286,34 @@ export const adminApi = {
   },
 
   getHeroMedia() {
-    return adminFetch<{media: MediaRecord[]}>('/api/admin/hero-media');
+    return adminFetch<{media: MediaRecord[]; updated_at?: string | null}>('/api/admin/hero-media');
   },
 
-  updateHeroMedia(mediaIds: string[]) {
-    return adminFetch<{media: MediaRecord[]}>('/api/admin/hero-media', {
+  updateHeroMedia(mediaIds: string[], expectedUpdatedAt?: string | null) {
+    const body: Record<string, unknown> = {media_ids: mediaIds};
+    if (expectedUpdatedAt !== undefined) body.expected_updated_at = expectedUpdatedAt;
+    return adminFetch<{media: MediaRecord[]; updated_at?: string | null}>('/api/admin/hero-media', {
       method: 'PUT',
-      body: JSON.stringify({media_ids: mediaIds}),
+      body: JSON.stringify(body),
     });
   },
 
   getFeaturedWorks() {
-    return adminFetch<{slides: FeaturedWorksSlideItem[]}>('/api/admin/featured-works');
+    return adminFetch<{slides: FeaturedWorksSlideItem[]; updated_at?: string | null}>(
+      '/api/admin/featured-works',
+    );
   },
 
-  updateFeaturedWorks(slides: FeaturedWorksSlideInput[]) {
-    return adminFetch<{slides: FeaturedWorksSlideItem[]}>('/api/admin/featured-works', {
-      method: 'PUT',
-      body: JSON.stringify({slides}),
-    });
+  updateFeaturedWorks(slides: FeaturedWorksSlideInput[], expectedUpdatedAt?: string | null) {
+    const body: Record<string, unknown> = {slides};
+    if (expectedUpdatedAt !== undefined) body.expected_updated_at = expectedUpdatedAt;
+    return adminFetch<{slides: FeaturedWorksSlideItem[]; updated_at?: string | null}>(
+      '/api/admin/featured-works',
+      {
+        method: 'PUT',
+        body: JSON.stringify(body),
+      },
+    );
   },
 
   getFeaturedVideo() {
@@ -320,7 +331,7 @@ export const adminApi = {
     return adminFetch<{homepage: HomepageContent}>('/api/admin/homepage');
   },
 
-  updateHomepage(payload: Partial<HomepageContentInput>) {
+  updateHomepage(payload: Partial<HomepageContentInput> & {expected_updated_at?: string | null}) {
     return adminFetch<{homepage: HomepageContent}>('/api/admin/homepage', {
       method: 'PUT',
       body: JSON.stringify(payload),
@@ -431,7 +442,7 @@ export const adminApi = {
     return adminFetch<{settings: BlogSettings}>('/api/admin/settings');
   },
 
-  updateSettings(settings: Partial<BlogSettings>) {
+  updateSettings(settings: Partial<BlogSettings> & {expected_updated_at?: string | null}) {
     return adminFetch<{settings: BlogSettings}>('/api/admin/settings', {
       method: 'PUT',
       body: JSON.stringify(settings),
