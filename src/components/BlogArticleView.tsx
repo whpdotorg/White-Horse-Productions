@@ -4,15 +4,13 @@ import {
   ArrowRight,
   Calendar,
   Check,
-  ChevronLeft,
-  ChevronRight,
   Share2,
-  X,
 } from 'lucide-react';
-import type {PostRecord} from '../../worker/types.ts';
+import type {PostGalleryItem, PostRecord} from '../../worker/types.ts';
 import type {PageRoute} from '../types.ts';
 import {formatEventDateRange, getEventDateTimeAttr} from '../utils/eventDate.ts';
 import {applyClientMeta} from '../utils/seoClient.ts';
+import {ArticlePhotoSlideshow} from './ArticlePhotoSlideshow.tsx';
 import {BrandLogo} from './BrandLogo.tsx';
 import {EmbeddedMediaSection} from './EmbeddedMediaSection.tsx';
 import {ResilientImage} from './ResilientImage.tsx';
@@ -39,7 +37,6 @@ export const BlogArticleView: React.FC<BlogArticleViewProps> = ({
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -87,23 +84,6 @@ export const BlogArticleView: React.FC<BlogArticleViewProps> = ({
       active = false;
     };
   }, [slug, previewToken]);
-
-  useEffect(() => {
-    if (lightboxIndex === null || !post?.gallery?.length) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setLightboxIndex(null);
-      if (e.key === 'ArrowRight') {
-        setLightboxIndex((idx) => (idx === null ? null : (idx + 1) % post.gallery.length));
-      }
-      if (e.key === 'ArrowLeft') {
-        setLightboxIndex((idx) =>
-          idx === null ? null : (idx - 1 + post.gallery.length) % post.gallery.length,
-        );
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [lightboxIndex, post?.gallery]);
 
   const handleCopyLink = async () => {
     try {
@@ -153,6 +133,21 @@ export const BlogArticleView: React.FC<BlogArticleViewProps> = ({
 
   const shareUrl = typeof window !== 'undefined' ? window.location.href.split('?')[0] : '';
   const eventDateLabel = formatEventDateRange(post.event_start_date, post.event_end_date);
+  const slideshowImages: PostGalleryItem[] =
+    post.gallery && post.gallery.length > 0
+      ? post.gallery.filter((item) => Boolean(item?.url))
+      : post.featured_image?.url
+        ? [
+            {
+              mediaId: post.featured_image.id,
+              url: post.featured_image.url,
+              alt_text: post.featured_image.alt_text || '',
+              caption: post.featured_image.caption || '',
+              width: post.featured_image.width,
+              height: post.featured_image.height,
+            },
+          ]
+        : [];
 
   return (
     <article className="page-transition-enter pb-20">
@@ -164,8 +159,8 @@ export const BlogArticleView: React.FC<BlogArticleViewProps> = ({
         </div>
       )}
 
-      {/* Header & Breadcrumbs */}
-      <header className="mx-auto max-w-4xl px-6 pt-10 sm:pt-14">
+      {/* 1. Breadcrumbs & Article Headline */}
+      <header className="mx-auto max-w-5xl px-4 pt-8 sm:px-6 sm:pt-12 lg:pt-14">
         <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-xs text-[#6C7C96]">
           <a
             href="/"
@@ -205,22 +200,24 @@ export const BlogArticleView: React.FC<BlogArticleViewProps> = ({
           )}
         </nav>
 
-        <h1 className="mt-6 font-display text-4xl font-semibold leading-[1.12] tracking-tight text-[#F4F6FA] sm:text-5xl lg:text-6xl">
+        <h1 className="mt-4 max-w-4xl font-display text-3xl font-semibold leading-[1.12] tracking-tight text-[#F4F6FA] sm:mt-5 sm:text-5xl lg:text-6xl">
           {post.title}
         </h1>
+      </header>
 
-        {post.excerpt && (
-          <p className="mt-5 text-base leading-relaxed text-[#A3B1C6] sm:text-lg">
-            {post.excerpt}
-          </p>
-        )}
+      {/* 2. Featured Photo Slideshow */}
+      {slideshowImages.length > 0 && (
+        <div className="mx-auto mt-6 max-w-6xl sm:mt-8 sm:px-6">
+          <ArticlePhotoSlideshow images={slideshowImages} articleTitle={post.title} />
+        </div>
+      )}
 
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-y border-[#1b2844] py-4 text-xs text-[#A3B1C6]">
+      {/* 3. Event Date, Metadata & Lead Excerpt */}
+      <div className="mx-auto mt-6 max-w-3xl px-4 sm:mt-8 sm:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-y border-[#1b2844] py-4 text-xs text-[#A3B1C6]">
           <div className="flex flex-wrap items-center gap-3">
-            <span className="font-medium text-[#F4F6FA]">{post.author}</span>
             {eventDateLabel && (
               <>
-                <span className="text-[#6C7C96]">·</span>
                 <time
                   dateTime={getEventDateTimeAttr(post.event_start_date)}
                   className="inline-flex items-center gap-1.5 font-mono text-[#E7C65A] tabular-nums"
@@ -228,8 +225,10 @@ export const BlogArticleView: React.FC<BlogArticleViewProps> = ({
                   <Calendar className="h-3.5 w-3.5 text-[#D4AF37]" aria-hidden="true" />
                   {eventDateLabel}
                 </time>
+                <span className="text-[#6C7C96]">·</span>
               </>
             )}
+            <span className="font-medium text-[#F4F6FA]">{post.author}</span>
             {post.categories.length > 0 && (
               <>
                 <span className="text-[#6C7C96]">·</span>
@@ -274,25 +273,13 @@ export const BlogArticleView: React.FC<BlogArticleViewProps> = ({
             </a>
           </div>
         </div>
-      </header>
 
-      {/* Featured Image */}
-      {post.featured_image?.url && (
-        <div className="mx-auto mt-10 max-w-5xl px-6">
-          <figure className="overflow-hidden rounded-2xl border border-[#1b2844] bg-[#0b1120]">
-            <ResilientImage
-              src={post.featured_image.url}
-              alt={post.featured_image.alt_text || post.title}
-              className="max-h-[560px] w-full object-cover"
-            />
-            {post.featured_image.caption && (
-              <figcaption className="border-t border-[#1b2844]/80 px-6 py-3 text-xs text-[#A3B1C6]">
-                {post.featured_image.caption}
-              </figcaption>
-            )}
-          </figure>
-        </div>
-      )}
+        {post.excerpt && (
+          <p className="mt-7 text-base leading-relaxed text-[#CBD5E1] sm:text-lg">
+            {post.excerpt}
+          </p>
+        )}
+      </div>
 
       {/* Top Embedded Media */}
       <EmbeddedMediaSection
@@ -301,7 +288,7 @@ export const BlogArticleView: React.FC<BlogArticleViewProps> = ({
         className="mt-10"
       />
 
-      {/* Rich Text Body */}
+      {/* 4. Rich Text Body */}
       <div className="mx-auto mt-10 max-w-3xl px-4 sm:px-6">
         <TipTapRenderer doc={post.content_json} />
       </div>
@@ -313,39 +300,6 @@ export const BlogArticleView: React.FC<BlogArticleViewProps> = ({
         heading="Event Highlights"
         className="mt-12"
       />
-
-      {/* Article Image Gallery */}
-      {post.gallery && post.gallery.length > 0 && (
-        <section className="mx-auto mt-14 max-w-5xl px-6">
-          <div className="border-t border-[#1b2844] pt-10">
-            <h2 className="font-display text-2xl font-semibold text-[#F4F6FA] sm:text-3xl">
-              Production Gallery
-            </h2>
-            <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {post.gallery.map((item, idx) => (
-                <button
-                  key={`${item.mediaId}-${idx}`}
-                  type="button"
-                  onClick={() => setLightboxIndex(idx)}
-                  className="group relative aspect-[16/10] overflow-hidden rounded-xl border border-[#1b2844] bg-[#0b1120] text-left focus-visible:outline-2 focus-visible:outline-[#D4AF37]"
-                >
-                  <ResilientImage
-                    src={item.url}
-                    alt={item.alt_text || post.title}
-                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                    loading="lazy"
-                  />
-                  {item.caption && (
-                    <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#060911]/90 to-transparent p-3 text-xs text-[#F4F6FA] opacity-0 transition-opacity group-hover:opacity-100">
-                      {item.caption}
-                    </div>
-                  )}
-                </button>
-              ))}
-            </div>
-          </div>
-        </section>
-      )}
 
       {/* Bottom Embedded Media */}
       <EmbeddedMediaSection
@@ -429,18 +383,25 @@ export const BlogArticleView: React.FC<BlogArticleViewProps> = ({
                   className="flex h-full flex-col"
                 >
                   <div className="aspect-[16/10] overflow-hidden bg-[#060911]">
-                    {rel.featured_image?.url ? (
-                      <ResilientImage
-                        src={rel.featured_image.url}
-                        alt={rel.featured_image.alt_text || rel.title}
-                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                        loading="lazy"
-                      />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center bg-[#070c18] p-6">
-                        <BrandLogo variant="emblem" size="empty" decorative />
-                      </div>
-                    )}
+                    {(() => {
+                      const thumb = rel.gallery?.[0]?.url
+                        ? rel.gallery[0]
+                        : rel.featured_image?.url
+                          ? rel.featured_image
+                          : null;
+                      return thumb ? (
+                        <ResilientImage
+                          src={thumb.url}
+                          alt={thumb.alt_text || rel.title}
+                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center bg-[#070c18] p-6">
+                          <BrandLogo variant="emblem" size="empty" decorative />
+                        </div>
+                      );
+                    })()}
                   </div>
                   <div className="p-5">
                     {formatEventDateRange(rel.event_start_date, rel.event_end_date) && (
@@ -463,66 +424,6 @@ export const BlogArticleView: React.FC<BlogArticleViewProps> = ({
         </section>
       )}
 
-      {/* Lightbox Modal */}
-      {lightboxIndex !== null && post.gallery[lightboxIndex] && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 backdrop-blur-sm"
-          onClick={() => setLightboxIndex(null)}
-        >
-          <button
-            type="button"
-            aria-label="Close gallery"
-            onClick={() => setLightboxIndex(null)}
-            className="absolute top-5 right-5 flex h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-black/60 text-white hover:border-[#D4AF37]"
-          >
-            <X className="h-5 w-5" />
-          </button>
-
-          {post.gallery.length > 1 && (
-            <>
-              <button
-                type="button"
-                aria-label="Previous image"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setLightboxIndex(
-                    (lightboxIndex - 1 + post.gallery.length) % post.gallery.length,
-                  );
-                }}
-                className="absolute left-4 flex h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-black/60 text-white hover:border-[#D4AF37]"
-              >
-                <ChevronLeft className="h-5 w-5" />
-              </button>
-              <button
-                type="button"
-                aria-label="Next image"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setLightboxIndex((lightboxIndex + 1) % post.gallery.length);
-                }}
-                className="absolute right-4 flex h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-black/60 text-white hover:border-[#D4AF37]"
-              >
-                <ChevronRight className="h-5 w-5" />
-              </button>
-            </>
-          )}
-
-          <div className="max-h-[90vh] max-w-5xl" onClick={(e) => e.stopPropagation()}>
-            <img
-              src={post.gallery[lightboxIndex].url}
-              alt={post.gallery[lightboxIndex].alt_text || post.title}
-              className="max-h-[80vh] w-auto rounded-lg object-contain"
-            />
-            {post.gallery[lightboxIndex].caption && (
-              <p className="mt-3 text-center text-sm text-[#CBD5E1]">
-                {post.gallery[lightboxIndex].caption}
-              </p>
-            )}
-          </div>
-        </div>
-      )}
     </article>
   );
 };

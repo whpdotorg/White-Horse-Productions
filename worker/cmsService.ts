@@ -24,6 +24,7 @@ import type {
   MediaRecord,
   PortfolioMetric,
   PortfolioProjectRecord,
+  PostGalleryInputItem,
   PostGalleryItem,
   PostRecord,
   PostStatus,
@@ -131,19 +132,91 @@ function parseJsonArrayStrings(raw: string | null | undefined): string[] {
   }
 }
 
+const MAX_POST_GALLERY_ITEMS = 40;
+
+interface StoredPostGalleryEntry {
+  mediaId: string;
+  alt_text?: string;
+  caption?: string;
+}
+
+function parsePostGalleryEntries(raw: string | null | undefined): StoredPostGalleryEntry[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const seen = new Set<string>();
+    const out: StoredPostGalleryEntry[] = [];
+    for (const entry of parsed) {
+      let mediaId = '';
+      let altText: string | undefined;
+      let caption: string | undefined;
+
+      if (typeof entry === 'string') {
+        mediaId = entry.trim();
+      } else if (entry && typeof entry === 'object') {
+        const rec = entry as Record<string, unknown>;
+        if (typeof rec.mediaId === 'string') mediaId = rec.mediaId.trim();
+        else if (typeof rec.id === 'string') mediaId = rec.id.trim();
+        if (typeof rec.alt_text === 'string') altText = rec.alt_text.trim().slice(0, 300);
+        if (typeof rec.caption === 'string') caption = rec.caption.trim().slice(0, 500);
+      }
+
+      if (!mediaId || seen.has(mediaId)) continue;
+      seen.add(mediaId);
+      const item: StoredPostGalleryEntry = {mediaId};
+      if (altText !== undefined) item.alt_text = altText;
+      if (caption !== undefined) item.caption = caption;
+      out.push(item);
+      if (out.length >= MAX_POST_GALLERY_ITEMS) break;
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+function sanitizeGalleryInputItems(raw: unknown): StoredPostGalleryEntry[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: StoredPostGalleryEntry[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue;
+    const rec = entry as Record<string, unknown>;
+    const rawId =
+      typeof rec.mediaId === 'string'
+        ? rec.mediaId.trim()
+        : typeof rec.id === 'string'
+          ? rec.id.trim()
+          : '';
+    if (!rawId || seen.has(rawId)) continue;
+    seen.add(rawId);
+    const item: StoredPostGalleryEntry = {mediaId: rawId.slice(0, 128)};
+    if (typeof rec.alt_text === 'string') {
+      item.alt_text = rec.alt_text.trim().slice(0, 300);
+    }
+    if (typeof rec.caption === 'string') {
+      item.caption = rec.caption.trim().slice(0, 500);
+    }
+    out.push(item);
+    if (out.length >= MAX_POST_GALLERY_ITEMS) break;
+  }
+  return out;
+}
+
 async function hydratePosts(db: CmsD1Database, rawPosts: RawPostRow[]): Promise<PostRecord[]> {
   if (rawPosts.length === 0) return [];
 
   const postIds = rawPosts.map((p) => p.id);
   const mediaIdSet = new Set<string>();
-  const galleryIdsByPost = new Map<string, string[]>();
+  const galleryEntriesByPost = new Map<string, StoredPostGalleryEntry[]>();
 
   for (const p of rawPosts) {
     if (p.featured_image_id) mediaIdSet.add(p.featured_image_id);
     if (p.og_image_id) mediaIdSet.add(p.og_image_id);
-    const gIds = parseJsonArrayStrings(p.gallery_json);
-    galleryIdsByPost.set(p.id, gIds);
-    for (const gid of gIds) mediaIdSet.add(gid);
+    const entries = parsePostGalleryEntries(p.gallery_json);
+    galleryEntriesByPost.set(p.id, entries);
+    for (const entry of entries) mediaIdSet.add(entry.mediaId);
   }
 
   const mediaMap = new Map<string, MediaRecord>();
@@ -186,18 +259,43 @@ async function hydratePosts(db: CmsD1Database, rawPosts: RawPostRow[]): Promise<
 
   return rawPosts.map((row) => {
     const doc = sanitizeTipTapDoc(row.content_json);
-    const gIds = galleryIdsByPost.get(row.id) ?? [];
-    const gallery: PostGalleryItem[] = gIds
-      .map((gid) => mediaMap.get(gid))
-      .filter((m): m is MediaRecord => Boolean(m))
-      .map((m) => ({
-        mediaId: m.id,
-        url: m.url,
-        alt_text: m.alt_text,
-        caption: m.caption,
-        width: m.width,
-        height: m.height,
-      }));
+    const rawEntries = galleryEntriesByPost.get(row.id) ?? [];
+
+    const effectiveEntries: StoredPostGalleryEntry[] =
+      rawEntries.length > 0
+        ? rawEntries
+        : row.featured_image_id && mediaMap.has(row.featured_image_id)
+          ? [{mediaId: row.featured_image_id}]
+          : [];
+
+    const gallery: PostGalleryItem[] = effectiveEntries
+      .map((entry) => {
+        const media = mediaMap.get(entry.mediaId);
+        if (!media) return null;
+        return {
+          mediaId: media.id,
+          url: media.url,
+          alt_text: entry.alt_text !== undefined ? entry.alt_text : media.alt_text,
+          caption: entry.caption !== undefined ? entry.caption : media.caption,
+          width: media.width,
+          height: media.height,
+        };
+      })
+      .filter((item): item is PostGalleryItem => Boolean(item));
+
+    const leadGallery = gallery[0] ?? null;
+    const baseLeadMedia = leadGallery
+      ? mediaMap.get(leadGallery.mediaId) ?? null
+      : row.featured_image_id
+        ? mediaMap.get(row.featured_image_id) ?? null
+        : null;
+    const featuredImage: MediaRecord | null = baseLeadMedia
+      ? {
+          ...baseLeadMedia,
+          alt_text: leadGallery ? leadGallery.alt_text : baseLeadMedia.alt_text,
+          caption: leadGallery ? leadGallery.caption : baseLeadMedia.caption,
+        }
+      : null;
 
     return {
       id: row.id,
@@ -205,9 +303,9 @@ async function hydratePosts(db: CmsD1Database, rawPosts: RawPostRow[]): Promise<
       slug: row.slug,
       excerpt: row.excerpt || '',
       content_json: doc,
-      featured_image_id: row.featured_image_id || null,
-      featured_image: row.featured_image_id ? mediaMap.get(row.featured_image_id) ?? null : null,
-      gallery_ids: gIds,
+      featured_image_id: featuredImage?.id ?? null,
+      featured_image: featuredImage,
+      gallery_ids: gallery.map((g) => g.mediaId),
       gallery,
       embedded_media: sanitizeEmbeddedMediaArray(row.embedded_media_json),
       status: row.status,
@@ -1086,6 +1184,7 @@ export interface UpsertPostInput {
   content_json?: TipTapDoc | unknown;
   featured_image_id?: string | null;
   gallery_ids?: string[];
+  gallery_items?: PostGalleryInputItem[];
   embedded_media?: EmbeddedMediaItem[];
   category_ids?: string[];
   status?: PostStatus;
@@ -1216,13 +1315,24 @@ export async function createPost(
   const now = new Date().toISOString();
   const publishedAt = status === 'published' ? now : null;
 
-  const validFeatured = input.featured_image_id
-    ? (await validateMediaIds(db, [input.featured_image_id]))[0] ?? null
-    : null;
   const validOgImage = input.og_image_id
     ? (await validateMediaIds(db, [input.og_image_id]))[0] ?? null
     : null;
-  const validGallery = await validateMediaIds(db, Array.isArray(input.gallery_ids) ? input.gallery_ids : []);
+
+  let persistedGallery: StoredPostGalleryEntry[] = [];
+  if (Array.isArray(input.gallery_items)) {
+    const requested = sanitizeGalleryInputItems(input.gallery_items);
+    const validIdSet = new Set(await validateMediaIds(db, requested.map((g) => g.mediaId)));
+    persistedGallery = requested.filter((g) => validIdSet.has(g.mediaId));
+  } else if (Array.isArray(input.gallery_ids) && input.gallery_ids.length > 0) {
+    const validIds = await validateMediaIds(db, input.gallery_ids);
+    persistedGallery = validIds.map((mediaId) => ({mediaId}));
+  } else if (input.featured_image_id) {
+    const validFeaturedOnly = (await validateMediaIds(db, [input.featured_image_id]))[0] ?? null;
+    if (validFeaturedOnly) persistedGallery = [{mediaId: validFeaturedOnly}];
+  }
+
+  const validFeatured = persistedGallery[0]?.mediaId ?? null;
   const sanitizedEmbeds = sanitizeEmbeddedMediaArray(input.embedded_media);
 
   const id = generateId('post');
@@ -1248,7 +1358,7 @@ export async function createPost(
       excerpt,
       JSON.stringify(sanitizedDoc),
       validFeatured,
-      JSON.stringify(validGallery),
+      JSON.stringify(persistedGallery),
       JSON.stringify(sanitizedEmbeds),
       status,
       author,
@@ -1343,13 +1453,6 @@ export async function updatePost(
     return {ok: false, status: 400, error: eventDates.error};
   }
 
-  const validFeatured =
-    input.featured_image_id === undefined
-      ? existing.featured_image_id
-      : input.featured_image_id
-        ? (await validateMediaIds(db, [input.featured_image_id]))[0] ?? null
-        : null;
-
   const validOgImage =
     input.og_image_id === undefined
       ? existing.og_image_id
@@ -1357,10 +1460,54 @@ export async function updatePost(
         ? (await validateMediaIds(db, [input.og_image_id]))[0] ?? null
         : null;
 
-  const validGallery =
-    input.gallery_ids === undefined
-      ? existing.gallery_ids
-      : await validateMediaIds(db, Array.isArray(input.gallery_ids) ? input.gallery_ids : []);
+  let nextGalleryEntries: StoredPostGalleryEntry[];
+  let validFeatured: string | null;
+
+  if (input.gallery_items !== undefined) {
+    const requested = sanitizeGalleryInputItems(input.gallery_items);
+    const validIdSet = new Set(await validateMediaIds(db, requested.map((g) => g.mediaId)));
+    nextGalleryEntries = requested.filter((g) => validIdSet.has(g.mediaId));
+    validFeatured = nextGalleryEntries[0]?.mediaId ?? null;
+  } else if (input.gallery_ids !== undefined) {
+    const existingById = new Map(existing.gallery.map((g) => [g.mediaId, g]));
+    const validIds = await validateMediaIds(
+      db,
+      Array.isArray(input.gallery_ids) ? input.gallery_ids : [],
+    );
+    nextGalleryEntries = validIds.map((mediaId) => {
+      const prev = existingById.get(mediaId);
+      return prev
+        ? {mediaId, alt_text: prev.alt_text, caption: prev.caption}
+        : {mediaId};
+    });
+    validFeatured = nextGalleryEntries[0]?.mediaId ?? null;
+  } else if (input.featured_image_id !== undefined) {
+    validFeatured = input.featured_image_id
+      ? (await validateMediaIds(db, [input.featured_image_id]))[0] ?? null
+      : null;
+    if (validFeatured) {
+      const existingById = new Map(existing.gallery.map((g) => [g.mediaId, g]));
+      const rest = existing.gallery
+        .filter((g) => g.mediaId !== validFeatured)
+        .map((g) => ({mediaId: g.mediaId, alt_text: g.alt_text, caption: g.caption}));
+      const prevLead = existingById.get(validFeatured);
+      nextGalleryEntries = [
+        prevLead
+          ? {mediaId: validFeatured, alt_text: prevLead.alt_text, caption: prevLead.caption}
+          : {mediaId: validFeatured},
+        ...rest,
+      ];
+    } else {
+      nextGalleryEntries = [];
+    }
+  } else {
+    nextGalleryEntries = existing.gallery.map((g) => ({
+      mediaId: g.mediaId,
+      alt_text: g.alt_text,
+      caption: g.caption,
+    }));
+    validFeatured = existing.featured_image_id ?? nextGalleryEntries[0]?.mediaId ?? null;
+  }
 
   const sanitizedEmbeds =
     input.embedded_media === undefined
@@ -1389,7 +1536,7 @@ export async function updatePost(
       excerpt,
       JSON.stringify(sanitizedDoc),
       validFeatured,
-      JSON.stringify(validGallery),
+      JSON.stringify(nextGalleryEntries),
       JSON.stringify(sanitizedEmbeds),
       status,
       author,
@@ -1818,16 +1965,20 @@ export async function deleteMedia(
     .bind(id)
     .run();
 
-  // Strip deleted media id from any gallery_json arrays cleanly
+  // Strip deleted media id from any gallery_json arrays cleanly and keep lead image synchronized
   const postsWithGallery = await env.DB.prepare(
-    `SELECT id, gallery_json FROM posts WHERE gallery_json LIKE ?`,
+    `SELECT id, featured_image_id, gallery_json FROM posts WHERE gallery_json LIKE ? OR featured_image_id = ?`,
   )
-    .bind(`%${id}%`)
-    .all<{id: string; gallery_json: string}>();
+    .bind(`%${id}%`, id)
+    .all<{id: string; featured_image_id: string | null; gallery_json: string}>();
   for (const row of postsWithGallery.results) {
-    const filtered = parseJsonArrayStrings(row.gallery_json).filter((gid) => gid !== id);
-    await env.DB.prepare('UPDATE posts SET gallery_json = ? WHERE id = ?')
-      .bind(JSON.stringify(filtered), row.id)
+    const filtered = parsePostGalleryEntries(row.gallery_json).filter((entry) => entry.mediaId !== id);
+    const nextFeatured =
+      row.featured_image_id === id || !row.featured_image_id
+        ? filtered[0]?.mediaId ?? null
+        : row.featured_image_id;
+    await env.DB.prepare('UPDATE posts SET gallery_json = ?, featured_image_id = ? WHERE id = ?')
+      .bind(JSON.stringify(filtered), nextFeatured, row.id)
       .run();
   }
 

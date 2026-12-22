@@ -50,6 +50,12 @@ export interface PostGalleryItem {
   height: number | null;
 }
 
+export interface PostGalleryInputItem {
+  mediaId: string;
+  alt_text?: string;
+  caption?: string;
+}
+
 export type EmbeddedMediaProvider = 'instagram' | 'youtube';
 export type EmbeddedMediaType = 'post' | 'reel' | 'carousel' | 'video' | 'short';
 export type EmbeddedMediaPlacement = 'top' | 'inline' | 'bottom';

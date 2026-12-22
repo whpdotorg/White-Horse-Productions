@@ -1,17 +1,21 @@
-import React, {useCallback, useEffect, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
   Archive,
   ArrowLeft,
   Calendar,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   ExternalLink,
   Eye,
   Globe,
+  GripVertical,
   Image as ImageIcon,
   Plus,
   Save,
   Send,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import type {
@@ -38,7 +42,14 @@ interface PostEditorProps {
   onDirtyChange?: (dirty: boolean) => void;
 }
 
-type MediaPickerTarget = 'featured' | 'og' | 'gallery' | null;
+type MediaPickerTarget = 'og' | 'gallery' | null;
+
+interface EditableGalleryItem {
+  id: string;
+  url: string;
+  alt_text: string;
+  caption: string;
+}
 
 const EMPTY_DOC: TipTapDoc = {
   type: 'doc',
@@ -79,11 +90,12 @@ export const PostEditor: React.FC<PostEditorProps> = ({
   const [excerpt, setExcerpt] = useState('');
   const [contentJson, setContentJson] = useState<TipTapDoc>(EMPTY_DOC);
 
-  const [featuredImage, setFeaturedImage] = useState<MediaRecord | null>(null);
-  const [featuredAltDraft, setFeaturedAltDraft] = useState('');
-  const [galleryItems, setGalleryItems] = useState<
-    Array<{id: string; url: string; alt_text: string; caption: string}>
-  >([]);
+  const [galleryItems, setGalleryItems] = useState<EditableGalleryItem[]>([]);
+  const [galleryUploading, setGalleryUploading] = useState(false);
+  const [galleryDragDropUpload, setGalleryDragDropUpload] = useState(false);
+  const [draggingGalleryId, setDraggingGalleryId] = useState<string | null>(null);
+  const [dragOverGalleryId, setDragOverGalleryId] = useState<string | null>(null);
+  const galleryUploadInputRef = useRef<HTMLInputElement>(null);
   const [embeddedMedia, setEmbeddedMedia] = useState<EmbeddedMediaItem[]>([]);
   const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>([]);
   const [author, setAuthor] = useState(defaultAuthor);
@@ -150,16 +162,25 @@ export const PostEditor: React.FC<PostEditorProps> = ({
           setSlugStatus('available');
           setExcerpt(p.excerpt);
           setContentJson(p.content_json || EMPTY_DOC);
-          setFeaturedImage(p.featured_image);
-          setFeaturedAltDraft(p.featured_image?.alt_text || '');
-          setGalleryItems(
-            p.gallery.map((g) => ({
-              id: g.mediaId,
-              url: g.url,
-              alt_text: g.alt_text,
-              caption: g.caption,
-            })),
-          );
+          const initialGallery: EditableGalleryItem[] =
+            p.gallery && p.gallery.length > 0
+              ? p.gallery.map((g) => ({
+                  id: g.mediaId,
+                  url: g.url,
+                  alt_text: g.alt_text || '',
+                  caption: g.caption || '',
+                }))
+              : p.featured_image
+                ? [
+                    {
+                      id: p.featured_image.id,
+                      url: p.featured_image.url,
+                      alt_text: p.featured_image.alt_text || '',
+                      caption: p.featured_image.caption || '',
+                    },
+                  ]
+                : [];
+          setGalleryItems(initialGallery);
           setEmbeddedMedia(p.embedded_media || []);
           setSelectedCategoryIds(p.categories.map((c) => c.id));
           setAuthor(p.author || defaultAuthor);
@@ -183,8 +204,6 @@ export const PostEditor: React.FC<PostEditorProps> = ({
           setSlugStatus('idle');
           setExcerpt('');
           setContentJson(EMPTY_DOC);
-          setFeaturedImage(null);
-          setFeaturedAltDraft('');
           setGalleryItems([]);
           setEmbeddedMedia([]);
           setSelectedCategoryIds([]);
@@ -250,8 +269,13 @@ export const PostEditor: React.FC<PostEditorProps> = ({
       slug: slug.trim() || undefined,
       excerpt: excerpt.trim(),
       content_json: contentJson,
-      featured_image_id: featuredImage?.id ?? null,
+      featured_image_id: galleryItems[0]?.id ?? null,
       gallery_ids: galleryItems.map((g) => g.id),
+      gallery_items: galleryItems.map((g) => ({
+        mediaId: g.id,
+        alt_text: g.alt_text.trim(),
+        caption: g.caption.trim(),
+      })),
       embedded_media: embeddedMedia,
       category_ids: selectedCategoryIds,
       status: targetStatus,
@@ -267,19 +291,6 @@ export const PostEditor: React.FC<PostEditorProps> = ({
       event_start_date: startDate,
       event_end_date: endDate,
     };
-  };
-
-  const persistFeaturedAltIfChanged = async () => {
-    if (featuredImage && featuredAltDraft !== featuredImage.alt_text) {
-      try {
-        const updated = await adminApi.updateMedia(featuredImage.id, {
-          alt_text: featuredAltDraft,
-        });
-        setFeaturedImage(updated.media);
-      } catch {
-        // Keep post save resilient
-      }
-    }
   };
 
   const saveArticle = async (targetStatus: PostStatus): Promise<PostRecord | null> => {
@@ -302,7 +313,6 @@ export const PostEditor: React.FC<PostEditorProps> = ({
 
     setSaving(true);
     try {
-      await persistFeaturedAltIfChanged();
       const payload = buildPayload(targetStatus);
       const res = currentPostId
         ? await adminApi.updatePost(currentPostId, payload)
@@ -313,6 +323,14 @@ export const PostEditor: React.FC<PostEditorProps> = ({
       setSlug(res.post.slug);
       setSlugTouched(true);
       setSlugStatus('available');
+      setGalleryItems(
+        (res.post.gallery || []).map((g) => ({
+          id: g.mediaId,
+          url: g.url,
+          alt_text: g.alt_text || '',
+          caption: g.caption || '',
+        })),
+      );
       setEmbeddedMedia(res.post.embedded_media || []);
       setEventStartDate(res.post.event_start_date || '');
       setEventEndDate(res.post.event_end_date || '');
@@ -398,11 +416,7 @@ export const PostEditor: React.FC<PostEditorProps> = ({
   };
 
   const handleMediaSelected = (media: MediaRecord) => {
-    if (mediaPickerTarget === 'featured') {
-      setFeaturedImage(media);
-      setFeaturedAltDraft(media.alt_text || '');
-      markDirty();
-    } else if (mediaPickerTarget === 'og') {
+    if (mediaPickerTarget === 'og') {
       setOgImage(media);
       markDirty();
     } else if (mediaPickerTarget === 'gallery') {
@@ -412,14 +426,111 @@ export const PostEditor: React.FC<PostEditorProps> = ({
           {
             id: media.id,
             url: media.url,
-            alt_text: media.alt_text,
-            caption: media.caption,
+            alt_text: media.alt_text || '',
+            caption: media.caption || '',
           },
         ]);
         markDirty();
       }
     }
     setMediaPickerTarget(null);
+  };
+
+  const handleGalleryMultiSelected = (mediaList: MediaRecord[]) => {
+    if (mediaList.length > 0) {
+      setGalleryItems((prev) => {
+        const existingIds = new Set(prev.map((g) => g.id));
+        const additions = mediaList
+          .filter((m) => !existingIds.has(m.id))
+          .map((m) => ({
+            id: m.id,
+            url: m.url,
+            alt_text: m.alt_text || '',
+            caption: m.caption || '',
+          }));
+        return additions.length > 0 ? [...prev, ...additions] : prev;
+      });
+      markDirty();
+      onNotify(
+        `Added ${mediaList.length} photo${mediaList.length === 1 ? '' : 's'} to the gallery.`,
+        'success',
+      );
+    }
+    setMediaPickerTarget(null);
+  };
+
+  const handleDirectGalleryUpload = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setGalleryUploading(true);
+    const uploaded: EditableGalleryItem[] = [];
+    try {
+      for (const file of Array.from(files)) {
+        if (!file.type.startsWith('image/')) {
+          onNotify(`${file.name} is not a supported image file.`, 'error');
+          continue;
+        }
+        if (file.size > 10 * 1024 * 1024) {
+          onNotify(`${file.name} exceeds the 10 MB limit.`, 'error');
+          continue;
+        }
+        const res = await adminApi.uploadMedia(file);
+        uploaded.push({
+          id: res.media.id,
+          url: res.media.url,
+          alt_text: res.media.alt_text || '',
+          caption: res.media.caption || '',
+        });
+      }
+      if (uploaded.length > 0) {
+        setGalleryItems((prev) => {
+          const seen = new Set(prev.map((g) => g.id));
+          return [...prev, ...uploaded.filter((u) => !seen.has(u.id))];
+        });
+        markDirty();
+        onNotify(
+          `Uploaded ${uploaded.length} photo${uploaded.length === 1 ? '' : 's'} to the gallery.`,
+          'success',
+        );
+      }
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Unable to upload photos.', 'error');
+    } finally {
+      setGalleryUploading(false);
+      if (galleryUploadInputRef.current) galleryUploadInputRef.current.value = '';
+    }
+  };
+
+  const handleMoveGalleryItem = (fromIndex: number, toIndex: number) => {
+    if (toIndex < 0 || toIndex >= galleryItems.length || fromIndex === toIndex) return;
+    setGalleryItems((prev) => {
+      const next = [...prev];
+      const [moved] = next.splice(fromIndex, 1);
+      next.splice(toIndex, 0, moved);
+      return next;
+    });
+    markDirty();
+  };
+
+  const handleDropGalleryItem = (targetId: string) => {
+    const sourceId = draggingGalleryId;
+    setDraggingGalleryId(null);
+    setDragOverGalleryId(null);
+    if (!sourceId || sourceId === targetId) return;
+    const fromIndex = galleryItems.findIndex((g) => g.id === sourceId);
+    const toIndex = galleryItems.findIndex((g) => g.id === targetId);
+    if (fromIndex === -1 || toIndex === -1) return;
+    handleMoveGalleryItem(fromIndex, toIndex);
+  };
+
+  const updateGalleryItemField = (
+    id: string,
+    field: 'alt_text' | 'caption',
+    value: string,
+  ) => {
+    setGalleryItems((prev) =>
+      prev.map((item) => (item.id === id ? {...item, [field]: value} : item)),
+    );
+    markDirty();
   };
 
   if (loading) {
@@ -610,55 +721,228 @@ export const PostEditor: React.FC<PostEditorProps> = ({
             </div>
           </div>
 
-          {/* Gallery Manager */}
+          {/* Unified Featured Photo Gallery */}
           <div className="rounded-2xl border border-[#1b2844] bg-[#0b1120] p-6">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h2 className="font-display text-2xl font-semibold text-[#F4F6FA]">
-                  6. Article Image Gallery
-                </h2>
-                <p className="mt-0.5 text-xs text-[#A3B1C6]">
-                  Optional showcase gallery rendered beneath the main story with lightbox zoom.
+                <div className="flex items-center gap-2.5">
+                  <h2 className="font-display text-2xl font-semibold text-[#F4F6FA]">
+                    5. Featured Photo Gallery
+                  </h2>
+                  {galleryItems.length > 0 && (
+                    <span className="rounded bg-[#10192e] px-2 py-0.5 font-mono text-[11px] font-medium text-[#E7C65A] tabular-nums">
+                      {galleryItems.length} photo{galleryItems.length === 1 ? '' : 's'}
+                    </span>
+                  )}
+                </div>
+                <p className="mt-1 text-xs text-[#A3B1C6]">
+                  Displayed as the lead slideshow beneath the article headline. Drag photos to
+                  reorder — the <strong className="text-[#E7C65A]">first photo</strong> is used as
+                  the lead image on Works cards. Removing a photo keeps the original in your Media
+                  Library.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setMediaPickerTarget('gallery')}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#D4AF37]/50 bg-[#10192e] px-3.5 text-xs font-medium text-[#E7C65A] hover:bg-[#D4AF37]/15"
-              >
-                <Plus className="h-3.5 w-3.5" /> Add Image
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={galleryUploading}
+                  onClick={() => galleryUploadInputRef.current?.click()}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#D4AF37] px-3.5 text-xs font-semibold text-[#060911] transition-colors hover:bg-[#E7C65A] disabled:opacity-50"
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  {galleryUploading ? 'Uploading...' : 'Upload Photos'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMediaPickerTarget('gallery')}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#D4AF37]/50 bg-[#10192e] px-3.5 text-xs font-medium text-[#E7C65A] hover:bg-[#D4AF37]/15"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Media Library
+                </button>
+              </div>
+              <input
+                ref={galleryUploadInputRef}
+                type="file"
+                multiple
+                accept="image/jpeg,image/png,image/webp,image/avif"
+                className="hidden"
+                onChange={(e) => handleDirectGalleryUpload(e.target.files)}
+              />
+            </div>
+
+            {/* Inline Drop Zone for Multi-File Upload */}
+            <div
+              onDragOver={(e) => {
+                if (draggingGalleryId) return;
+                e.preventDefault();
+                setGalleryDragDropUpload(true);
+              }}
+              onDragLeave={() => setGalleryDragDropUpload(false)}
+              onDrop={(e) => {
+                if (draggingGalleryId) return;
+                e.preventDefault();
+                setGalleryDragDropUpload(false);
+                handleDirectGalleryUpload(e.dataTransfer.files);
+              }}
+              className={`mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed px-5 py-4 text-center text-xs transition-colors ${
+                galleryDragDropUpload
+                  ? 'border-[#D4AF37] bg-[#D4AF37]/10 text-[#F8E7A6]'
+                  : 'border-[#1d2b48] bg-[#060911]/55 text-[#A3B1C6]'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <ImageIcon className="h-4 w-4 text-[#D4AF37]" />
+                <span>
+                  {galleryUploading
+                    ? 'Uploading selected event photographs...'
+                    : 'Drag & drop multiple event photographs here, or use Upload Photos / Media Library above.'}
+                </span>
+              </div>
             </div>
 
             {galleryItems.length === 0 ? (
               <p className="mt-4 rounded-xl border border-dashed border-[#1d2b48] p-6 text-center text-xs text-[#6C7C96]">
-                No gallery images added yet.
+                No photos added yet. Add one or more photographs to create this article&rsquo;s
+                featured slideshow.
               </p>
             ) : (
-              <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3">
-                {galleryItems.map((item, idx) => (
-                  <div
-                    key={`${item.id}-${idx}`}
-                    className="group relative overflow-hidden rounded-xl border border-[#1b2844] bg-[#060911]"
-                  >
-                    <img
-                      src={item.url}
-                      alt={item.alt_text || 'Gallery image'}
-                      className="aspect-[16/10] w-full object-cover"
-                    />
-                    <button
-                      type="button"
-                      aria-label="Remove from gallery"
-                      onClick={() => {
-                        setGalleryItems((prev) => prev.filter((_, i) => i !== idx));
-                        markDirty();
+              <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                {galleryItems.map((item, idx) => {
+                  const isLead = idx === 0;
+                  const isDragTarget =
+                    dragOverGalleryId === item.id && draggingGalleryId !== item.id;
+                  return (
+                    <div
+                      key={item.id}
+                      draggable
+                      onDragStart={(e) => {
+                        setDraggingGalleryId(item.id);
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData('text/plain', item.id);
                       }}
-                      className="absolute top-2 right-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/75 text-rose-300 hover:bg-rose-600 hover:text-white"
+                      onDragOver={(e) => {
+                        if (!draggingGalleryId) return;
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = 'move';
+                        if (dragOverGalleryId !== item.id) setDragOverGalleryId(item.id);
+                      }}
+                      onDragLeave={() => {
+                        if (dragOverGalleryId === item.id) setDragOverGalleryId(null);
+                      }}
+                      onDrop={(e) => {
+                        if (!draggingGalleryId) return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        handleDropGalleryItem(item.id);
+                      }}
+                      onDragEnd={() => {
+                        setDraggingGalleryId(null);
+                        setDragOverGalleryId(null);
+                      }}
+                      className={`group flex flex-col overflow-hidden rounded-xl border bg-[#060911] transition-colors ${
+                        isDragTarget
+                          ? 'border-[#D4AF37] ring-2 ring-[#D4AF37]/45'
+                          : isLead
+                            ? 'border-[#D4AF37]/60'
+                            : 'border-[#1b2844] hover:border-[#D4AF37]/40'
+                      } ${draggingGalleryId === item.id ? 'opacity-50' : ''}`}
                     >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                ))}
+                      <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#050810]">
+                        <img
+                          src={item.url}
+                          alt={item.alt_text || title || 'Gallery photo'}
+                          className="h-full w-full object-cover"
+                          draggable={false}
+                        />
+
+                        <div className="absolute top-2 left-2 flex items-center gap-1.5">
+                          <span
+                            title="Drag to reorder"
+                            className="inline-flex cursor-grab items-center gap-1 rounded bg-[#060911]/90 px-2 py-1 font-mono text-[10px] font-semibold text-[#CBD5E1] active:cursor-grabbing tabular-nums"
+                          >
+                            <GripVertical className="h-3 w-3 text-[#A3B1C6]" />
+                            {String(idx + 1).padStart(2, '0')}
+                          </span>
+                          {isLead && (
+                            <span className="rounded bg-[#D4AF37] px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#060911]">
+                              Lead Image
+                            </span>
+                          )}
+                        </div>
+
+                        <button
+                          type="button"
+                          aria-label={`Remove photo ${idx + 1} from gallery`}
+                          title="Remove from article gallery (keeps original in Media Library)"
+                          onClick={() => {
+                            setGalleryItems((prev) => prev.filter((_, i) => i !== idx));
+                            markDirty();
+                          }}
+                          className="absolute top-2 right-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/80 text-rose-300 transition-colors hover:bg-rose-600 hover:text-white"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+
+                        {galleryItems.length > 1 && (
+                          <div className="absolute right-2 bottom-2 flex items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              aria-label="Move photo earlier"
+                              onClick={() => handleMoveGalleryItem(idx, idx - 1)}
+                              className="inline-flex h-7 w-7 items-center justify-center rounded bg-[#060911]/90 text-[#F4F6FA] ring-1 ring-[#243456] transition-colors hover:text-[#E7C65A] disabled:opacity-35"
+                            >
+                              <ChevronLeft className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === galleryItems.length - 1}
+                              aria-label="Move photo later"
+                              onClick={() => handleMoveGalleryItem(idx, idx + 1)}
+                              className="inline-flex h-7 w-7 items-center justify-center rounded bg-[#060911]/90 text-[#F4F6FA] ring-1 ring-[#243456] transition-colors hover:text-[#E7C65A] disabled:opacity-35"
+                            >
+                              <ChevronRight className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="space-y-2.5 border-t border-[#1b2844] bg-[#090e1c] p-3">
+                        <div>
+                          <label className="block text-[10px] font-medium uppercase tracking-[0.08em] text-[#A3B1C6]">
+                            Caption <span className="normal-case text-[#6C7C96]">(optional)</span>
+                          </label>
+                          <input
+                            type="text"
+                            maxLength={500}
+                            value={item.caption}
+                            onChange={(e) =>
+                              updateGalleryItemField(item.id, 'caption', e.target.value)
+                            }
+                            placeholder="Brief documentary caption shown below slide"
+                            className="mt-1 h-8 w-full rounded-lg border border-[#1d2b48] bg-[#060911] px-2.5 text-xs text-[#F4F6FA] placeholder-[#6C7C96] focus:border-[#D4AF37] focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-medium uppercase tracking-[0.08em] text-[#A3B1C6]">
+                            Alt Text{' '}
+                            <span className="normal-case text-[#6C7C96]">(accessibility)</span>
+                          </label>
+                          <input
+                            type="text"
+                            maxLength={300}
+                            value={item.alt_text}
+                            onChange={(e) =>
+                              updateGalleryItemField(item.id, 'alt_text', e.target.value)
+                            }
+                            placeholder="Describe what appears in the photograph"
+                            className="mt-1 h-8 w-full rounded-lg border border-[#1d2b48] bg-[#060911] px-2.5 text-xs text-[#F4F6FA] placeholder-[#6C7C96] focus:border-[#D4AF37] focus:outline-none"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -673,68 +957,8 @@ export const PostEditor: React.FC<PostEditorProps> = ({
           />
         </div>
 
-        {/* Right Sidebar: Taxonomy, Media, Publishing, SEO */}
+        {/* Right Sidebar: Taxonomy, Publishing, SEO */}
         <div className="space-y-6 lg:col-span-4">
-          {/* Featured Image & Alt Text */}
-          <div className="rounded-2xl border border-[#1b2844] bg-[#0b1120] p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-[#F4F6FA]">5. Featured Image</h3>
-              <button
-                type="button"
-                onClick={() => setMediaPickerTarget('featured')}
-                className="text-xs font-medium text-[#E7C65A] hover:underline"
-              >
-                {featuredImage ? 'Change' : 'Select Image'}
-              </button>
-            </div>
-
-            {featuredImage ? (
-              <div className="space-y-3">
-                <div className="relative overflow-hidden rounded-xl border border-[#1b2844] bg-[#060911]">
-                  <img
-                    src={featuredImage.url}
-                    alt={featuredAltDraft || title}
-                    className="aspect-[16/10] w-full object-cover"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setFeaturedImage(null);
-                      setFeaturedAltDraft('');
-                      markDirty();
-                    }}
-                    className="absolute top-2 right-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/75 text-white hover:bg-rose-600"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-                <div>
-                  <label className="block text-[11px] font-medium text-[#CBD5E1]">
-                    14. Featured Image Alt Text
-                  </label>
-                  <input
-                    type="text"
-                    value={featuredAltDraft}
-                    onChange={(e) => {
-                      setFeaturedAltDraft(e.target.value);
-                      markDirty();
-                    }}
-                    placeholder="Accessible description of featured image"
-                    className="mt-1 h-9 w-full rounded-lg border border-[#1d2b48] bg-[#060911] px-3 text-xs text-[#F4F6FA] focus:border-[#D4AF37] focus:outline-none"
-                  />
-                </div>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setMediaPickerTarget('featured')}
-                className="flex w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#1d2b48] bg-[#060911]/60 py-8 text-xs text-[#A3B1C6] hover:border-[#D4AF37]/50"
-              >
-                <ImageIcon className="h-5 w-5 text-[#D4AF37]" />
-                Choose Featured Photograph
-              </button>
-            )}
-          </div>
 
           {/* Category, Author & Date */}
           <div className="rounded-2xl border border-[#1b2844] bg-[#0b1120] p-5 space-y-4">
@@ -970,7 +1194,7 @@ export const PostEditor: React.FC<PostEditorProps> = ({
                 </div>
               ) : (
                 <p className="mt-1 text-[11px] text-[#6C7C96]">
-                  Defaults to Featured Image when empty.
+                  Defaults to the lead gallery image when empty.
                 </p>
               )}
             </div>
@@ -1029,7 +1253,12 @@ export const PostEditor: React.FC<PostEditorProps> = ({
           <div className="max-h-[90vh] w-full max-w-5xl overflow-y-auto rounded-2xl border border-[#1b2844] bg-[#0b1120] p-6">
             <MediaLibraryView
               pickerMode
+              multiSelect={mediaPickerTarget === 'gallery'}
+              alreadySelectedIds={
+                mediaPickerTarget === 'gallery' ? galleryItems.map((g) => g.id) : []
+              }
               onSelectMedia={handleMediaSelected}
+              onSelectMultiple={handleGalleryMultiSelected}
               onClosePicker={() => setMediaPickerTarget(null)}
               onNotify={onNotify}
             />

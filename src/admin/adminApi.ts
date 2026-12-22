@@ -10,6 +10,7 @@ import type {
   MediaRecord,
   PortfolioMetric,
   PortfolioProjectRecord,
+  PostGalleryInputItem,
   PostRecord,
   PostStatus,
   TipTapDoc,
@@ -79,6 +80,7 @@ export interface UpsertPostPayload {
   content_json: TipTapDoc;
   featured_image_id: string | null;
   gallery_ids: string[];
+  gallery_items?: PostGalleryInputItem[];
   embedded_media?: EmbeddedMediaItem[];
   category_ids: string[];
   status: PostStatus;

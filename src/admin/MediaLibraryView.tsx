@@ -16,7 +16,10 @@ import {adminApi} from './adminApi.ts';
 
 interface MediaLibraryViewProps {
   pickerMode?: boolean;
+  multiSelect?: boolean;
+  alreadySelectedIds?: string[];
   onSelectMedia?: (media: MediaRecord) => void;
+  onSelectMultiple?: (media: MediaRecord[]) => void;
   onClosePicker?: () => void;
   onNotify?: (message: string, type?: 'success' | 'error') => void;
 }
@@ -29,7 +32,10 @@ function formatFileSize(bytes: number): string {
 
 export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
   pickerMode = false,
+  multiSelect = false,
+  alreadySelectedIds = [],
   onSelectMedia,
+  onSelectMultiple,
   onClosePicker,
   onNotify,
 }) => {
@@ -39,6 +45,7 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
   const [dragOver, setDragOver] = useState(false);
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<MediaRecord | null>(null);
+  const [multiSelected, setMultiSelected] = useState<MediaRecord[]>([]);
   const [editAlt, setEditAlt] = useState('');
   const [editCaption, setEditCaption] = useState('');
   const [savingMeta, setSavingMeta] = useState(false);
@@ -49,6 +56,16 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
   const [draggingHeroId, setDraggingHeroId] = useState<string | null>(null);
   const [dragOverHeroId, setDragOverHeroId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const alreadySelectedSet = useMemo(
+    () => new Set(alreadySelectedIds),
+    [alreadySelectedIds],
+  );
+  const multiSelectedIndexMap = useMemo(() => {
+    const map = new Map<string, number>();
+    multiSelected.forEach((item, index) => map.set(item.id, index));
+    return map;
+  }, [multiSelected]);
 
   const heroOrderMap = useMemo(() => {
     const map = new Map<string, number>();
@@ -170,6 +187,11 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
         setSelected(res.media);
         setEditAlt(res.media.alt_text);
         setEditCaption(res.media.caption);
+        if (pickerMode && multiSelect && !alreadySelectedSet.has(res.media.id)) {
+          setMultiSelected((prev) =>
+            prev.some((m) => m.id === res.media.id) ? prev : [...prev, res.media],
+          );
+        }
       }
       if (uploadedCount > 0) {
         onNotify?.(
@@ -186,6 +208,15 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
   };
 
   const handleSelectCard = (item: MediaRecord) => {
+    if (pickerMode && multiSelect) {
+      if (!alreadySelectedSet.has(item.id)) {
+        setMultiSelected((prev) =>
+          prev.some((m) => m.id === item.id)
+            ? prev.filter((m) => m.id !== item.id)
+            : [...prev, item],
+        );
+      }
+    }
     setSelected(item);
     setEditAlt(item.alt_text);
     setEditCaption(item.caption);
@@ -232,10 +263,16 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="font-display text-2xl font-semibold text-[#F4F6FA] sm:text-3xl">
-            {pickerMode ? 'Select Image from Media Library' : 'Media Library'}
+            {pickerMode
+              ? multiSelect
+                ? 'Select Photos for Gallery'
+                : 'Select Image from Media Library'
+              : 'Media Library'}
           </h2>
           <p className="mt-1 text-xs text-[#A3B1C6]">
-            Upload JPEG, PNG, WebP, or AVIF assets (max 10 MB) stored in Cloudflare R2.
+            {pickerMode && multiSelect
+              ? 'Click multiple photographs or upload several at once to add them to this article.'
+              : 'Upload JPEG, PNG, WebP, or AVIF assets (max 10 MB) stored in Cloudflare R2.'}
           </p>
         </div>
 
@@ -260,6 +297,18 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
             <Upload className="h-3.5 w-3.5" />
             {uploading ? 'Uploading...' : 'Upload Image'}
           </button>
+
+          {pickerMode && multiSelect && onSelectMultiple && (
+            <button
+              type="button"
+              disabled={multiSelected.length === 0}
+              onClick={() => onSelectMultiple(multiSelected)}
+              className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#D4AF37] px-4 text-xs font-semibold text-[#060911] transition-colors hover:bg-[#E7C65A] disabled:opacity-40 whitespace-nowrap"
+            >
+              <Check className="h-3.5 w-3.5" />
+              Add Selected{multiSelected.length > 0 ? ` (${multiSelected.length})` : ''}
+            </button>
+          )}
 
           {pickerMode && onClosePicker && (
             <button
@@ -473,14 +522,21 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
                 const isSelected = selected?.id === item.id;
                 const heroIndex = heroOrderMap.get(item.id);
                 const isHeroFeatured = heroIndex !== undefined;
+                const isAlreadyInGallery = pickerMode && multiSelect && alreadySelectedSet.has(item.id);
+                const multiIndex = pickerMode && multiSelect ? multiSelectedIndexMap.get(item.id) : undefined;
+                const isMultiPicked = multiIndex !== undefined;
                 return (
                   <div
                     key={item.id}
                     onClick={() => handleSelectCard(item)}
                     className={`group relative cursor-pointer overflow-hidden rounded-xl border bg-[#060911] transition-all ${
-                      isSelected
-                        ? 'border-[#D4AF37] ring-2 ring-[#D4AF37]/40'
-                        : 'border-[#1b2844] hover:border-[#D4AF37]/50'
+                      isMultiPicked
+                        ? 'border-[#D4AF37] ring-2 ring-[#D4AF37]/50'
+                        : isAlreadyInGallery
+                          ? 'border-[#1d2b48] opacity-60'
+                          : isSelected
+                            ? 'border-[#D4AF37] ring-2 ring-[#D4AF37]/40'
+                            : 'border-[#1b2844] hover:border-[#D4AF37]/50'
                     }`}
                   >
                     <div className="aspect-[4/3] overflow-hidden">
@@ -504,11 +560,20 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
                         Hero #{heroIndex + 1}
                       </span>
                     )}
-                    {isSelected && (
+                    {isAlreadyInGallery && (
+                      <span className="absolute top-2 left-2 rounded bg-[#060911]/90 px-2 py-0.5 text-[10px] font-medium text-[#A3B1C6] ring-1 ring-[#243456]">
+                        In gallery
+                      </span>
+                    )}
+                    {isMultiPicked ? (
+                      <span className="absolute top-2 right-2 flex h-6 min-w-[24px] items-center justify-center rounded-full bg-[#D4AF37] px-1.5 font-mono text-[11px] font-bold text-[#060911] tabular-nums">
+                        {multiIndex + 1}
+                      </span>
+                    ) : !multiSelect && isSelected ? (
                       <span className="absolute top-2 right-2 flex h-6 w-6 items-center justify-center rounded-full bg-[#D4AF37] text-[#060911]">
                         <Check className="h-3.5 w-3.5" />
                       </span>
-                    )}
+                    ) : null}
                   </div>
                 );
               })}
@@ -550,13 +615,29 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
               )}
             </div>
 
-            {pickerMode && onSelectMedia && (
+            {pickerMode && !multiSelect && onSelectMedia && (
               <button
                 type="button"
                 onClick={() => onSelectMedia(selected)}
                 className="mt-4 flex min-h-[40px] w-full items-center justify-center rounded-lg bg-[#D4AF37] px-4 text-xs font-semibold text-[#060911] transition-colors hover:bg-[#E7C65A]"
               >
                 Use Selected Image
+              </button>
+            )}
+
+            {pickerMode && multiSelect && !alreadySelectedSet.has(selected.id) && (
+              <button
+                type="button"
+                onClick={() => handleSelectCard(selected)}
+                className={`mt-4 flex min-h-[40px] w-full items-center justify-center rounded-lg px-4 text-xs font-semibold transition-colors ${
+                  multiSelectedIndexMap.has(selected.id)
+                    ? 'border border-[#D4AF37]/60 bg-[#D4AF37]/15 text-[#F8E7A6] hover:bg-[#D4AF37]/25'
+                    : 'bg-[#D4AF37] text-[#060911] hover:bg-[#E7C65A]'
+                }`}
+              >
+                {multiSelectedIndexMap.has(selected.id)
+                  ? `Selected (#${(multiSelectedIndexMap.get(selected.id) ?? 0) + 1}) — Click to Deselect`
+                  : 'Select for Gallery'}
               </button>
             )}
 

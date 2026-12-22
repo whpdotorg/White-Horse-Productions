@@ -52,6 +52,23 @@ function resolveWorksTitle(rawTitle?: string | null): string {
   return cleaned.replace(/\bBlog\b/g, 'Works');
 }
 
+function getLeadImage(post: PostRecord): {url: string; alt_text: string} | null {
+  const firstGallery = post.gallery?.[0];
+  if (firstGallery?.url) {
+    return {
+      url: firstGallery.url,
+      alt_text: firstGallery.alt_text || post.title,
+    };
+  }
+  if (post.featured_image?.url) {
+    return {
+      url: post.featured_image.url,
+      alt_text: post.featured_image.alt_text || post.title,
+    };
+  }
+  return null;
+}
+
 export const BlogListView: React.FC<BlogListViewProps> = ({
   initialCategorySlug = null,
   onOpenArticle,
@@ -351,17 +368,20 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
                   className="grid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] lg:grid-cols-12"
                 >
                   <div className="relative aspect-[16/10] overflow-hidden bg-[#060911] lg:col-span-6 lg:aspect-auto lg:min-h-[340px]">
-                    {featuredPost.featured_image?.url ? (
-                      <ResilientImage
-                        src={featuredPost.featured_image.url}
-                        alt={featuredPost.featured_image.alt_text || featuredPost.title}
-                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
-                      />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center bg-[#070c18] p-8">
-                        <BrandLogo variant="emblem" size="empty" decorative />
-                      </div>
-                    )}
+                    {(() => {
+                      const lead = getLeadImage(featuredPost);
+                      return lead ? (
+                        <ResilientImage
+                          src={lead.url}
+                          alt={lead.alt_text}
+                          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+                        />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center bg-[#070c18] p-8">
+                          <BrandLogo variant="emblem" size="empty" decorative />
+                        </div>
+                      );
+                    })()}
                     <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#060911]/60 via-transparent to-transparent lg:bg-gradient-to-r lg:from-transparent lg:to-[#0b1120]/35" />
                   </div>
                   <div className="flex flex-col justify-between p-7 sm:p-10 lg:col-span-6">
@@ -427,18 +447,21 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
                       className="flex h-full flex-col focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37]"
                     >
                       <div className="relative aspect-[16/10] overflow-hidden bg-[#060911]">
-                        {post.featured_image?.url ? (
-                          <ResilientImage
-                            src={post.featured_image.url}
-                            alt={post.featured_image.alt_text || post.title}
-                            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                            loading="lazy"
-                          />
-                        ) : (
-                          <div className="flex h-full w-full items-center justify-center bg-[#070c18] p-6">
-                            <BrandLogo variant="emblem" size="empty" decorative />
-                          </div>
-                        )}
+                        {(() => {
+                          const lead = getLeadImage(post);
+                          return lead ? (
+                            <ResilientImage
+                              src={lead.url}
+                              alt={lead.alt_text}
+                              className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                              loading="lazy"
+                            />
+                          ) : (
+                            <div className="flex h-full w-full items-center justify-center bg-[#070c18] p-6">
+                              <BrandLogo variant="emblem" size="empty" decorative />
+                            </div>
+                          );
+                        })()}
                       </div>
                       <div className="flex flex-1 flex-col justify-between p-6">
                         <div>
