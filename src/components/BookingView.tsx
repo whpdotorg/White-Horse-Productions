@@ -7,7 +7,7 @@ import {
   Clock,
   Search,
 } from 'lucide-react';
-import {BOOKING_TIERS} from '../data/productions.ts';
+import {BOOKING_TIERS, type BookingTier} from '../data/productions.ts';
 import type {BookingPrefill, BookingRecord, EmailConfirmation} from '../types.ts';
 import {EmailConfirmationCard} from './EmailConfirmationCard.tsx';
 
@@ -431,7 +431,7 @@ export const BookingView: React.FC<BookingViewProps> = ({prefill, onClearPrefill
               </div>
 
               <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                {BOOKING_TIERS.map((tier) => {
+                {BOOKING_TIERS.map((tier: BookingTier) => {
                   const selected = eventType === tier.id;
                   return (
                     <button

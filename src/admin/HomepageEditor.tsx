@@ -32,7 +32,7 @@ import {
   IMAGE_POSITION_OPTIONS,
   getCollageFallback,
 } from '../data/homepageDefaults.ts';
-import {SERVICES_CATALOG} from '../data/services.ts';
+import {SERVICES_CATALOG, type ServiceItem} from '../data/services.ts';
 import {getYouTubeThumbnailUrl, parseEmbeddedMediaUrl} from '../utils/embeddedMedia.ts';
 import {formatEventDateRange} from '../utils/eventDate.ts';
 import {adminApi} from './adminApi.ts';
@@ -288,7 +288,7 @@ const ImageSlotControl: React.FC<ImageSlotControlProps> = ({
             onChange={(e) => onPositionChange(e.target.value as ImageObjectPosition)}
             className="mt-1 h-9 w-full rounded-lg border border-[#1d2b48] bg-[#060911] px-2 text-xs text-[#F4F6FA] focus:border-[#D4AF37] focus:outline-none"
           >
-            {IMAGE_POSITION_OPTIONS.map((opt) => (
+            {IMAGE_POSITION_OPTIONS.map((opt: {value: ImageObjectPosition; label: string}) => (
               <option key={opt.value} value={opt.value}>
                 {opt.label}
               </option>
@@ -780,14 +780,14 @@ export const HomepageEditor: React.FC<HomepageEditorProps> = ({onNotify, onDirty
     markDirty(true);
   };
 
-  const remainingServices = useMemo(() => {
+  const remainingServices = useMemo<ServiceItem[]>(() => {
     if (!content) return [];
     const used = new Set(content.services.items.map((i) => i.slug));
-    return SERVICES_CATALOG.filter((s) => !used.has(s.slug));
+    return SERVICES_CATALOG.filter((s: ServiceItem) => !used.has(s.slug));
   }, [content]);
 
   const addServiceToHomepage = (slug: string) => {
-    const srv = SERVICES_CATALOG.find((s) => s.slug === slug);
+    const srv = SERVICES_CATALOG.find((s: ServiceItem) => s.slug === slug);
     if (!srv) return;
     const nextItem: HomepageServiceItem = {
       slug: srv.slug,
@@ -2443,7 +2443,7 @@ export const HomepageEditor: React.FC<HomepageEditorProps> = ({onNotify, onDirty
             {remainingServices.length > 0 && (
               <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#1d2b48] bg-[#070b15] p-3.5">
                 <span className="text-[11px] font-medium text-[#A3B1C6]">Add service:</span>
-                {remainingServices.map((srv) => (
+                {remainingServices.map((srv: ServiceItem) => (
                   <button
                     key={srv.slug}
                     type="button"
@@ -2459,7 +2459,7 @@ export const HomepageEditor: React.FC<HomepageEditorProps> = ({onNotify, onDirty
 
             <div className="space-y-4">
               {content.services.items.map((item, idx) => {
-                const catalog = SERVICES_CATALOG.find((s) => s.slug === item.slug);
+                const catalog = SERVICES_CATALOG.find((s: ServiceItem) => s.slug === item.slug);
                 return (
                   <div
                     key={item.slug}
