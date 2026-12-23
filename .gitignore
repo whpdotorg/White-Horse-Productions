@@ -6,3 +6,7 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Local runtime data (SQLite databases, WAL/SHM files, local R2/media test files)
+data/
+.wrangler/

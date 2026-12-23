@@ -9,6 +9,50 @@ interface SettingsViewProps {
   onDirtyChange?: (dirty: boolean) => void;
 }
 
+interface ParsedAuditDetails {
+  summary: string;
+  result?: string;
+  sections?: string[];
+  previous_media_ids?: string[];
+  new_media_ids?: string[];
+  failure_reason?: string | null;
+}
+
+function parseAuditDetails(raw: string | null | undefined, fallback: string): ParsedAuditDetails {
+  if (!raw) return {summary: fallback};
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith('{')) return {summary: trimmed};
+  try {
+    const parsed = JSON.parse(trimmed) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object') return {summary: trimmed};
+    const summary =
+      typeof parsed.summary === 'string' && parsed.summary.trim()
+        ? parsed.summary
+        : typeof parsed.operation === 'string'
+          ? parsed.operation
+          : fallback;
+    return {
+      summary,
+      result: typeof parsed.result === 'string' ? parsed.result : undefined,
+      sections: Array.isArray(parsed.sections)
+        ? parsed.sections.filter((s): s is string => typeof s === 'string')
+        : undefined,
+      previous_media_ids: Array.isArray(parsed.previous_media_ids)
+        ? parsed.previous_media_ids.filter((id): id is string => typeof id === 'string')
+        : undefined,
+      new_media_ids: Array.isArray(parsed.new_media_ids)
+        ? parsed.new_media_ids.filter((id): id is string => typeof id === 'string')
+        : undefined,
+      failure_reason:
+        typeof parsed.failure_reason === 'string' && parsed.failure_reason.trim()
+          ? parsed.failure_reason
+          : null,
+    };
+  } catch {
+    return {summary: trimmed};
+  }
+}
+
 export const SettingsView: React.FC<SettingsViewProps> = ({
   onNotify,
   onOpenHomepage,
@@ -234,20 +278,57 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#1b2844]/60">
-                  {logs.map((log) => (
-                    <tr key={log.id} className="hover:bg-[#10192e]/30">
-                      <td className="py-2.5 pr-3 font-mono text-[11px] text-[#E7C65A]">
-                        {log.action}
-                      </td>
-                      <td className="py-2.5 pr-3 text-[#F4F6FA]">
-                        {log.details || log.entity_id}
-                      </td>
-                      <td className="py-2.5 pr-3 text-[#A3B1C6]">{log.administrator}</td>
-                      <td className="py-2.5 text-right font-mono text-[11px] text-[#6C7C96] tabular-nums whitespace-nowrap">
-                        {new Date(log.created_at).toLocaleString()}
-                      </td>
-                    </tr>
-                  ))}
+                  {logs.map((log) => {
+                    const parsed = parseAuditDetails(log.details, log.entity_id);
+                    const hasMediaDiff =
+                      parsed.previous_media_ids !== undefined &&
+                      parsed.new_media_ids !== undefined &&
+                      JSON.stringify(parsed.previous_media_ids) !==
+                        JSON.stringify(parsed.new_media_ids);
+                    const isError =
+                      parsed.result === 'failed' ||
+                      parsed.result === 'conflict' ||
+                      parsed.result === 'validation_error';
+                    return (
+                      <tr key={log.id} className="align-top hover:bg-[#10192e]/30">
+                        <td className="py-2.5 pr-3 font-mono text-[11px] text-[#E7C65A]">
+                          <div>{log.action}</div>
+                          {parsed.result && parsed.result !== 'success' && (
+                            <div
+                              className={`mt-0.5 text-[10px] uppercase tracking-wider ${
+                                isError ? 'text-rose-300' : 'text-[#A3B1C6]'
+                              }`}
+                            >
+                              {parsed.result.replace(/_/g, ' ')}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-2.5 pr-3 text-[#F4F6FA]">
+                          <div>{parsed.summary}</div>
+                          {parsed.sections && parsed.sections.length > 0 && (
+                            <div className="mt-0.5 text-[10px] text-[#8fa0b8]">
+                              Sections: {parsed.sections.join(', ')}
+                            </div>
+                          )}
+                          {hasMediaDiff && (
+                            <div className="mt-0.5 font-mono text-[10px] text-[#8fa0b8] break-all">
+                              Media: {parsed.previous_media_ids?.length ?? 0} →{' '}
+                              {parsed.new_media_ids?.length ?? 0}
+                            </div>
+                          )}
+                          {parsed.failure_reason && (
+                            <div className="mt-0.5 text-[10px] text-rose-300">
+                              Reason: {parsed.failure_reason}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-2.5 pr-3 text-[#A3B1C6]">{log.administrator}</td>
+                        <td className="py-2.5 text-right font-mono text-[11px] text-[#6C7C96] tabular-nums whitespace-nowrap">
+                          {new Date(log.created_at).toLocaleString()}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             )}

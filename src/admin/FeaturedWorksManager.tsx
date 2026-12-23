@@ -1,5 +1,6 @@
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
+  AlertTriangle,
   ArrowDown,
   ArrowUp,
   Eye,
@@ -7,6 +8,7 @@ import {
   GripVertical,
   Image as ImageIcon,
   Images,
+  RefreshCw,
   Save,
   Upload,
   X,
@@ -27,6 +29,8 @@ export const FeaturedWorksManager: React.FC<FeaturedWorksManagerProps> = ({
 }) => {
   const [slides, setSlides] = useState<FeaturedWorksSlideItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -55,27 +59,31 @@ export const FeaturedWorksManager: React.FC<FeaturedWorksManagerProps> = ({
     return () => window.removeEventListener('beforeunload', handler);
   }, [dirty]);
 
-  useEffect(() => {
-    let active = true;
-    adminApi
-      .getFeaturedWorks()
-      .then((res) => {
-        if (!active) return;
-        setSlides(res.slides || []);
-        updatedAtRef.current = res.updated_at ?? null;
-        markDirty(false);
-      })
-      .catch((err) => {
-        if (active) {
-          onNotify(err instanceof Error ? err.message : 'Unable to load Featured Works.', 'error');
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+  const loadSlides = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    setLoaded(false);
+    updatedAtRef.current = undefined;
+    try {
+      const res = await adminApi.getFeaturedWorks();
+      setSlides(res.slides || []);
+      updatedAtRef.current = res.updated_at ?? null;
+      setLoaded(true);
+      markDirty(false);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to load Featured Works.';
+      setSlides([]);
+      setLoadError(msg);
+      onNotify(msg, 'error');
+    } finally {
+      setLoading(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
+  useEffect(() => {
+    void loadSlides();
     return () => {
-      active = false;
       onDirtyChange?.(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -166,6 +174,10 @@ export const FeaturedWorksManager: React.FC<FeaturedWorksManagerProps> = ({
 
   const handleSave = async () => {
     if (savingRef.current) return;
+    if (!loaded || updatedAtRef.current === undefined) {
+      onNotify('Featured Works data has not finished loading. Retry before saving.', 'error');
+      return;
+    }
     savingRef.current = true;
     setSaving(true);
     try {
@@ -195,6 +207,34 @@ export const FeaturedWorksManager: React.FC<FeaturedWorksManagerProps> = ({
   if (loading) {
     return <div className="h-64 animate-pulse rounded-2xl border border-[#1b2844] bg-[#0b1120]" />;
   }
+
+  if (loadError || !loaded || updatedAtRef.current === undefined) {
+    return (
+      <div className="rounded-2xl border border-rose-500/40 bg-[#0b1120] p-6 sm:p-8">
+        <div className="flex items-start gap-3">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-400" aria-hidden="true" />
+          <div className="space-y-3">
+            <div>
+              <h1 className="font-display text-2xl font-semibold text-[#F4F6FA]">
+                Unable to load Featured Works
+              </h1>
+              <p className="mt-1 text-xs text-rose-200">{loadError || 'Missing concurrency token.'}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadSlides()}
+              className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#D4AF37] px-4 text-xs font-semibold text-[#060911] hover:bg-[#E7C65A]"
+            >
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              Retry
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const canSave = loaded && updatedAtRef.current !== undefined && !saving && dirty;
 
   return (
     <div className="space-y-6">
@@ -228,8 +268,8 @@ export const FeaturedWorksManager: React.FC<FeaturedWorksManagerProps> = ({
           <button
             type="button"
             onClick={handleSave}
-            disabled={saving}
-            className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#D4AF37] px-5 text-xs font-semibold text-[#060911] transition-colors hover:bg-[#E7C65A] disabled:opacity-60"
+            disabled={!canSave}
+            className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#D4AF37] px-5 text-xs font-semibold text-[#060911] transition-colors hover:bg-[#E7C65A] disabled:opacity-50"
           >
             <Save className="h-3.5 w-3.5" />
             {saving ? 'Saving...' : dirty ? 'Save Changes' : 'Save Slideshow'}

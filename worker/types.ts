@@ -142,12 +142,14 @@ export interface HomepageImageSlotInput {
   alt_text: string;
   position: ImageObjectPosition;
   removed?: boolean;
+  default_key?: string;
 }
 
 export interface HomepageImageSlot extends HomepageImageSlotInput {
   media: MediaRecord | null;
   url: string | null;
   is_default: boolean;
+  missing_media?: boolean;
 }
 
 export interface HomepageFeaturedVideoSettings {
@@ -293,6 +295,41 @@ export interface HomepageContent {
   services: HomepageServicesContent;
   featured_works: HomepageFeaturedWorksContent;
   updated_at?: string | null;
+}
+
+export interface HomepageAtomicSavePayload {
+  homepage?: Partial<HomepageContentInput>;
+  expected_updated_at?: string | null;
+  hero_media_ids?: string[];
+  expected_hero_media_updated_at?: string | null;
+  featured_video?: Omit<HomepageFeaturedVideoInput, 'expected_updated_at'>;
+  expected_featured_video_updated_at?: string | null;
+}
+
+export interface MediaReferencePost {
+  id: string;
+  title: string;
+  fields: Array<'featured' | 'og' | 'gallery'>;
+}
+
+export interface MediaReferenceService {
+  id: string;
+  title: string;
+  fields: Array<'main' | 'gallery'>;
+}
+
+export interface MediaReferencesReport {
+  media_id: string;
+  filename: string;
+  homepage: string[];
+  hero_media: {referenced: boolean; positions: number[]};
+  featured_video: boolean;
+  featured_works: {referenced: boolean; slides: Array<{position: number; title: string}>};
+  posts: MediaReferencePost[];
+  services: MediaReferenceService[];
+  service_categories: Array<{id: string; name: string}>;
+  services_page_settings: boolean;
+  total_references: number;
 }
 
 export type ServiceStatus = 'draft' | 'published';

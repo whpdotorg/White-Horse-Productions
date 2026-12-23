@@ -1,0 +1,96 @@
+name: Deploy Production
+
+# Ordered production deployment workflow:
+#   1. Install exact locked dependencies (npm ci)
+#   2. Type-check (npm run lint) and build (npm run build)
+#   3. Check production D1 for pending migrations
+#   4. Apply pending migrations only (stops deployment on failure)
+#   5. Deploy Cloudflare Worker and static assets (wrangler deploy)
+#
+# Required GitHub Environment ("production") secrets:
+#   - CLOUDFLARE_API_TOKEN  (D1 Edit + Workers Scripts Edit permissions)
+#   - CLOUDFLARE_ACCOUNT_ID (Target Cloudflare account ID)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build, Migrate & Deploy
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      CI: "true"
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Type-check
+        run: npm run lint
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Verify pinned Wrangler version
+        run: npx wrangler --version
+
+      - name: Validate required Cloudflare secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${CLOUDFLARE_API_TOKEN:-}" ]]; then
+            echo "::error::Missing required secret CLOUDFLARE_API_TOKEN in the 'production' GitHub environment."
+            exit 1
+          fi
+          if [[ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]]; then
+            echo "::error::Missing required secret CLOUDFLARE_ACCOUNT_ID in the 'production' GitHub environment."
+            exit 1
+          fi
+
+      - name: Check pending production D1 migrations
+        id: check_migrations
+        shell: bash
+        run: |
+          set -euo pipefail
+          output_file="${RUNNER_TEMP}/d1-migrations-list.txt"
+          npx wrangler d1 migrations list whitehorseproductions-cms --remote | tee "$output_file"
+
+          if grep -qi 'No migrations to apply!' "$output_file"; then
+            echo "No pending D1 migrations found. Skipping apply step."
+            echo "has_pending=false" >> "$GITHUB_OUTPUT"
+          elif grep -qi 'Migrations to be applied:' "$output_file" && grep -qE '[0-9]{4}.*\.sql' "$output_file"; then
+            echo "Pending D1 migrations detected."
+            echo "has_pending=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Unexpected output from wrangler d1 migrations list. Aborting deployment."
+            exit 1
+          fi
+
+      - name: Apply pending production D1 migrations
+        if: steps.check_migrations.outputs.has_pending == 'true'
+        run: npx wrangler d1 migrations apply whitehorseproductions-cms --remote
+
+      - name: Deploy Cloudflare Worker
+        run: npx wrangler deploy

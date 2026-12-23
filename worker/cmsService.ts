@@ -12,6 +12,7 @@ import {
   DEFAULT_FEATURED_VIDEO_SETTINGS,
   DEFAULT_HOMEPAGE_IMAGE_FALLBACKS,
   DEFAULT_HOMEPAGE_INPUT,
+  getCollageFallback,
 } from '../src/data/homepageDefaults.ts';
 import {SERVICES_CATALOG} from '../src/data/services.ts';
 import {parseEmbeddedMediaUrl, sanitizeEmbeddedMediaArray} from '../src/utils/embeddedMedia.ts';
@@ -21,12 +22,14 @@ import type {
   BlogSettings,
   CategoryRecord,
   CmsD1Database,
+  CmsD1PreparedStatement,
   CmsD1Result,
   CmsEnv,
   DashboardStats,
   EmbeddedMediaItem,
   FeaturedWorksSlideInput,
   FeaturedWorksSlideItem,
+  HomepageAtomicSavePayload,
   HomepageContent,
   HomepageContentInput,
   HomepageFeaturedVideoInput,
@@ -38,6 +41,9 @@ import type {
   HomepageStrengthItem,
   ImageObjectPosition,
   MediaRecord,
+  MediaReferencePost,
+  MediaReferenceService,
+  MediaReferencesReport,
   PostGalleryInputItem,
   PostGalleryItem,
   PostRecord,
@@ -330,15 +336,170 @@ export async function getSettingWithMeta(
   return row ?? null;
 }
 
+const CONFLICT_ERROR_MESSAGE =
+  'This content was modified in another session. Please reload the latest version before saving again.';
+
+function isConcurrencyConstraintError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  return /NOT NULL constraint failed:\s*settings\.updated_at|UNIQUE constraint failed:\s*settings\.key|PRIMARY KEY constraint failed|SQLITE_CONSTRAINT/i.test(
+    msg,
+  );
+}
+
+function redactSensitiveText(input: string): string {
+  return input
+    .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [REDACTED]')
+    .replace(/(password|passcode|secret|token|cookie|authorization)\s*[:=]\s*[^\s,;]+/gi, '$1=[REDACTED]')
+    .slice(0, 600);
+}
+
+export interface StructuredAuditDetails {
+  summary: string;
+  operation: string;
+  entity: string;
+  sections?: string[];
+  previous_media_ids?: string[];
+  new_media_ids?: string[];
+  result: 'success' | 'failed' | 'conflict' | 'validation_error';
+  failure_reason?: string;
+  timestamp: string;
+}
+
+function buildAuditLogStatement(
+  db: CmsD1Database,
+  administrator: string,
+  action: string,
+  entityType: string,
+  entityId: string,
+  details: string,
+  createdAt = new Date().toISOString(),
+): CmsD1PreparedStatement {
+  const id = generateId('audit');
+  const safeAdmin = (administrator || 'unknown').slice(0, 120);
+  const safeDetails = details.slice(0, 4000);
+  return db
+    .prepare(
+      `INSERT INTO audit_logs (id, administrator, action, entity_type, entity_id, details, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .bind(id, safeAdmin, action, entityType, entityId, safeDetails, createdAt);
+}
+
+export async function recordStructuredAuditLog(
+  db: CmsD1Database,
+  administrator: string,
+  action: string,
+  entityType: string,
+  entityId: string,
+  payload: Omit<StructuredAuditDetails, 'timestamp'> & {timestamp?: string},
+): Promise<void> {
+  const timestamp = payload.timestamp || new Date().toISOString();
+  const structured: StructuredAuditDetails = {
+    summary: payload.summary.slice(0, 300),
+    operation: payload.operation,
+    entity: payload.entity,
+    ...(payload.sections && payload.sections.length > 0 ? {sections: payload.sections} : {}),
+    ...(payload.previous_media_ids !== undefined
+      ? {previous_media_ids: payload.previous_media_ids.slice(0, 80)}
+      : {}),
+    ...(payload.new_media_ids !== undefined
+      ? {new_media_ids: payload.new_media_ids.slice(0, 80)}
+      : {}),
+    result: payload.result,
+    ...(payload.failure_reason
+      ? {failure_reason: redactSensitiveText(payload.failure_reason)}
+      : {}),
+    timestamp,
+  };
+  const res = await buildAuditLogStatement(
+    db,
+    administrator,
+    action,
+    entityType,
+    entityId,
+    JSON.stringify(structured),
+    timestamp,
+  ).run();
+  assertD1Write(res, `audit_logs.insert:${action}`);
+}
+
+/**
+ * Prepares an atomic SQLite/D1 statement that updates `settings.updated_at` and `value`
+ * ONLY when the stored `updated_at` matches `expectedUpdatedAt` (or inserts ONLY when
+ * absent for `expectedUpdatedAt === null`).
+ *
+ * When a concurrent modification or deletion occurred, the expression forces a NOT NULL
+ * or PRIMARY KEY constraint error so the ENTIRE `db.batch(...)` transaction rolls back.
+ */
+export function prepareOptimisticSettingUpsert(
+  db: CmsD1Database,
+  key: string,
+  value: string,
+  now: string,
+  expectedUpdatedAt: string | null,
+): CmsD1PreparedStatement {
+  if (expectedUpdatedAt === null) {
+    return db
+      .prepare('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)')
+      .bind(key, value, now);
+  }
+  return db
+    .prepare(
+      `INSERT INTO settings (key, value, updated_at)
+       VALUES (?, ?, CASE WHEN (SELECT updated_at FROM settings WHERE key = ?) = ? THEN ? ELSE NULL END)
+       ON CONFLICT(key) DO UPDATE SET
+         value = excluded.value,
+         updated_at = excluded.updated_at`,
+    )
+    .bind(key, value, key, expectedUpdatedAt, now);
+}
+
+export async function validateExpectedUpdatedAt(
+  expectedUpdatedAt: string | null | undefined,
+  options?: {requireToken?: boolean},
+): Promise<
+  | {ok: true; token: string | null | undefined}
+  | {ok: false; status: 400; error: string}
+> {
+  if (expectedUpdatedAt === undefined) {
+    if (options?.requireToken !== false) {
+      return {
+        ok: false,
+        status: 400,
+        error:
+          'Missing expected_updated_at concurrency token. Please reload the latest content before saving.',
+      };
+    }
+    return {ok: true, token: undefined};
+  }
+  if (expectedUpdatedAt === null) {
+    return {ok: true, token: null};
+  }
+  if (typeof expectedUpdatedAt === 'string' && expectedUpdatedAt.trim().length > 0) {
+    return {ok: true, token: expectedUpdatedAt.trim()};
+  }
+  return {
+    ok: false,
+    status: 400,
+    error: 'Invalid expected_updated_at concurrency token. Please reload the latest content.',
+  };
+}
+
 export async function upsertSettingOptimistic(
   db: CmsD1Database,
   key: string,
   value: string,
   expectedUpdatedAt?: string | null,
-): Promise<{ok: true; updated_at: string} | {ok: false; status: 409; error: string}> {
+  options?: {requireToken?: boolean},
+): Promise<{ok: true; updated_at: string} | {ok: false; status: 400 | 409; error: string}> {
+  const tokenCheck = await validateExpectedUpdatedAt(expectedUpdatedAt, options);
+  if (!tokenCheck.ok) {
+    return tokenCheck;
+  }
+
   const now = new Date().toISOString();
 
-  if (expectedUpdatedAt === null) {
+  if (tokenCheck.token === null) {
     const insertRes = await db
       .prepare('INSERT OR IGNORE INTO settings (key, value, updated_at) VALUES (?, ?, ?)')
       .bind(key, value, now)
@@ -348,25 +509,23 @@ export async function upsertSettingOptimistic(
       return {
         ok: false,
         status: 409,
-        error:
-          'This content was modified in another session. Please reload the latest version before saving again.',
+        error: CONFLICT_ERROR_MESSAGE,
       };
     }
     return {ok: true, updated_at: now};
   }
 
-  if (typeof expectedUpdatedAt === 'string' && expectedUpdatedAt.trim().length > 0) {
+  if (typeof tokenCheck.token === 'string') {
     const updateRes = await db
       .prepare('UPDATE settings SET value = ?, updated_at = ? WHERE key = ? AND updated_at = ?')
-      .bind(value, now, key, expectedUpdatedAt.trim())
+      .bind(value, now, key, tokenCheck.token)
       .run();
     assertD1Write(updateRes, `settings.update:${key}`);
     if (Number(updateRes.meta?.changes ?? 0) === 0) {
       return {
         ok: false,
         status: 409,
-        error:
-          'This content was modified in another session. Please reload the latest version before saving again.',
+        error: CONFLICT_ERROR_MESSAGE,
       };
     }
     return {ok: true, updated_at: now};
@@ -383,6 +542,49 @@ export async function upsertSettingOptimistic(
   return {ok: true, updated_at: now};
 }
 
+export interface MissingMediaReference {
+  slot: string;
+  mediaId: string;
+}
+
+async function validateMediaReferencesExist(
+  db: CmsD1Database,
+  refs: Array<{slot: string; mediaId: string | null | undefined}>,
+): Promise<
+  | {ok: true; byId: Map<string, MediaRecord>}
+  | {ok: false; status: 400; error: string; missing: MissingMediaReference[]}
+> {
+  const nonNullRefs = refs.filter(
+    (r): r is {slot: string; mediaId: string} =>
+      typeof r.mediaId === 'string' && r.mediaId.trim().length > 0,
+  );
+  if (nonNullRefs.length === 0) {
+    return {ok: true, byId: new Map<string, MediaRecord>()};
+  }
+
+  const byId = await hydrateMediaByIdMap(
+    db,
+    nonNullRefs.map((r) => r.mediaId.trim()),
+  );
+  const missing: MissingMediaReference[] = [];
+  for (const ref of nonNullRefs) {
+    const id = ref.mediaId.trim();
+    if (!byId.has(id)) {
+      missing.push({slot: ref.slot, mediaId: id});
+    }
+  }
+  if (missing.length > 0) {
+    const summary = missing.map((m) => `${m.slot} (${m.mediaId})`).join(', ');
+    return {
+      ok: false,
+      status: 400,
+      error: `Save rejected because one or more referenced images no longer exist in the Media Library: ${summary}. Replace or explicitly remove those image slots before saving.`,
+      missing,
+    };
+  }
+  return {ok: true, byId};
+}
+
 export async function recordAuditLog(
   db: CmsD1Database,
   administrator: string,
@@ -391,15 +593,14 @@ export async function recordAuditLog(
   entityId: string,
   details = '',
 ): Promise<void> {
-  const id = generateId('audit');
-  const createdAt = new Date().toISOString();
-  const res = await db
-    .prepare(
-      `INSERT INTO audit_logs (id, administrator, action, entity_type, entity_id, details, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .bind(id, administrator, action, entityType, entityId, details.slice(0, 500), createdAt)
-    .run();
+  const res = await buildAuditLogStatement(
+    db,
+    administrator,
+    action,
+    entityType,
+    entityId,
+    details,
+  ).run();
   assertD1Write(res, `audit_logs.insert:${action}`);
 }
 
@@ -562,7 +763,8 @@ export async function getHomepageFeaturedVideo(
       media_type: validYt?.media_type === 'short' ? 'short' : 'video',
       heading,
       description,
-      thumbnail_media_id: thumbMedia ? thumbMedia.id : null,
+      // Preserve stored media ID on read even if unresolved so it is never silently wiped
+      thumbnail_media_id: rawThumbId,
       thumbnail_url: thumbMedia ? thumbMedia.url : null,
       thumbnail_alt: rawThumbAlt || thumbMedia?.alt_text || '',
       thumbnail_media: thumbMedia,
@@ -574,15 +776,27 @@ export async function getHomepageFeaturedVideo(
   }
 }
 
-export async function updateHomepageFeaturedVideo(
+interface NormalizedFeaturedVideoPersisted {
+  enabled: boolean;
+  video_url: string;
+  youtube_id: string | null;
+  embed_url: string | null;
+  media_type: 'video' | 'short';
+  heading: string;
+  description: string;
+  thumbnail_media_id: string | null;
+  thumbnail_alt: string;
+  show_play_button: boolean;
+}
+
+async function prepareFeaturedVideoSave(
   db: CmsD1Database,
-  input: HomepageFeaturedVideoInput,
-  administrator: string,
+  input: Omit<HomepageFeaturedVideoInput, 'expected_updated_at'>,
+  current: HomepageFeaturedVideoSettings,
 ): Promise<
-  | {ok: true; video: HomepageFeaturedVideoSettings}
-  | {ok: false; status: number; error: string}
+  | {ok: true; persisted: NormalizedFeaturedVideoPersisted}
+  | {ok: false; status: 400; error: string; missing?: MissingMediaReference[]}
 > {
-  const current = await getHomepageFeaturedVideo(db);
   const rawUrl =
     typeof input.video_url === 'string' ? input.video_url.trim() : current.video_url;
   const enabled = typeof input.enabled === 'boolean' ? input.enabled : current.enabled;
@@ -634,43 +848,146 @@ export async function updateHomepageFeaturedVideo(
     };
   }
 
-  const thumbMap = await hydrateMediaByIdMap(db, [thumbnailMediaId]);
-  const thumbMedia = thumbnailMediaId ? thumbMap.get(thumbnailMediaId) ?? null : null;
+  const refCheck = await validateMediaReferencesExist(db, [
+    {slot: 'featured_video.thumbnail_media_id', mediaId: thumbnailMediaId},
+  ]);
+  if (!refCheck.ok) {
+    return refCheck;
+  }
 
-  const persisted = {
-    enabled: Boolean(enabled && youtubeId),
-    video_url: nextUrl,
-    youtube_id: youtubeId,
-    embed_url: embedUrl,
-    media_type: mediaType,
-    heading,
-    description,
-    thumbnail_media_id: thumbMedia ? thumbMedia.id : null,
-    thumbnail_alt: thumbnailAlt,
-    show_play_button: showPlayButton,
+  return {
+    ok: true,
+    persisted: {
+      enabled: Boolean(enabled && youtubeId),
+      video_url: nextUrl,
+      youtube_id: youtubeId,
+      embed_url: embedUrl,
+      media_type: mediaType,
+      heading,
+      description,
+      thumbnail_media_id: thumbnailMediaId,
+      thumbnail_alt: thumbnailAlt,
+      show_play_button: showPlayButton,
+    },
   };
+}
+
+export async function updateHomepageFeaturedVideo(
+  db: CmsD1Database,
+  input: HomepageFeaturedVideoInput,
+  administrator: string,
+  explicitExpectedUpdatedAt?: string | null,
+): Promise<
+  | {ok: true; video: HomepageFeaturedVideoSettings}
+  | {ok: false; status: number; error: string; missing?: MissingMediaReference[]}
+> {
+  const effectiveExpected =
+    explicitExpectedUpdatedAt !== undefined
+      ? explicitExpectedUpdatedAt
+      : 'expected_updated_at' in input
+        ? input.expected_updated_at
+        : undefined;
+
+  const current = await getHomepageFeaturedVideo(db);
+  const previousMediaIds = current.thumbnail_media_id ? [current.thumbnail_media_id] : [];
+
+  const tokenCheck = await validateExpectedUpdatedAt(effectiveExpected, {requireToken: true});
+  if (!tokenCheck.ok) {
+    await recordStructuredAuditLog(
+      db,
+      administrator,
+      'featured_video.update',
+      'settings',
+      HOMEPAGE_FEATURED_VIDEO_KEY,
+      {
+        summary: 'Rejected featured video update (missing or invalid concurrency token)',
+        operation: 'update',
+        entity: HOMEPAGE_FEATURED_VIDEO_KEY,
+        sections: ['featured_video'],
+        previous_media_ids: previousMediaIds,
+        result: 'validation_error',
+        failure_reason: tokenCheck.error,
+      },
+    );
+    return tokenCheck;
+  }
+
+  const prep = await prepareFeaturedVideoSave(db, input, current);
+  if (!prep.ok) {
+    await recordStructuredAuditLog(
+      db,
+      administrator,
+      'featured_video.update',
+      'settings',
+      HOMEPAGE_FEATURED_VIDEO_KEY,
+      {
+        summary: 'Rejected featured video update (validation failed)',
+        operation: 'update',
+        entity: HOMEPAGE_FEATURED_VIDEO_KEY,
+        sections: ['featured_video'],
+        previous_media_ids: previousMediaIds,
+        new_media_ids:
+          'thumbnail_media_id' in input && typeof input.thumbnail_media_id === 'string'
+            ? [input.thumbnail_media_id]
+            : undefined,
+        result: 'validation_error',
+        failure_reason: prep.error,
+      },
+    );
+    return prep;
+  }
+
+  const persisted = prep.persisted;
+  const newMediaIds = persisted.thumbnail_media_id ? [persisted.thumbnail_media_id] : [];
 
   const saveRes = await upsertSettingOptimistic(
     db,
     HOMEPAGE_FEATURED_VIDEO_KEY,
     JSON.stringify(persisted),
-    input.expected_updated_at,
+    tokenCheck.token,
+    {requireToken: true},
   );
   if (!saveRes.ok) {
+    await recordStructuredAuditLog(
+      db,
+      administrator,
+      'featured_video.update',
+      'settings',
+      HOMEPAGE_FEATURED_VIDEO_KEY,
+      {
+        summary: 'Featured video update conflicted with another session',
+        operation: 'update',
+        entity: HOMEPAGE_FEATURED_VIDEO_KEY,
+        sections: ['featured_video'],
+        previous_media_ids: previousMediaIds,
+        new_media_ids: newMediaIds,
+        result: saveRes.status === 409 ? 'conflict' : 'failed',
+        failure_reason: saveRes.error,
+      },
+    );
     return saveRes;
   }
 
-  await recordAuditLog(
+  await recordStructuredAuditLog(
     db,
     administrator,
     'featured_video.update',
     'settings',
     HOMEPAGE_FEATURED_VIDEO_KEY,
-    persisted.enabled && persisted.youtube_id
-      ? `Enabled YouTube video (${persisted.youtube_id})`
-      : persisted.youtube_id
-        ? `Disabled YouTube video (${persisted.youtube_id})`
-        : 'Cleared homepage featured video',
+    {
+      summary:
+        persisted.enabled && persisted.youtube_id
+          ? `Enabled YouTube video (${persisted.youtube_id})`
+          : persisted.youtube_id
+            ? `Disabled YouTube video (${persisted.youtube_id})`
+            : 'Cleared homepage featured video',
+      operation: 'update',
+      entity: HOMEPAGE_FEATURED_VIDEO_KEY,
+      sections: ['featured_video'],
+      previous_media_ids: previousMediaIds,
+      new_media_ids: newMediaIds,
+      result: 'success',
+    },
   );
 
   const fresh = await getHomepageFeaturedVideo(db);
@@ -741,8 +1058,32 @@ export async function updateHeroFeaturedMedia(
   administrator: string,
   expectedUpdatedAt?: string | null,
 ): Promise<
-  {ok: true; media: MediaRecord[]; updated_at: string | null} | {ok: false; status: number; error: string}
+  | {ok: true; media: MediaRecord[]; updated_at: string | null}
+  | {ok: false; status: number; error: string; missing?: MissingMediaReference[]}
 > {
+  const previousIds = await getHeroFeaturedMediaIds(db);
+
+  const tokenCheck = await validateExpectedUpdatedAt(expectedUpdatedAt, {requireToken: true});
+  if (!tokenCheck.ok) {
+    await recordStructuredAuditLog(
+      db,
+      administrator,
+      'hero_media.update',
+      'settings',
+      HERO_FEATURED_MEDIA_KEY,
+      {
+        summary: 'Rejected hero carousel update (missing or invalid concurrency token)',
+        operation: 'update',
+        entity: HERO_FEATURED_MEDIA_KEY,
+        sections: ['hero_media'],
+        previous_media_ids: previousIds,
+        result: 'validation_error',
+        failure_reason: tokenCheck.error,
+      },
+    );
+    return tokenCheck;
+  }
+
   const seen = new Set<string>();
   const requested: string[] = [];
   for (const rawId of mediaIds) {
@@ -754,40 +1095,74 @@ export async function updateHeroFeaturedMedia(
     if (requested.length >= MAX_HERO_FEATURED_MEDIA) break;
   }
 
-  let validMedia: MediaRecord[] = [];
-  if (requested.length > 0) {
-    const placeholders = requested.map(() => '?').join(', ');
-    const rows = await db
-      .prepare(`SELECT * FROM media WHERE id IN (${placeholders})`)
-      .bind(...requested)
-      .all<RawMediaRow>();
-    const byId = new Map<string, MediaRecord>();
-    for (const row of rows.results) {
-      byId.set(row.id, mapMediaRow(row));
-    }
-    validMedia = requested
-      .map((id) => byId.get(id))
-      .filter((item): item is MediaRecord => Boolean(item));
+  const refCheck = await validateMediaReferencesExist(
+    db,
+    requested.map((id, idx) => ({slot: `hero_media[${idx}]`, mediaId: id})),
+  );
+  if (!refCheck.ok) {
+    await recordStructuredAuditLog(
+      db,
+      administrator,
+      'hero_media.update',
+      'settings',
+      HERO_FEATURED_MEDIA_KEY,
+      {
+        summary: 'Rejected hero carousel update (missing media references)',
+        operation: 'update',
+        entity: HERO_FEATURED_MEDIA_KEY,
+        sections: ['hero_media'],
+        previous_media_ids: previousIds,
+        new_media_ids: requested,
+        result: 'validation_error',
+        failure_reason: refCheck.error,
+      },
+    );
+    return refCheck;
   }
 
-  const orderedIds = validMedia.map((m) => m.id);
   const saveRes = await upsertSettingOptimistic(
     db,
     HERO_FEATURED_MEDIA_KEY,
-    JSON.stringify(orderedIds),
-    expectedUpdatedAt,
+    JSON.stringify(requested),
+    tokenCheck.token,
+    {requireToken: true},
   );
   if (!saveRes.ok) {
+    await recordStructuredAuditLog(
+      db,
+      administrator,
+      'hero_media.update',
+      'settings',
+      HERO_FEATURED_MEDIA_KEY,
+      {
+        summary: 'Hero carousel update conflicted with another session',
+        operation: 'update',
+        entity: HERO_FEATURED_MEDIA_KEY,
+        sections: ['hero_media'],
+        previous_media_ids: previousIds,
+        new_media_ids: requested,
+        result: saveRes.status === 409 ? 'conflict' : 'failed',
+        failure_reason: saveRes.error,
+      },
+    );
     return saveRes;
   }
 
-  await recordAuditLog(
+  await recordStructuredAuditLog(
     db,
     administrator,
     'hero_media.update',
     'settings',
     HERO_FEATURED_MEDIA_KEY,
-    `${orderedIds.length} featured hero image${orderedIds.length === 1 ? '' : 's'}`,
+    {
+      summary: `${requested.length} featured hero image${requested.length === 1 ? '' : 's'}`,
+      operation: 'update',
+      entity: HERO_FEATURED_MEDIA_KEY,
+      sections: ['hero_media'],
+      previous_media_ids: previousIds,
+      new_media_ids: requested,
+      result: 'success',
+    },
   );
 
   const fresh = await getHeroFeaturedMediaWithMeta(db);
@@ -880,8 +1255,32 @@ export async function updateFeaturedWorksSlides(
   expectedUpdatedAt?: string | null,
 ): Promise<
   | {ok: true; slides: FeaturedWorksSlideItem[]; updated_at: string | null}
-  | {ok: false; status: number; error: string}
+  | {ok: false; status: number; error: string; missing?: MissingMediaReference[]}
 > {
+  const existingRow = await getSettingWithMeta(db, FEATURED_WORKS_SLIDESHOW_KEY);
+  const previousIds = parseStoredFeaturedWorksEntries(existingRow?.value).map((s) => s.mediaId);
+
+  const tokenCheck = await validateExpectedUpdatedAt(expectedUpdatedAt, {requireToken: true});
+  if (!tokenCheck.ok) {
+    await recordStructuredAuditLog(
+      db,
+      administrator,
+      'featured_works.update',
+      'settings',
+      FEATURED_WORKS_SLIDESHOW_KEY,
+      {
+        summary: 'Rejected featured works slideshow update (missing or invalid concurrency token)',
+        operation: 'update',
+        entity: FEATURED_WORKS_SLIDESHOW_KEY,
+        sections: ['featured_works_slideshow'],
+        previous_media_ids: previousIds,
+        result: 'validation_error',
+        failure_reason: tokenCheck.error,
+      },
+    );
+    return tokenCheck;
+  }
+
   const seen = new Set<string>();
   const requested: Array<{mediaId: string; title: string; caption: string; enabled: boolean}> = [];
   for (const slide of rawSlides) {
@@ -898,36 +1297,75 @@ export async function updateFeaturedWorksSlides(
     if (requested.length >= MAX_FEATURED_WORKS_SLIDES) break;
   }
 
-  let validIds = new Set<string>();
-  if (requested.length > 0) {
-    const ids = requested.map((r) => r.mediaId);
-    const ph = ids.map(() => '?').join(', ');
-    const rows = await db
-      .prepare(`SELECT id FROM media WHERE id IN (${ph})`)
-      .bind(...ids)
-      .all<{id: string}>();
-    validIds = new Set(rows.results.map((r) => r.id));
+  const refCheck = await validateMediaReferencesExist(
+    db,
+    requested.map((r, idx) => ({slot: `featured_works_slideshow[${idx}]`, mediaId: r.mediaId})),
+  );
+  if (!refCheck.ok) {
+    await recordStructuredAuditLog(
+      db,
+      administrator,
+      'featured_works.update',
+      'settings',
+      FEATURED_WORKS_SLIDESHOW_KEY,
+      {
+        summary: 'Rejected featured works slideshow update (missing media references)',
+        operation: 'update',
+        entity: FEATURED_WORKS_SLIDESHOW_KEY,
+        sections: ['featured_works_slideshow'],
+        previous_media_ids: previousIds,
+        new_media_ids: requested.map((r) => r.mediaId),
+        result: 'validation_error',
+        failure_reason: refCheck.error,
+      },
+    );
+    return refCheck;
   }
 
-  const persisted = requested.filter((r) => validIds.has(r.mediaId));
   const saveRes = await upsertSettingOptimistic(
     db,
     FEATURED_WORKS_SLIDESHOW_KEY,
-    JSON.stringify(persisted),
-    expectedUpdatedAt,
+    JSON.stringify(requested),
+    tokenCheck.token,
+    {requireToken: true},
   );
   if (!saveRes.ok) {
+    await recordStructuredAuditLog(
+      db,
+      administrator,
+      'featured_works.update',
+      'settings',
+      FEATURED_WORKS_SLIDESHOW_KEY,
+      {
+        summary: 'Featured works slideshow update conflicted with another session',
+        operation: 'update',
+        entity: FEATURED_WORKS_SLIDESHOW_KEY,
+        sections: ['featured_works_slideshow'],
+        previous_media_ids: previousIds,
+        new_media_ids: requested.map((r) => r.mediaId),
+        result: saveRes.status === 409 ? 'conflict' : 'failed',
+        failure_reason: saveRes.error,
+      },
+    );
     return saveRes;
   }
 
-  const enabledCount = persisted.filter((s) => s.enabled).length;
-  await recordAuditLog(
+  const enabledCount = requested.filter((s) => s.enabled).length;
+  await recordStructuredAuditLog(
     db,
     administrator,
     'featured_works.update',
     'settings',
     FEATURED_WORKS_SLIDESHOW_KEY,
-    `${enabledCount} visible / ${persisted.length} total slideshow slide${persisted.length === 1 ? '' : 's'}`,
+    {
+      summary: `${enabledCount} visible / ${requested.length} total slideshow slide${requested.length === 1 ? '' : 's'}`,
+      operation: 'update',
+      entity: FEATURED_WORKS_SLIDESHOW_KEY,
+      sections: ['featured_works_slideshow'],
+      previous_media_ids: previousIds,
+      new_media_ids: requested.map((r) => r.mediaId),
+      result: 'success',
+    },
   );
 
   const fresh = await getFeaturedWorksSlidesWithMeta(db, true);
@@ -979,6 +1417,12 @@ function sanitizeImagePosition(val: unknown, fallback: ImageObjectPosition): Ima
   return fallback;
 }
 
+function sanitizeDefaultKey(val: unknown): string | undefined {
+  if (typeof val !== 'string') return undefined;
+  const trimmed = val.trim().slice(0, 64);
+  return /^[a-z0-9-]+$/i.test(trimmed) ? trimmed : undefined;
+}
+
 function sanitizeImageSlotInput(
   raw: unknown,
   fallback: HomepageImageSlotInput,
@@ -991,11 +1435,14 @@ function sanitizeImageSlotInput(
   const altText = 'alt_text' in obj ? sanitizeTextField(obj.alt_text, fallback.alt_text, 240) : fallback.alt_text;
   const position = sanitizeImagePosition(obj.position, fallback.position);
   const removed = typeof obj.removed === 'boolean' ? obj.removed : Boolean(fallback.removed) && !mediaId;
+  const defaultKey =
+    'default_key' in obj ? sanitizeDefaultKey(obj.default_key) : fallback.default_key;
   return {
     media_id: mediaId,
     alt_text: altText,
     position,
     removed: mediaId ? false : removed,
+    ...(defaultKey ? {default_key: defaultKey} : {}),
   };
 }
 
@@ -1142,7 +1589,13 @@ function normalizeHomepageInput(
         position: 'center' as ImageObjectPosition,
         removed: false,
       };
-      out.push(sanitizeImageSlotInput(raw[i], fb));
+      const rawObj =
+        raw[i] && typeof raw[i] === 'object' ? (raw[i] as Record<string, unknown>) : null;
+      const slot = sanitizeImageSlotInput(raw[i], fb);
+      if (rawObj && !('default_key' in rawObj) && fb.default_key) {
+        slot.default_key = fb.default_key;
+      }
+      out.push(slot);
     }
     return out;
   };
@@ -1324,8 +1777,10 @@ async function readRawHomepageInput(db: CmsD1Database): Promise<HomepageContentI
 function hydrateImageSlot(
   slot: HomepageImageSlotInput,
   byId: Map<string, MediaRecord>,
-  fallback?: {url: string; alt_text: string; position: ImageObjectPosition},
+  fallback?: {key?: string; url: string; alt_text: string; position: ImageObjectPosition},
 ): HomepageImageSlot {
+  const effectiveDefaultKey = slot.default_key ?? fallback?.key;
+  const keyProp = effectiveDefaultKey ? {default_key: effectiveDefaultKey} : {};
   const media = slot.media_id ? byId.get(slot.media_id) ?? null : null;
   if (media) {
     return {
@@ -1333,9 +1788,11 @@ function hydrateImageSlot(
       alt_text: slot.alt_text || media.alt_text || fallback?.alt_text || '',
       position: slot.position || fallback?.position || 'center',
       removed: false,
+      ...keyProp,
       media,
       url: media.url,
       is_default: false,
+      missing_media: false,
     };
   }
   if (slot.removed) {
@@ -1344,9 +1801,26 @@ function hydrateImageSlot(
       alt_text: slot.alt_text || '',
       position: slot.position || fallback?.position || 'center',
       removed: true,
+      ...keyProp,
       media: null,
       url: null,
       is_default: false,
+      missing_media: false,
+    };
+  }
+  // If a stored media_id is missing from the Media Library, preserve the stored media_id
+  // and use the fallback URL strictly for presentation — never silently rewrite it to null.
+  if (slot.media_id) {
+    return {
+      media_id: slot.media_id,
+      alt_text: slot.alt_text || fallback?.alt_text || '',
+      position: slot.position || fallback?.position || 'center',
+      removed: false,
+      ...keyProp,
+      media: null,
+      url: fallback?.url ?? null,
+      is_default: Boolean(fallback?.url),
+      missing_media: true,
     };
   }
   return {
@@ -1354,9 +1828,11 @@ function hydrateImageSlot(
     alt_text: slot.alt_text || fallback?.alt_text || '',
     position: slot.position || fallback?.position || 'center',
     removed: false,
+    ...keyProp,
     media: null,
     url: fallback?.url ?? null,
     is_default: Boolean(fallback?.url),
+    missing_media: false,
   };
 }
 
@@ -1438,14 +1914,14 @@ async function hydrateHomepageContent(
     vision: {
       ...input.vision,
       collage: input.vision.collage.map((slot, idx) =>
-        hydrateImageSlot(slot, byId, DEFAULT_HOMEPAGE_IMAGE_FALLBACKS.vision_collage[idx]),
+        hydrateImageSlot(slot, byId, getCollageFallback('vision', slot, idx)),
       ),
     },
     why_us: {
       ...input.why_us,
       strengths: input.why_us.strengths.map((s) => ({...s})),
       collage: input.why_us.collage.map((slot, idx) =>
-        hydrateImageSlot(slot, byId, DEFAULT_HOMEPAGE_IMAGE_FALLBACKS.why_us_collage[idx]),
+        hydrateImageSlot(slot, byId, getCollageFallback('why_us', slot, idx)),
       ),
     },
     services: {
@@ -1467,16 +1943,58 @@ export async function getHomepageContent(db: CmsD1Database): Promise<HomepageCon
   return hydrateHomepageContent(db, input, updated_at);
 }
 
-export async function updateHomepageContent(
+function collectHomepageMediaRefs(
+  input: HomepageContentInput,
+): Array<{slot: string; mediaId: string | null}> {
+  return [
+    {slot: 'intro.primary_image', mediaId: input.intro.primary_image.media_id},
+    {slot: 'intro.background_image', mediaId: input.intro.background_image.media_id},
+    ...input.vision.collage.map((s, idx) => ({
+      slot: `vision.collage[${idx}]`,
+      mediaId: s.media_id,
+    })),
+    ...input.why_us.collage.map((s, idx) => ({
+      slot: `why_us.collage[${idx}]`,
+      mediaId: s.media_id,
+    })),
+    ...input.services.items.map((item) => ({
+      slot: `services.items.${item.slug}.image`,
+      mediaId: item.image.media_id,
+    })),
+  ];
+}
+
+function collectHomepageMediaIds(input: HomepageContentInput): string[] {
+  return collectHomepageMediaRefs(input)
+    .map((r) => r.mediaId)
+    .filter((id): id is string => typeof id === 'string' && id.trim().length > 0);
+}
+
+function toPersistedSlot(slot: HomepageImageSlotInput): HomepageImageSlotInput {
+  return {
+    media_id: slot.media_id,
+    alt_text: slot.alt_text,
+    position: slot.position,
+    removed: slot.media_id ? false : Boolean(slot.removed),
+    ...(slot.default_key ? {default_key: slot.default_key} : {}),
+  };
+}
+
+async function prepareHomepageContentSave(
   db: CmsD1Database,
   patch: Record<string, unknown>,
-  administrator: string,
-  expectedUpdatedAt?: string | null,
+  current: HomepageContentInput,
 ): Promise<
-  {ok: true; homepage: HomepageContent} | {ok: false; status: number; error: string}
+  | {ok: true; persisted: HomepageContentInput}
+  | {ok: false; status: 400; error: string; missing?: MissingMediaReference[]}
 > {
-  const {input: current} = await readRawHomepageInputWithMeta(db);
   const next = normalizeHomepageInput(patch, current);
+
+  // Strictly validate EVERY submitted media ID — never silently convert unresolved IDs to null/defaults.
+  const mediaCheck = await validateMediaReferencesExist(db, collectHomepageMediaRefs(next));
+  if (!mediaCheck.ok) {
+    return mediaCheck;
+  }
 
   // Validate requested featured post IDs for existence in `posts` WITHOUT dropping drafts/unpublished posts
   let validPostIds: string[] = [];
@@ -1490,119 +2008,429 @@ export async function updateHomepageContent(
     validPostIds = next.featured_works.post_ids.filter((id) => existingSet.has(id));
   }
 
-  const nextWithValidatedPosts: HomepageContentInput = {
-    ...next,
-    featured_works: {
-      ...next.featured_works,
-      post_ids: validPostIds,
-    },
-  };
-
-  const hydratedForPersist = await hydrateHomepageContent(db, nextWithValidatedPosts, null);
-
+  // Build persisted JSON directly from validated input — NEVER from hydrated fallback URLs!
   const persisted: HomepageContentInput = {
-    hero: {...hydratedForPersist.hero},
+    hero: {...next.hero},
     intro: {
-      eyebrow: hydratedForPersist.intro.eyebrow,
-      heading: hydratedForPersist.intro.heading,
-      description: hydratedForPersist.intro.description,
-      supporting_text: hydratedForPersist.intro.supporting_text,
-      motto: hydratedForPersist.intro.motto,
-      cta_label: hydratedForPersist.intro.cta_label,
-      cta_href: hydratedForPersist.intro.cta_href,
-      primary_image: {
-        media_id: hydratedForPersist.intro.primary_image.media_id,
-        alt_text: hydratedForPersist.intro.primary_image.alt_text,
-        position: hydratedForPersist.intro.primary_image.position,
-        removed: hydratedForPersist.intro.primary_image.removed,
-      },
-      background_image: {
-        media_id: hydratedForPersist.intro.background_image.media_id,
-        alt_text: hydratedForPersist.intro.background_image.alt_text,
-        position: hydratedForPersist.intro.background_image.position,
-        removed: hydratedForPersist.intro.background_image.removed,
-      },
+      eyebrow: next.intro.eyebrow,
+      heading: next.intro.heading,
+      description: next.intro.description,
+      supporting_text: next.intro.supporting_text,
+      motto: next.intro.motto,
+      cta_label: next.intro.cta_label,
+      cta_href: next.intro.cta_href,
+      primary_image: toPersistedSlot(next.intro.primary_image),
+      background_image: toPersistedSlot(next.intro.background_image),
     },
     vision: {
-      heading: hydratedForPersist.vision.heading,
-      description: hydratedForPersist.vision.description,
-      supporting_text: hydratedForPersist.vision.supporting_text,
-      collage: hydratedForPersist.vision.collage.map((slot) => ({
-        media_id: slot.media_id,
-        alt_text: slot.alt_text,
-        position: slot.position,
-        removed: slot.removed,
-      })),
+      heading: next.vision.heading,
+      description: next.vision.description,
+      supporting_text: next.vision.supporting_text,
+      collage: next.vision.collage.map(toPersistedSlot),
     },
     why_us: {
-      heading: hydratedForPersist.why_us.heading,
-      description: hydratedForPersist.why_us.description,
-      strengths: hydratedForPersist.why_us.strengths.map((s) => ({...s})),
-      collage: hydratedForPersist.why_us.collage.map((slot) => ({
-        media_id: slot.media_id,
-        alt_text: slot.alt_text,
-        position: slot.position,
-        removed: slot.removed,
-      })),
+      heading: next.why_us.heading,
+      description: next.why_us.description,
+      strengths: next.why_us.strengths.map((s) => ({...s})),
+      collage: next.why_us.collage.map(toPersistedSlot),
     },
     services: {
-      enabled: hydratedForPersist.services.enabled,
-      eyebrow: hydratedForPersist.services.eyebrow,
-      heading: hydratedForPersist.services.heading,
-      description: hydratedForPersist.services.description,
-      items: hydratedForPersist.services.items.map((item) => ({
+      enabled: next.services.enabled,
+      eyebrow: next.services.eyebrow,
+      heading: next.services.heading,
+      description: next.services.description,
+      items: next.services.items.map((item) => ({
         slug: item.slug,
         enabled: item.enabled,
         description_override: item.description_override,
-        image: {
-          media_id: item.image.media_id,
-          alt_text: item.image.alt_text,
-          position: item.image.position,
-          removed: item.image.removed,
-        },
+        image: toPersistedSlot(item.image),
       })),
     },
     featured_works: {
-      enabled: hydratedForPersist.featured_works.enabled,
-      eyebrow: hydratedForPersist.featured_works.eyebrow,
-      heading: hydratedForPersist.featured_works.heading,
-      description: hydratedForPersist.featured_works.description,
-      view_all_label: hydratedForPersist.featured_works.view_all_label,
+      enabled: next.featured_works.enabled,
+      eyebrow: next.featured_works.eyebrow,
+      heading: next.featured_works.heading,
+      description: next.featured_works.description,
+      view_all_label: next.featured_works.view_all_label,
       post_ids: validPostIds,
     },
   };
 
+  return {ok: true, persisted};
+}
+
+export async function updateHomepageContent(
+  db: CmsD1Database,
+  patch: Record<string, unknown>,
+  administrator: string,
+  expectedUpdatedAt?: string | null,
+): Promise<
+  | {ok: true; homepage: HomepageContent}
+  | {ok: false; status: number; error: string; missing?: MissingMediaReference[]}
+> {
   const effectiveExpected =
     expectedUpdatedAt !== undefined
       ? expectedUpdatedAt
       : 'expected_updated_at' in patch
         ? typeof patch.expected_updated_at === 'string'
           ? patch.expected_updated_at
-          : null
+          : patch.expected_updated_at === null
+            ? null
+            : ''
         : undefined;
 
+  const {input: current} = await readRawHomepageInputWithMeta(db);
+  const previousMediaIds = collectHomepageMediaIds(current);
+
+  const tokenCheck = await validateExpectedUpdatedAt(effectiveExpected, {requireToken: true});
+  if (!tokenCheck.ok) {
+    await recordStructuredAuditLog(
+      db,
+      administrator,
+      'homepage.update',
+      'settings',
+      HOMEPAGE_CONTENT_KEY,
+      {
+        summary: 'Rejected homepage update (missing or invalid concurrency token)',
+        operation: 'update',
+        entity: HOMEPAGE_CONTENT_KEY,
+        sections: ['homepage'],
+        previous_media_ids: previousMediaIds,
+        result: 'validation_error',
+        failure_reason: tokenCheck.error,
+      },
+    );
+    return tokenCheck;
+  }
+
+  const prep = await prepareHomepageContentSave(db, patch, current);
+  if (!prep.ok) {
+    await recordStructuredAuditLog(
+      db,
+      administrator,
+      'homepage.update',
+      'settings',
+      HOMEPAGE_CONTENT_KEY,
+      {
+        summary: 'Rejected homepage update (invalid media references)',
+        operation: 'update',
+        entity: HOMEPAGE_CONTENT_KEY,
+        sections: ['homepage'],
+        previous_media_ids: previousMediaIds,
+        result: 'validation_error',
+        failure_reason: prep.error,
+      },
+    );
+    return prep;
+  }
+
+  const newMediaIds = collectHomepageMediaIds(prep.persisted);
   const saveRes = await upsertSettingOptimistic(
     db,
     HOMEPAGE_CONTENT_KEY,
-    JSON.stringify(persisted),
-    effectiveExpected,
+    JSON.stringify(prep.persisted),
+    tokenCheck.token,
+    {requireToken: true},
   );
   if (!saveRes.ok) {
+    await recordStructuredAuditLog(
+      db,
+      administrator,
+      'homepage.update',
+      'settings',
+      HOMEPAGE_CONTENT_KEY,
+      {
+        summary: 'Homepage update conflicted with another session',
+        operation: 'update',
+        entity: HOMEPAGE_CONTENT_KEY,
+        sections: ['homepage'],
+        previous_media_ids: previousMediaIds,
+        new_media_ids: newMediaIds,
+        result: saveRes.status === 409 ? 'conflict' : 'failed',
+        failure_reason: saveRes.error,
+      },
+    );
     return saveRes;
   }
 
-  await recordAuditLog(
+  await recordStructuredAuditLog(
     db,
     administrator,
     'homepage.update',
     'settings',
     HOMEPAGE_CONTENT_KEY,
-    'Updated homepage content, layout selections, and imagery',
+    {
+      summary: 'Updated homepage content, layout selections, and imagery',
+      operation: 'update',
+      entity: HOMEPAGE_CONTENT_KEY,
+      sections: ['homepage'],
+      previous_media_ids: previousMediaIds,
+      new_media_ids: newMediaIds,
+      result: 'success',
+    },
   );
 
   // Re-read confirmed persisted state from database
   const fresh = await getHomepageContent(db);
   return {ok: true, homepage: fresh};
+}
+
+/**
+ * Atomically saves any combination of dirty Homepage sections (`homepage_content`,
+ * `hero_featured_media_ids`, `homepage_featured_video`) inside a single D1/SQLite
+ * transaction with optimistic concurrency checks on EVERY included key.
+ */
+export async function saveHomepageAtomicBatch(
+  db: CmsD1Database,
+  payload: HomepageAtomicSavePayload,
+  administrator: string,
+): Promise<
+  | {ok: true; homepage: HomepageContent; savedSections: string[]}
+  | {ok: false; status: number; error: string; missing?: MissingMediaReference[]}
+> {
+  const hasHomepage = Boolean(payload.homepage && typeof payload.homepage === 'object');
+  const hasHero = Array.isArray(payload.hero_media_ids);
+  const hasVideo = Boolean(payload.featured_video && typeof payload.featured_video === 'object');
+
+  if (!hasHomepage && !hasHero && !hasVideo) {
+    return {
+      ok: false,
+      status: 400,
+      error: 'No modified homepage sections were provided to save.',
+    };
+  }
+
+  const sections: string[] = [];
+  if (hasHomepage) sections.push('homepage');
+  if (hasHero) sections.push('hero_media');
+  if (hasVideo) sections.push('featured_video');
+
+  const now = new Date().toISOString();
+  const statements: CmsD1PreparedStatement[] = [];
+  const previousMediaIds: string[] = [];
+  const newMediaIds: string[] = [];
+
+  if (hasHomepage) {
+    const tokenCheck = await validateExpectedUpdatedAt(payload.expected_updated_at, {
+      requireToken: true,
+    });
+    if (!tokenCheck.ok) {
+      await recordStructuredAuditLog(db, administrator, 'homepage.batch_update', 'settings', HOMEPAGE_CONTENT_KEY, {
+        summary: 'Rejected atomic homepage save (missing homepage concurrency token)',
+        operation: 'batch_update',
+        entity: 'homepage',
+        sections,
+        result: 'validation_error',
+        failure_reason: tokenCheck.error,
+      });
+      return tokenCheck;
+    }
+
+    const {input: currentHp} = await readRawHomepageInputWithMeta(db);
+    previousMediaIds.push(...collectHomepageMediaIds(currentHp));
+    const prep = await prepareHomepageContentSave(
+      db,
+      payload.homepage as Record<string, unknown>,
+      currentHp,
+    );
+    if (!prep.ok) {
+      await recordStructuredAuditLog(db, administrator, 'homepage.batch_update', 'settings', HOMEPAGE_CONTENT_KEY, {
+        summary: 'Rejected atomic homepage save (invalid media references)',
+        operation: 'batch_update',
+        entity: 'homepage',
+        sections,
+        previous_media_ids: previousMediaIds,
+        result: 'validation_error',
+        failure_reason: prep.error,
+      });
+      return prep;
+    }
+    newMediaIds.push(...collectHomepageMediaIds(prep.persisted));
+    statements.push(
+      prepareOptimisticSettingUpsert(
+        db,
+        HOMEPAGE_CONTENT_KEY,
+        JSON.stringify(prep.persisted),
+        now,
+        tokenCheck.token ?? null,
+      ),
+    );
+  }
+
+  if (hasHero) {
+    const tokenCheck = await validateExpectedUpdatedAt(payload.expected_hero_media_updated_at, {
+      requireToken: true,
+    });
+    if (!tokenCheck.ok) {
+      await recordStructuredAuditLog(db, administrator, 'homepage.batch_update', 'settings', HERO_FEATURED_MEDIA_KEY, {
+        summary: 'Rejected atomic homepage save (missing hero media concurrency token)',
+        operation: 'batch_update',
+        entity: 'homepage',
+        sections,
+        result: 'validation_error',
+        failure_reason: tokenCheck.error,
+      });
+      return tokenCheck;
+    }
+
+    const prevHeroIds = await getHeroFeaturedMediaIds(db);
+    previousMediaIds.push(...prevHeroIds);
+
+    const seen = new Set<string>();
+    const requestedHero: string[] = [];
+    for (const rawId of payload.hero_media_ids!) {
+      if (typeof rawId !== 'string') continue;
+      const trimmed = rawId.trim();
+      if (!trimmed || seen.has(trimmed)) continue;
+      seen.add(trimmed);
+      requestedHero.push(trimmed);
+      if (requestedHero.length >= MAX_HERO_FEATURED_MEDIA) break;
+    }
+
+    const heroRefCheck = await validateMediaReferencesExist(
+      db,
+      requestedHero.map((id, idx) => ({slot: `hero_media[${idx}]`, mediaId: id})),
+    );
+    if (!heroRefCheck.ok) {
+      await recordStructuredAuditLog(db, administrator, 'homepage.batch_update', 'settings', HERO_FEATURED_MEDIA_KEY, {
+        summary: 'Rejected atomic homepage save (missing hero media references)',
+        operation: 'batch_update',
+        entity: 'homepage',
+        sections,
+        previous_media_ids: previousMediaIds,
+        new_media_ids: requestedHero,
+        result: 'validation_error',
+        failure_reason: heroRefCheck.error,
+      });
+      return heroRefCheck;
+    }
+    newMediaIds.push(...requestedHero);
+    statements.push(
+      prepareOptimisticSettingUpsert(
+        db,
+        HERO_FEATURED_MEDIA_KEY,
+        JSON.stringify(requestedHero),
+        now,
+        tokenCheck.token ?? null,
+      ),
+    );
+  }
+
+  if (hasVideo) {
+    const tokenCheck = await validateExpectedUpdatedAt(payload.expected_featured_video_updated_at, {
+      requireToken: true,
+    });
+    if (!tokenCheck.ok) {
+      await recordStructuredAuditLog(db, administrator, 'homepage.batch_update', 'settings', HOMEPAGE_FEATURED_VIDEO_KEY, {
+        summary: 'Rejected atomic homepage save (missing featured video concurrency token)',
+        operation: 'batch_update',
+        entity: 'homepage',
+        sections,
+        result: 'validation_error',
+        failure_reason: tokenCheck.error,
+      });
+      return tokenCheck;
+    }
+
+    const currentVideo = await getHomepageFeaturedVideo(db);
+    if (currentVideo.thumbnail_media_id) {
+      previousMediaIds.push(currentVideo.thumbnail_media_id);
+    }
+    const videoPrep = await prepareFeaturedVideoSave(db, payload.featured_video!, currentVideo);
+    if (!videoPrep.ok) {
+      await recordStructuredAuditLog(db, administrator, 'homepage.batch_update', 'settings', HOMEPAGE_FEATURED_VIDEO_KEY, {
+        summary: 'Rejected atomic homepage save (featured video validation failed)',
+        operation: 'batch_update',
+        entity: 'homepage',
+        sections,
+        previous_media_ids: previousMediaIds,
+        result: 'validation_error',
+        failure_reason: videoPrep.error,
+      });
+      return videoPrep;
+    }
+    if (videoPrep.persisted.thumbnail_media_id) {
+      newMediaIds.push(videoPrep.persisted.thumbnail_media_id);
+    }
+    statements.push(
+      prepareOptimisticSettingUpsert(
+        db,
+        HOMEPAGE_FEATURED_VIDEO_KEY,
+        JSON.stringify(videoPrep.persisted),
+        now,
+        tokenCheck.token ?? null,
+      ),
+    );
+  }
+
+  const uniquePrev = Array.from(new Set(previousMediaIds));
+  const uniqueNext = Array.from(new Set(newMediaIds));
+
+  // Append structured audit log inside the SAME atomic transaction so log + state commit together
+  const auditDetails: StructuredAuditDetails = {
+    summary: `Saved homepage sections: ${sections.join(', ')}`,
+    operation: 'batch_update',
+    entity: 'homepage',
+    sections,
+    previous_media_ids: uniquePrev.slice(0, 80),
+    new_media_ids: uniqueNext.slice(0, 80),
+    result: 'success',
+    timestamp: now,
+  };
+  statements.push(
+    buildAuditLogStatement(
+      db,
+      administrator,
+      'homepage.batch_update',
+      'settings',
+      sections.join(','),
+      JSON.stringify(auditDetails),
+      now,
+    ),
+  );
+
+  try {
+    const batchResults = await db.batch(statements);
+    batchResults.forEach((r, idx) => assertD1Write(r, `homepage.batch_update:${idx}`));
+  } catch (err) {
+    const isConflict = isConcurrencyConstraintError(err);
+    const errorMsg = isConflict
+      ? CONFLICT_ERROR_MESSAGE
+      : err instanceof Error
+        ? err.message
+        : 'Atomic homepage save failed.';
+    try {
+      await recordStructuredAuditLog(
+        db,
+        administrator,
+        'homepage.batch_update',
+        'settings',
+        sections.join(','),
+        {
+          summary: isConflict
+            ? `Atomic homepage save rolled back due to conflict (${sections.join(', ')})`
+            : `Atomic homepage save failed (${sections.join(', ')})`,
+          operation: 'batch_update',
+          entity: 'homepage',
+          sections,
+          previous_media_ids: uniquePrev,
+          new_media_ids: uniqueNext,
+          result: isConflict ? 'conflict' : 'failed',
+          failure_reason: errorMsg,
+        },
+      );
+    } catch {
+      // Never mask original batch error
+    }
+    return {
+      ok: false,
+      status: isConflict ? 409 : 500,
+      error: errorMsg,
+    };
+  }
+
+  const fresh = await getHomepageContent(db);
+  return {ok: true, homepage: fresh, savedSections: sections};
 }
 
 export async function listPublicPosts(
@@ -2679,11 +3507,167 @@ export async function updateMediaMetadata(
   return {ok: true, media: mapMediaRow(refreshed || existing)};
 }
 
+export async function getMediaReferences(
+  db: CmsD1Database,
+  id: string,
+): Promise<{ok: true; references: MediaReferencesReport} | {ok: false; status: number; error: string}> {
+  const existing = await db
+    .prepare('SELECT id, filename FROM media WHERE id = ? LIMIT 1')
+    .bind(id)
+    .first<{id: string; filename: string}>();
+  if (!existing) {
+    return {ok: false, status: 404, error: 'Media item not found.'};
+  }
+
+  const [hpMeta, heroRow, fvRow, fwRow, postsRows, hasServicesTable, srvSettingsRow] =
+    await Promise.all([
+      readRawHomepageInputWithMeta(db),
+      getSettingWithMeta(db, HERO_FEATURED_MEDIA_KEY),
+      getSettingWithMeta(db, HOMEPAGE_FEATURED_VIDEO_KEY),
+      getSettingWithMeta(db, FEATURED_WORKS_SLIDESHOW_KEY),
+      db
+        .prepare(
+          `SELECT id, title, featured_image_id, og_image_id, gallery_json
+           FROM posts
+           WHERE featured_image_id = ? OR og_image_id = ? OR gallery_json LIKE ?`,
+        )
+        .bind(id, id, `%${id}%`)
+        .all<{
+          id: string;
+          title: string;
+          featured_image_id: string | null;
+          og_image_id: string | null;
+          gallery_json: string;
+        }>(),
+      db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'services' LIMIT 1")
+        .first<{name: string}>(),
+      getSettingWithMeta(db, 'services_page_settings'),
+    ]);
+
+  const homepageRefs: string[] = [];
+  const hp = hpMeta.input;
+  if (hp.intro.primary_image.media_id === id) homepageRefs.push('Intro — Primary Image');
+  if (hp.intro.background_image.media_id === id) homepageRefs.push('Intro — Background Image');
+  hp.vision.collage.forEach((slot, idx) => {
+    if (slot.media_id === id) homepageRefs.push(`Vision Collage — Slot ${idx + 1}`);
+  });
+  hp.why_us.collage.forEach((slot, idx) => {
+    if (slot.media_id === id) homepageRefs.push(`Why Us Collage — Slot ${idx + 1}`);
+  });
+  hp.services.items.forEach((item) => {
+    if (item.image.media_id === id) homepageRefs.push(`Homepage Services — ${item.slug}`);
+  });
+
+  const heroIds = heroRow?.value ? parseJsonArrayStrings(heroRow.value) : [];
+  const heroPositions: number[] = [];
+  heroIds.forEach((hid, idx) => {
+    if (hid.trim() === id) heroPositions.push(idx + 1);
+  });
+
+  let featuredVideoRef = false;
+  if (fvRow?.value) {
+    try {
+      const parsed = JSON.parse(fvRow.value) as Record<string, unknown>;
+      featuredVideoRef = parsed.thumbnail_media_id === id;
+    } catch {
+      featuredVideoRef = false;
+    }
+  }
+
+  const fwEntries = parseStoredFeaturedWorksEntries(fwRow?.value);
+  const fwSlides: Array<{position: number; title: string}> = [];
+  fwEntries.forEach((entry, idx) => {
+    if (entry.mediaId === id) {
+      fwSlides.push({position: idx + 1, title: entry.title || `Slide ${idx + 1}`});
+    }
+  });
+
+  const postRefs: MediaReferencePost[] = [];
+  for (const row of postsRows.results) {
+    const fields: Array<'featured' | 'og' | 'gallery'> = [];
+    if (row.featured_image_id === id) fields.push('featured');
+    if (row.og_image_id === id) fields.push('og');
+    if (parsePostGalleryEntries(row.gallery_json).some((g) => g.mediaId === id)) {
+      fields.push('gallery');
+    }
+    if (fields.length > 0) {
+      postRefs.push({id: row.id, title: row.title, fields});
+    }
+  }
+
+  const serviceRefs: MediaReferenceService[] = [];
+  const serviceCatRefs: Array<{id: string; name: string}> = [];
+  if (hasServicesTable?.name) {
+    const [catRows, srvRows] = await Promise.all([
+      db
+        .prepare('SELECT id, name FROM service_categories WHERE cover_image_id = ?')
+        .bind(id)
+        .all<{id: string; name: string}>(),
+      db
+        .prepare('SELECT id, title, main_image_id, gallery_json FROM services WHERE main_image_id = ? OR gallery_json LIKE ?')
+        .bind(id, `%${id}%`)
+        .all<{id: string; title: string; main_image_id: string | null; gallery_json: string}>(),
+    ]);
+    serviceCatRefs.push(...catRows.results);
+    for (const row of srvRows.results) {
+      const fields: Array<'main' | 'gallery'> = [];
+      if (row.main_image_id === id) fields.push('main');
+      if (parsePostGalleryEntries(row.gallery_json).some((g) => g.mediaId === id)) {
+        fields.push('gallery');
+      }
+      if (fields.length > 0) {
+        serviceRefs.push({id: row.id, title: row.title, fields});
+      }
+    }
+  }
+
+  let servicesPageSettingsRef = false;
+  if (srvSettingsRow?.value) {
+    try {
+      const parsed = JSON.parse(srvSettingsRow.value) as Record<string, unknown>;
+      servicesPageSettingsRef = parsed.hero_image_id === id;
+    } catch {
+      servicesPageSettingsRef = false;
+    }
+  }
+
+  const totalReferences =
+    homepageRefs.length +
+    heroPositions.length +
+    (featuredVideoRef ? 1 : 0) +
+    fwSlides.length +
+    postRefs.length +
+    serviceRefs.length +
+    serviceCatRefs.length +
+    (servicesPageSettingsRef ? 1 : 0);
+
+  return {
+    ok: true,
+    references: {
+      media_id: existing.id,
+      filename: existing.filename,
+      homepage: homepageRefs,
+      hero_media: {referenced: heroPositions.length > 0, positions: heroPositions},
+      featured_video: featuredVideoRef,
+      featured_works: {referenced: fwSlides.length > 0, slides: fwSlides},
+      posts: postRefs,
+      services: serviceRefs,
+      service_categories: serviceCatRefs,
+      services_page_settings: servicesPageSettingsRef,
+      total_references: totalReferences,
+    },
+  };
+}
+
 export async function deleteMedia(
   env: CmsEnv,
   id: string,
   administrator: string,
-): Promise<{ok: true} | {ok: false; status: number; error: string}> {
+): Promise<
+  | {ok: true; removedReferences: MediaReferencesReport}
+  | {ok: false; status: number; error: string}
+> {
   const existing = await env.DB.prepare('SELECT * FROM media WHERE id = ? LIMIT 1')
     .bind(id)
     .first<RawMediaRow>();
@@ -2691,14 +3675,19 @@ export async function deleteMedia(
     return {ok: false, status: 404, error: 'Media item not found.'};
   }
 
-  await env.DB.prepare('UPDATE posts SET featured_image_id = NULL WHERE featured_image_id = ?')
-    .bind(id)
-    .run();
-  await env.DB.prepare('UPDATE posts SET og_image_id = NULL WHERE og_image_id = ?')
-    .bind(id)
-    .run();
+  const refsRes = await getMediaReferences(env.DB, id);
+  if (!refsRes.ok) return refsRes;
+  const refs = refsRes.references;
 
-  // Strip deleted media id from any gallery_json arrays cleanly and keep lead image synchronized
+  const now = new Date().toISOString();
+  const statements: CmsD1PreparedStatement[] = [];
+  const affectedSections: string[] = [];
+
+  // Posts cleanup
+  statements.push(
+    env.DB.prepare('UPDATE posts SET featured_image_id = NULL WHERE featured_image_id = ?').bind(id),
+    env.DB.prepare('UPDATE posts SET og_image_id = NULL WHERE og_image_id = ?').bind(id),
+  );
   const postsWithGallery = await env.DB.prepare(
     `SELECT id, featured_image_id, gallery_json FROM posts WHERE gallery_json LIKE ? OR featured_image_id = ?`,
   )
@@ -2710,63 +3699,81 @@ export async function deleteMedia(
       row.featured_image_id === id || !row.featured_image_id
         ? filtered[0]?.mediaId ?? null
         : row.featured_image_id;
-    await env.DB.prepare('UPDATE posts SET gallery_json = ?, featured_image_id = ? WHERE id = ?')
-      .bind(JSON.stringify(filtered), nextFeatured, row.id)
-      .run();
+    statements.push(
+      env.DB.prepare('UPDATE posts SET gallery_json = ?, featured_image_id = ? WHERE id = ?').bind(
+        JSON.stringify(filtered),
+        nextFeatured,
+        row.id,
+      ),
+    );
   }
+  if (refs.posts.length > 0) affectedSections.push(`posts(${refs.posts.length})`);
 
-  // Strip deleted media id from Featured Works slideshow setting
-  const fwRow = await env.DB.prepare('SELECT value FROM settings WHERE key = ?')
-    .bind(FEATURED_WORKS_SLIDESHOW_KEY)
-    .first<{value: string}>();
+  // Featured Works slideshow cleanup (with optimistic concurrency guard)
+  const fwRow = await getSettingWithMeta(env.DB, FEATURED_WORKS_SLIDESHOW_KEY);
   if (fwRow?.value) {
     const fwEntries = parseStoredFeaturedWorksEntries(fwRow.value);
     if (fwEntries.some((entry) => entry.mediaId === id)) {
       const nextEntries = fwEntries.filter((entry) => entry.mediaId !== id);
-      await env.DB.prepare(
-        `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
-         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-      )
-        .bind(FEATURED_WORKS_SLIDESHOW_KEY, JSON.stringify(nextEntries), new Date().toISOString())
-        .run();
+      affectedSections.push('featured_works_slideshow');
+      statements.push(
+        prepareOptimisticSettingUpsert(
+          env.DB,
+          FEATURED_WORKS_SLIDESHOW_KEY,
+          JSON.stringify(nextEntries),
+          now,
+          fwRow.updated_at,
+        ),
+      );
     }
   }
 
-  // Remove deleted media id from homepage hero featured selection
-  const heroIds = await getHeroFeaturedMediaIds(env.DB);
-  if (heroIds.includes(id)) {
-    const nextHeroIds = heroIds.filter((hid) => hid !== id);
-    await env.DB.prepare(
-      `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
-       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-    )
-      .bind(HERO_FEATURED_MEDIA_KEY, JSON.stringify(nextHeroIds), new Date().toISOString())
-      .run();
+  // Hero Carousel cleanup (with optimistic concurrency guard)
+  const heroRow = await getSettingWithMeta(env.DB, HERO_FEATURED_MEDIA_KEY);
+  if (heroRow?.value) {
+    const heroIds = parseJsonArrayStrings(heroRow.value)
+      .map((h) => h.trim())
+      .filter(Boolean);
+    if (heroIds.includes(id)) {
+      const nextHeroIds = heroIds.filter((hid) => hid !== id);
+      affectedSections.push('hero_media');
+      statements.push(
+        prepareOptimisticSettingUpsert(
+          env.DB,
+          HERO_FEATURED_MEDIA_KEY,
+          JSON.stringify(nextHeroIds),
+          now,
+          heroRow.updated_at,
+        ),
+      );
+    }
   }
 
-  // Clear deleted media id from homepage featured video thumbnail
-  const fvRow = await env.DB.prepare('SELECT value FROM settings WHERE key = ?')
-    .bind(HOMEPAGE_FEATURED_VIDEO_KEY)
-    .first<{value: string}>();
+  // Featured Video thumbnail cleanup (with optimistic concurrency guard)
+  const fvRow = await getSettingWithMeta(env.DB, HOMEPAGE_FEATURED_VIDEO_KEY);
   if (fvRow?.value) {
     try {
       const fvParsed = JSON.parse(fvRow.value) as Record<string, unknown>;
       if (fvParsed.thumbnail_media_id === id) {
         fvParsed.thumbnail_media_id = null;
-        await env.DB.prepare(
-          `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
-           ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-        )
-          .bind(HOMEPAGE_FEATURED_VIDEO_KEY, JSON.stringify(fvParsed), new Date().toISOString())
-          .run();
+        affectedSections.push('featured_video');
+        statements.push(
+          prepareOptimisticSettingUpsert(
+            env.DB,
+            HOMEPAGE_FEATURED_VIDEO_KEY,
+            JSON.stringify(fvParsed),
+            now,
+            fvRow.updated_at,
+          ),
+        );
       }
     } catch {
       // Ignore malformed JSON
     }
   }
 
-  // Clear deleted media id from Homepage CMS image slots (setting removed: true so no stale image reappears)
-  const hpRaw = await readRawHomepageInput(env.DB);
+  // Homepage CMS image slots cleanup (with optimistic concurrency guard & removed: true)
+  const hpMeta = await readRawHomepageInputWithMeta(env.DB);
   let hpChanged = false;
   const stripSlot = (slot: HomepageImageSlotInput): HomepageImageSlotInput => {
     if (slot.media_id === id) {
@@ -2776,50 +3783,52 @@ export async function deleteMedia(
     return slot;
   };
   const nextHp: HomepageContentInput = {
-    ...hpRaw,
+    ...hpMeta.input,
     intro: {
-      ...hpRaw.intro,
-      primary_image: stripSlot(hpRaw.intro.primary_image),
-      background_image: stripSlot(hpRaw.intro.background_image),
+      ...hpMeta.input.intro,
+      primary_image: stripSlot(hpMeta.input.intro.primary_image),
+      background_image: stripSlot(hpMeta.input.intro.background_image),
     },
     vision: {
-      ...hpRaw.vision,
-      collage: hpRaw.vision.collage.map(stripSlot),
+      ...hpMeta.input.vision,
+      collage: hpMeta.input.vision.collage.map(stripSlot),
     },
     why_us: {
-      ...hpRaw.why_us,
-      collage: hpRaw.why_us.collage.map(stripSlot),
+      ...hpMeta.input.why_us,
+      collage: hpMeta.input.why_us.collage.map(stripSlot),
     },
     services: {
-      ...hpRaw.services,
-      items: hpRaw.services.items.map((item) => ({
+      ...hpMeta.input.services,
+      items: hpMeta.input.services.items.map((item) => ({
         ...item,
         image: stripSlot(item.image),
       })),
     },
   };
-  if (hpChanged) {
-    await env.DB.prepare(
-      `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
-       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-    )
-      .bind(HOMEPAGE_CONTENT_KEY, JSON.stringify(nextHp), new Date().toISOString())
-      .run();
+  if (hpChanged && hpMeta.updated_at !== null) {
+    affectedSections.push('homepage');
+    statements.push(
+      prepareOptimisticSettingUpsert(
+        env.DB,
+        HOMEPAGE_CONTENT_KEY,
+        JSON.stringify(nextHp),
+        now,
+        hpMeta.updated_at,
+      ),
+    );
   }
 
-  // Strip deleted media id from Services CMS tables & page settings (if migrated)
+  // Services CMS tables & page settings cleanup (if migrated)
   const hasServicesTable = await env.DB.prepare(
     "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'services' LIMIT 1",
   ).first<{name: string}>();
   if (hasServicesTable?.name) {
-    await env.DB.prepare(
-      'UPDATE service_categories SET cover_image_id = NULL WHERE cover_image_id = ?',
-    )
-      .bind(id)
-      .run();
-    await env.DB.prepare('UPDATE services SET main_image_id = NULL WHERE main_image_id = ?')
-      .bind(id)
-      .run();
+    statements.push(
+      env.DB.prepare(
+        'UPDATE service_categories SET cover_image_id = NULL WHERE cover_image_id = ?',
+      ).bind(id),
+      env.DB.prepare('UPDATE services SET main_image_id = NULL WHERE main_image_id = ?').bind(id),
+    );
     const srvRows = await env.DB.prepare(
       'SELECT id, gallery_json FROM services WHERE gallery_json LIKE ?',
     )
@@ -2829,36 +3838,93 @@ export async function deleteMedia(
       const filtered = parsePostGalleryEntries(row.gallery_json).filter(
         (entry) => entry.mediaId !== id,
       );
-      await env.DB.prepare('UPDATE services SET gallery_json = ? WHERE id = ?')
-        .bind(JSON.stringify(filtered), row.id)
-        .run();
+      statements.push(
+        env.DB.prepare('UPDATE services SET gallery_json = ? WHERE id = ?').bind(
+          JSON.stringify(filtered),
+          row.id,
+        ),
+      );
+    }
+    if (refs.services.length > 0 || refs.service_categories.length > 0) {
+      affectedSections.push('services');
     }
   }
-  const srvSettingsRow = await env.DB.prepare(
-    'SELECT value FROM settings WHERE key = ? LIMIT 1',
-  )
-    .bind('services_page_settings')
-    .first<{value: string}>();
+  const srvSettingsRow = await getSettingWithMeta(env.DB, 'services_page_settings');
   if (srvSettingsRow?.value) {
     try {
       const parsed = JSON.parse(srvSettingsRow.value) as Record<string, unknown>;
       if (parsed.hero_image_id === id) {
         parsed.hero_image_id = null;
-        await env.DB.prepare(
-          `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
-           ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-        )
-          .bind('services_page_settings', JSON.stringify(parsed), new Date().toISOString())
-          .run();
+        affectedSections.push('services_page_settings');
+        statements.push(
+          prepareOptimisticSettingUpsert(
+            env.DB,
+            'services_page_settings',
+            JSON.stringify(parsed),
+            now,
+            srvSettingsRow.updated_at,
+          ),
+        );
       }
     } catch {
       // Ignore malformed JSON
     }
   }
 
-  const delMediaRes = await env.DB.prepare('DELETE FROM media WHERE id = ?').bind(id).run();
-  assertD1Write(delMediaRes, `media.delete:${id}`);
+  // Delete media row + structured audit log inside the SAME atomic transaction
+  statements.push(env.DB.prepare('DELETE FROM media WHERE id = ?').bind(id));
+  const auditPayload: StructuredAuditDetails = {
+    summary:
+      affectedSections.length > 0
+        ? `Deleted "${existing.filename}" and detached from: ${affectedSections.join(', ')}`
+        : `Deleted "${existing.filename}" (no active references)`,
+    operation: 'delete',
+    entity: 'media',
+    ...(affectedSections.length > 0 ? {sections: affectedSections} : {}),
+    previous_media_ids: [id],
+    new_media_ids: [],
+    result: 'success',
+    timestamp: now,
+  };
+  statements.push(
+    buildAuditLogStatement(
+      env.DB,
+      administrator,
+      'media.delete',
+      'media',
+      id,
+      JSON.stringify(auditPayload),
+      now,
+    ),
+  );
 
+  try {
+    const batchResults = await env.DB.batch(statements);
+    batchResults.forEach((r, idx) => assertD1Write(r, `media.delete:${id}:${idx}`));
+  } catch (err) {
+    const isConflict = isConcurrencyConstraintError(err);
+    const errorMsg = isConflict
+      ? 'A section referencing this image was modified in another session. Deletion was rolled back; please retry.'
+      : err instanceof Error
+        ? err.message
+        : 'Media deletion failed and was rolled back.';
+    try {
+      await recordStructuredAuditLog(env.DB, administrator, 'media.delete', 'media', id, {
+        summary: `Failed to delete "${existing.filename}"`,
+        operation: 'delete',
+        entity: 'media',
+        sections: affectedSections,
+        previous_media_ids: [id],
+        result: isConflict ? 'conflict' : 'failed',
+        failure_reason: errorMsg,
+      });
+    } catch {
+      // Never mask original error
+    }
+    return {ok: false, status: isConflict ? 409 : 500, error: errorMsg};
+  }
+
+  // Only delete R2 binary AFTER the database transaction commits cleanly
   if (!existing.storage_key.startsWith('assets/')) {
     try {
       await env.MEDIA_BUCKET.delete(existing.storage_key);
@@ -2867,8 +3933,7 @@ export async function deleteMedia(
     }
   }
 
-  await recordAuditLog(env.DB, administrator, 'media.delete', 'media', id, existing.filename);
-  return {ok: true};
+  return {ok: true, removedReferences: refs};
 }
 
 export async function listAuditLogs(db: CmsD1Database, limit = 100): Promise<AuditLogRecord[]> {

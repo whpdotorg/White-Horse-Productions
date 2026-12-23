@@ -1,5 +1,6 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
+  AlertTriangle,
   ArrowDown,
   ArrowUp,
   ChevronDown,
@@ -9,12 +10,14 @@ import {
   Images,
   Play,
   Plus,
+  RefreshCw,
   RotateCcw,
   Save,
   Trash2,
   Video,
 } from 'lucide-react';
 import type {
+  HomepageAtomicSavePayload,
   HomepageContent,
   HomepageContentInput,
   HomepageFeaturedVideoSettings,
@@ -25,10 +28,9 @@ import type {
   PostRecord,
 } from '../../worker/types.ts';
 import {
-  DEFAULT_FEATURED_VIDEO_SETTINGS,
-  DEFAULT_HOMEPAGE_CONTENT,
   DEFAULT_HOMEPAGE_IMAGE_FALLBACKS,
   IMAGE_POSITION_OPTIONS,
+  getCollageFallback,
 } from '../data/homepageDefaults.ts';
 import {SERVICES_CATALOG} from '../data/services.ts';
 import {getYouTubeThumbnailUrl, parseEmbeddedMediaUrl} from '../utils/embeddedMedia.ts';
@@ -77,6 +79,19 @@ function slotToInput(slot: HomepageImageSlot) {
     alt_text: slot.alt_text,
     position: slot.position,
     removed: Boolean(slot.removed && !slot.media_id),
+    ...(slot.default_key ? {default_key: slot.default_key} : {}),
+  };
+}
+
+function toVideoPayload(video: HomepageFeaturedVideoSettings) {
+  return {
+    enabled: video.enabled,
+    video_url: video.video_url.trim(),
+    heading: video.heading,
+    description: video.description,
+    thumbnail_media_id: video.thumbnail_media?.id ?? video.thumbnail_media_id ?? null,
+    thumbnail_alt: video.thumbnail_alt,
+    show_play_button: video.show_play_button,
   };
 }
 
@@ -193,7 +208,13 @@ const ImageSlotControl: React.FC<ImageSlotControlProps> = ({
               style={{objectPosition: slot.position || 'center'}}
               className="h-full w-full object-cover"
             />
-            {slot.is_default && (
+            {slot.missing_media && (
+              <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded bg-rose-950/95 px-2 py-0.5 text-[10px] font-medium text-rose-200 ring-1 ring-rose-500/50">
+                <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                Missing media ({slot.media_id})
+              </span>
+            )}
+            {slot.is_default && !slot.missing_media && (
               <span className="absolute right-2 bottom-2 rounded bg-[#060911]/90 px-2 py-0.5 text-[10px] font-medium text-[#E7C65A] ring-1 ring-[#D4AF37]/30">
                 Default photo
               </span>
@@ -202,7 +223,13 @@ const ImageSlotControl: React.FC<ImageSlotControlProps> = ({
         ) : (
           <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 px-4 text-center text-xs text-[#6C7C96]">
             <ImageIcon className="h-5 w-5 text-[#33466c]" aria-hidden="true" />
-            <span>{slot.removed ? 'Image removed from this slot.' : 'No image selected.'}</span>
+            <span>
+              {slot.missing_media
+                ? `Missing Media Library asset (${slot.media_id}). Replace or remove it.`
+                : slot.removed
+                  ? 'Image removed from this slot.'
+                  : 'No image selected.'}
+            </span>
           </div>
         )}
       </div>
@@ -299,11 +326,45 @@ const ToggleSwitch: React.FC<ToggleSwitchProps> = ({checked, onChange, label}) =
 );
 
 export const HomepageEditor: React.FC<HomepageEditorProps> = ({onNotify, onDirtyChange}) => {
-  const [content, setContent] = useState<HomepageContent>(DEFAULT_HOMEPAGE_CONTENT);
+  const [content, setContentState] = useState<HomepageContent | null>(null);
   const [heroMedia, setHeroMedia] = useState<MediaRecord[]>([]);
-  const [video, setVideo] = useState<HomepageFeaturedVideoSettings>(DEFAULT_FEATURED_VIDEO_SETTINGS);
+  const [video, setVideoState] = useState<HomepageFeaturedVideoSettings | null>(null);
   const [publishedPosts, setPublishedPosts] = useState<PostRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+  const setContent = useCallback(
+    (updater: HomepageContent | null | ((prev: HomepageContent) => HomepageContent)) => {
+      setContentState((prev) => {
+        if (typeof updater === 'function') {
+          if (!prev) return prev;
+          return updater(prev);
+        }
+        return updater;
+      });
+    },
+    [],
+  );
+  const setVideo = useCallback(
+    (
+      updater:
+        | HomepageFeaturedVideoSettings
+        | null
+        | ((prev: HomepageFeaturedVideoSettings) => HomepageFeaturedVideoSettings),
+    ) => {
+      setVideoState((prev) => {
+        if (typeof updater === 'function') {
+          if (!prev) return prev;
+          return updater(prev);
+        }
+        return updater;
+      });
+    },
+    [],
+  );
+  const [loadingHomepage, setLoadingHomepage] = useState(true);
+  const [loadingPosts, setLoadingPosts] = useState(true);
+  const [homepageError, setHomepageError] = useState<string | null>(null);
+  const [postsError, setPostsError] = useState<string | null>(null);
+  const [homepageLoaded, setHomepageLoaded] = useState(false);
+  const [postsLoaded, setPostsLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [videoError, setVideoError] = useState<string | null>(null);
@@ -325,6 +386,17 @@ export const HomepageEditor: React.FC<HomepageEditorProps> = ({onNotify, onDirty
   const homepageUpdatedAtRef = useRef<string | null | undefined>(undefined);
   const heroUpdatedAtRef = useRef<string | null | undefined>(undefined);
   const videoUpdatedAtRef = useRef<string | null | undefined>(undefined);
+  const baselineHomepageRef = useRef<string | null>(null);
+  const baselineHeroIdsRef = useRef<string | null>(null);
+  const baselineVideoRef = useRef<string | null>(null);
+
+  const isMountedRef = useRef(true);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const markDirty = useCallback(
     (next: boolean) => {
@@ -333,6 +405,33 @@ export const HomepageEditor: React.FC<HomepageEditorProps> = ({onNotify, onDirty
     },
     [onDirtyChange],
   );
+
+  const syncDirtyFromBaselines = useCallback(
+    (
+      nextContent: HomepageContent | null,
+      nextHero: MediaRecord[],
+      nextVideo: HomepageFeaturedVideoSettings | null,
+    ) => {
+      if (
+        !nextContent ||
+        !nextVideo ||
+        baselineHomepageRef.current === null ||
+        baselineHeroIdsRef.current === null ||
+        baselineVideoRef.current === null
+      ) {
+        return;
+      }
+      const hpDirty = JSON.stringify(toHomepagePayload(nextContent)) !== baselineHomepageRef.current;
+      const heroDirty = JSON.stringify(nextHero.map((m) => m.id)) !== baselineHeroIdsRef.current;
+      const videoDirty = JSON.stringify(toVideoPayload(nextVideo)) !== baselineVideoRef.current;
+      markDirty(hpDirty || heroDirty || videoDirty);
+    },
+    [markDirty],
+  );
+
+  useEffect(() => {
+    syncDirtyFromBaselines(content, heroMedia, video);
+  }, [content, heroMedia, video, syncDirtyFromBaselines]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -344,52 +443,116 @@ export const HomepageEditor: React.FC<HomepageEditorProps> = ({onNotify, onDirty
     return () => window.removeEventListener('beforeunload', handler);
   }, [dirty]);
 
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    Promise.all([
-      adminApi.getHomepage(),
-      adminApi.listPosts({status: 'published', limit: 100}),
-    ])
-      .then(([hpRes, postsRes]) => {
-        if (!active) return;
-        setContent(hpRes.homepage);
-        setHeroMedia(hpRes.homepage.hero_media || []);
-        setVideo(hpRes.homepage.featured_video || DEFAULT_FEATURED_VIDEO_SETTINGS);
-        homepageUpdatedAtRef.current = hpRes.homepage.updated_at ?? null;
-        heroUpdatedAtRef.current = hpRes.homepage.hero_media_updated_at ?? null;
-        videoUpdatedAtRef.current = hpRes.homepage.featured_video?.updated_at ?? null;
-        setPublishedPosts(postsRes.posts || []);
-        markDirty(false);
-      })
-      .catch((err) => {
-        if (active) {
-          onNotify(err instanceof Error ? err.message : 'Unable to load homepage settings.', 'error');
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+  const loadHomepageData = useCallback(async () => {
+    setLoadingHomepage(true);
+    setHomepageError(null);
+    setHomepageLoaded(false);
+    homepageUpdatedAtRef.current = undefined;
+    heroUpdatedAtRef.current = undefined;
+    videoUpdatedAtRef.current = undefined;
+    try {
+      const hpRes = await adminApi.getHomepage();
+      if (!isMountedRef.current) return;
+      const hp = hpRes.homepage;
+      if (!hp || typeof hp !== 'object' || !hp.featured_video) {
+        throw new Error('Server returned an incomplete homepage response.');
+      }
+      const nextHero = Array.isArray(hp.hero_media) ? hp.hero_media : [];
+      const nextVideo = hp.featured_video;
+      setContent(hp);
+      setHeroMedia(nextHero);
+      setVideo(nextVideo);
+      homepageUpdatedAtRef.current = hp.updated_at ?? null;
+      heroUpdatedAtRef.current = hp.hero_media_updated_at ?? null;
+      videoUpdatedAtRef.current = nextVideo.updated_at ?? null;
+      baselineHomepageRef.current = JSON.stringify(toHomepagePayload(hp));
+      baselineHeroIdsRef.current = JSON.stringify(nextHero.map((m) => m.id));
+      baselineVideoRef.current = JSON.stringify(toVideoPayload(nextVideo));
+      setHomepageLoaded(true);
+      markDirty(false);
+    } catch (err) {
+      if (!isMountedRef.current) return;
+      const msg = err instanceof Error ? err.message : 'Unable to load homepage settings.';
+      setContent(null);
+      setHeroMedia([]);
+      setVideo(null);
+      baselineHomepageRef.current = null;
+      baselineHeroIdsRef.current = null;
+      baselineVideoRef.current = null;
+      setHomepageError(msg);
+      markDirty(false);
+      onNotify(msg, 'error');
+    } finally {
+      if (isMountedRef.current) setLoadingHomepage(false);
+    }
+  }, [markDirty, onNotify]);
 
+  const loadPostsData = useCallback(async () => {
+    setLoadingPosts(true);
+    setPostsError(null);
+    setPostsLoaded(false);
+    try {
+      const postsRes = await adminApi.listPosts({status: 'published', limit: 100});
+      if (!isMountedRef.current) return;
+      setPublishedPosts(Array.isArray(postsRes.posts) ? postsRes.posts : []);
+      setPostsLoaded(true);
+    } catch (err) {
+      if (!isMountedRef.current) return;
+      const msg =
+        err instanceof Error ? err.message : 'Unable to load published Works articles.';
+      setPublishedPosts([]);
+      setPostsError(msg);
+      onNotify(msg, 'error');
+    } finally {
+      if (isMountedRef.current) setLoadingPosts(false);
+    }
+  }, [onNotify]);
+
+  useEffect(() => {
+    void loadHomepageData();
+    void loadPostsData();
     return () => {
-      active = false;
       onDirtyChange?.(false);
     };
-  }, [markDirty, onDirtyChange, onNotify]);
+  }, [loadHomepageData, loadPostsData, onDirtyChange]);
+
+  const tokensReady =
+    homepageUpdatedAtRef.current !== undefined &&
+    heroUpdatedAtRef.current !== undefined &&
+    videoUpdatedAtRef.current !== undefined;
+  const isReady = Boolean(homepageLoaded && postsLoaded && content && video && tokensReady);
+
+  const dirtySections = useMemo(() => {
+    if (
+      !isReady ||
+      !content ||
+      !video ||
+      baselineHomepageRef.current === null ||
+      baselineHeroIdsRef.current === null ||
+      baselineVideoRef.current === null
+    ) {
+      return {homepage: false, hero_media: false, featured_video: false};
+    }
+    return {
+      homepage: JSON.stringify(toHomepagePayload(content)) !== baselineHomepageRef.current,
+      hero_media: JSON.stringify(heroMedia.map((m) => m.id)) !== baselineHeroIdsRef.current,
+      featured_video: JSON.stringify(toVideoPayload(video)) !== baselineVideoRef.current,
+    };
+  }, [isReady, content, heroMedia, video]);
 
   const parsedYouTube = useMemo(() => {
-    const trimmed = video.video_url.trim();
+    const trimmed = video?.video_url.trim() || '';
     if (!trimmed) return null;
     const parsed = parseEmbeddedMediaUrl(trimmed);
     return parsed && parsed.provider === 'youtube' ? parsed : null;
-  }, [video.video_url]);
+  }, [video?.video_url]);
 
-  const videoUrlInvalid = Boolean(video.video_url.trim() && !parsedYouTube);
+  const videoUrlInvalid = Boolean(video?.video_url.trim() && !parsedYouTube);
 
   useEffect(() => {
     setPreviewPlaying(false);
     setPreviewThumbStage('maxres');
-  }, [parsedYouTube?.external_id, video.thumbnail_url]);
+  }, [parsedYouTube?.external_id, video?.thumbnail_url]);
 
   const togglePanel = (id: PanelId) => {
     setOpenPanels((prev) => ({...prev, [id]: !prev[id]}));
@@ -412,87 +575,77 @@ export const HomepageEditor: React.FC<HomepageEditorProps> = ({onNotify, onDirty
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (savingRef.current) return;
-    setVideoError(null);
-
-    if (video.video_url.trim() && !parsedYouTube) {
-      const msg =
-        'Enter a valid YouTube link (youtube.com/watch?v=..., youtu.be/..., or youtube.com/shorts/...).';
-      setVideoError(msg);
-      setOpenPanels((prev) => ({...prev, video: true}));
-      onNotify(msg, 'error');
+    if (!isReady || !content || !video || !tokensReady) {
+      onNotify(
+        'Homepage data is not fully loaded yet. Reload the editor before saving.',
+        'error',
+      );
       return;
     }
 
-    if (video.enabled && !video.video_url.trim()) {
-      const msg = 'Add a valid YouTube URL before enabling the featured video section.';
-      setVideoError(msg);
-      setOpenPanels((prev) => ({...prev, video: true}));
-      onNotify(msg, 'error');
+    const payload: HomepageAtomicSavePayload = {};
+    if (dirtySections.homepage) {
+      payload.homepage = toHomepagePayload(content);
+      payload.expected_updated_at = homepageUpdatedAtRef.current;
+    }
+    if (dirtySections.hero_media) {
+      payload.hero_media_ids = heroMedia.map((m) => m.id);
+      payload.expected_hero_media_updated_at = heroUpdatedAtRef.current;
+    }
+    if (dirtySections.featured_video) {
+      setVideoError(null);
+      if (video.video_url.trim() && !parsedYouTube) {
+        const msg =
+          'Enter a valid YouTube link (youtube.com/watch?v=..., youtu.be/..., or youtube.com/shorts/...).';
+        setVideoError(msg);
+        setOpenPanels((prev) => ({...prev, video: true}));
+        onNotify(msg, 'error');
+        return;
+      }
+      if (video.enabled && !video.video_url.trim()) {
+        const msg = 'Add a valid YouTube URL before enabling the featured video section.';
+        setVideoError(msg);
+        setOpenPanels((prev) => ({...prev, video: true}));
+        onNotify(msg, 'error');
+        return;
+      }
+      payload.featured_video = toVideoPayload(video);
+      payload.expected_featured_video_updated_at = videoUpdatedAtRef.current;
+    }
+
+    if (!payload.homepage && !payload.hero_media_ids && !payload.featured_video) {
+      onNotify('No homepage changes to save.', 'success');
       return;
     }
 
     savingRef.current = true;
     setSaving(true);
-    const savedLabels: string[] = [];
-    const failedLabels: string[] = [];
-    let firstError = '';
-
     try {
-      try {
-        const hpRes = await adminApi.updateHomepage({
-          ...toHomepagePayload(content),
-          expected_updated_at: homepageUpdatedAtRef.current,
-        });
-        setContent(hpRes.homepage);
-        homepageUpdatedAtRef.current = hpRes.homepage.updated_at ?? null;
-        savedLabels.push('Homepage sections');
-      } catch (err) {
-        failedLabels.push('Homepage sections');
-        firstError = firstError || (err instanceof Error ? err.message : 'Homepage save failed.');
-      }
-
-      try {
-        const heroRes = await adminApi.updateHeroMedia(
-          heroMedia.map((m) => m.id),
-          heroUpdatedAtRef.current,
-        );
-        setHeroMedia(heroRes.media);
-        heroUpdatedAtRef.current = heroRes.updated_at ?? null;
-        savedLabels.push('Hero carousel');
-      } catch (err) {
-        failedLabels.push('Hero carousel');
-        firstError = firstError || (err instanceof Error ? err.message : 'Hero carousel save failed.');
-      }
-
-      try {
-        const videoRes = await adminApi.updateFeaturedVideo({
-          enabled: video.enabled,
-          video_url: video.video_url.trim(),
-          heading: video.heading,
-          description: video.description,
-          thumbnail_media_id: video.thumbnail_media?.id ?? video.thumbnail_media_id ?? null,
-          thumbnail_alt: video.thumbnail_alt,
-          show_play_button: video.show_play_button,
-          expected_updated_at: videoUpdatedAtRef.current,
-        });
-        setVideo(videoRes.video);
-        videoUpdatedAtRef.current = videoRes.video.updated_at ?? null;
-        savedLabels.push('Featured video');
-      } catch (err) {
-        failedLabels.push('Featured video');
-        firstError = firstError || (err instanceof Error ? err.message : 'Featured video save failed.');
-      }
-
-      if (failedLabels.length === 0) {
-        markDirty(false);
-        onNotify('Homepage saved and published.', 'success');
-      } else {
-        const summary =
-          savedLabels.length > 0
-            ? `Saved ${savedLabels.join(', ')}, but failed to save ${failedLabels.join(', ')}: ${firstError}`
-            : `Failed to save homepage changes: ${firstError}`;
-        onNotify(summary, 'error');
-      }
+      const res = await adminApi.saveHomepageBatch(payload);
+      const fresh = res.homepage;
+      const freshHero = Array.isArray(fresh.hero_media) ? fresh.hero_media : [];
+      const freshVideo = fresh.featured_video;
+      setContent(fresh);
+      setHeroMedia(freshHero);
+      setVideo(freshVideo);
+      homepageUpdatedAtRef.current = fresh.updated_at ?? null;
+      heroUpdatedAtRef.current = fresh.hero_media_updated_at ?? null;
+      videoUpdatedAtRef.current = freshVideo.updated_at ?? null;
+      baselineHomepageRef.current = JSON.stringify(toHomepagePayload(fresh));
+      baselineHeroIdsRef.current = JSON.stringify(freshHero.map((m) => m.id));
+      baselineVideoRef.current = JSON.stringify(toVideoPayload(freshVideo));
+      markDirty(false);
+      onNotify(
+        res.savedSections.length > 0
+          ? `Homepage saved and published (${res.savedSections.join(', ')}).`
+          : 'Homepage saved and published.',
+        'success',
+      );
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Failed to save homepage changes.',
+        'error',
+      );
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -500,7 +653,7 @@ export const HomepageEditor: React.FC<HomepageEditorProps> = ({onNotify, onDirty
   };
 
   const applySingleMediaSelection = (media: MediaRecord) => {
-    if (!pickerTarget) return;
+    if (!pickerTarget || !isReady) return;
     if (pickerTarget.kind === 'video-thumb') {
       setVideo((prev) => ({
         ...prev,
@@ -522,6 +675,7 @@ export const HomepageEditor: React.FC<HomepageEditorProps> = ({onNotify, onDirty
             alt_text: prev.intro.primary_image.alt_text || media.alt_text || media.filename,
             removed: false,
             is_default: false,
+            missing_media: false,
           },
         },
       }));
@@ -538,6 +692,7 @@ export const HomepageEditor: React.FC<HomepageEditorProps> = ({onNotify, onDirty
             alt_text: prev.intro.background_image.alt_text || media.alt_text || media.filename,
             removed: false,
             is_default: false,
+            missing_media: false,
           },
         },
       }));
@@ -557,6 +712,7 @@ export const HomepageEditor: React.FC<HomepageEditorProps> = ({onNotify, onDirty
                   alt_text: slot.alt_text || media.alt_text || media.filename,
                   removed: false,
                   is_default: false,
+                  missing_media: false,
                 }
               : slot,
           ),
@@ -578,6 +734,7 @@ export const HomepageEditor: React.FC<HomepageEditorProps> = ({onNotify, onDirty
                   alt_text: slot.alt_text || media.alt_text || media.filename,
                   removed: false,
                   is_default: false,
+                  missing_media: false,
                 }
               : slot,
           ),
@@ -601,6 +758,7 @@ export const HomepageEditor: React.FC<HomepageEditorProps> = ({onNotify, onDirty
                     alt_text: item.image.alt_text || media.alt_text || item.title,
                     removed: false,
                     is_default: false,
+                    missing_media: false,
                   },
                 }
               : item,
@@ -623,9 +781,10 @@ export const HomepageEditor: React.FC<HomepageEditorProps> = ({onNotify, onDirty
   };
 
   const remainingServices = useMemo(() => {
+    if (!content) return [];
     const used = new Set(content.services.items.map((i) => i.slug));
     return SERVICES_CATALOG.filter((s) => !used.has(s.slug));
-  }, [content.services.items]);
+  }, [content]);
 
   const addServiceToHomepage = (slug: string) => {
     const srv = SERVICES_CATALOG.find((s) => s.slug === slug);
@@ -663,15 +822,15 @@ export const HomepageEditor: React.FC<HomepageEditorProps> = ({onNotify, onDirty
     [publishedPosts],
   );
 
-  const selectedWorksPosts = useMemo(
-    () =>
-      content.featured_works.post_ids
-        .map((id) => publishedPostMap.get(id) ?? content.featured_works.posts.find((p) => p.id === id))
-        .filter((p): p is PostRecord => Boolean(p)),
-    [content.featured_works.post_ids, content.featured_works.posts, publishedPostMap],
-  );
+  const selectedWorksPosts = useMemo(() => {
+    if (!content) return [];
+    return content.featured_works.post_ids
+      .map((id) => publishedPostMap.get(id) ?? content.featured_works.posts.find((p) => p.id === id))
+      .filter((p): p is PostRecord => Boolean(p));
+  }, [content, publishedPostMap]);
 
   const availableWorksPosts = useMemo(() => {
+    if (!content) return [];
     const chosen = new Set(content.featured_works.post_ids);
     const q = workSearch.trim().toLowerCase();
     return publishedPosts.filter((p) => {
@@ -683,13 +842,91 @@ export const HomepageEditor: React.FC<HomepageEditorProps> = ({onNotify, onDirty
         p.categories.some((c) => c.name.toLowerCase().includes(q))
       );
     });
-  }, [publishedPosts, content.featured_works.post_ids, workSearch]);
+  }, [publishedPosts, content, workSearch]);
 
-  if (loading) {
+  const canSave = isReady && tokensReady && !saving && dirty;
+  const dirtySectionLabels = [
+    dirtySections.homepage ? 'Homepage Content' : null,
+    dirtySections.hero_media ? 'Hero Carousel' : null,
+    dirtySections.featured_video ? 'Featured Video' : null,
+  ].filter((v): v is string => Boolean(v));
+
+  if (loadingHomepage || loadingPosts) {
     return (
       <div className="space-y-4">
         <div className="h-12 w-72 animate-pulse rounded-lg bg-[#0b1120]" />
         <div className="h-64 animate-pulse rounded-2xl border border-[#1b2844] bg-[#0b1120]" />
+        <p className="text-xs text-[#8fa0b8]">
+          Loading persisted homepage settings and published Works...
+        </p>
+      </div>
+    );
+  }
+
+  if (homepageError || postsError || !isReady || !content || !video) {
+    return (
+      <div className="rounded-2xl border border-rose-500/40 bg-[#0b1120] p-6 sm:p-8">
+        <div className="flex items-start gap-3">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-400" aria-hidden="true" />
+          <div className="min-w-0 space-y-3">
+            <div>
+              <h1 className="font-display text-2xl font-semibold text-[#F4F6FA]">
+                Unable to load Homepage Editor
+              </h1>
+              <p className="mt-1 text-xs leading-relaxed text-[#CBD5E1]">
+                Editing and saving are disabled until all persisted homepage data and concurrency
+                tokens load cleanly. No default content has been substituted.
+              </p>
+            </div>
+            {homepageError && (
+              <div className="rounded-lg border border-rose-500/30 bg-rose-950/30 px-4 py-3 text-xs text-rose-200">
+                <strong className="font-semibold text-rose-100">Homepage data:</strong>{' '}
+                {homepageError}
+              </div>
+            )}
+            {postsError && (
+              <div className="rounded-lg border border-rose-500/30 bg-rose-950/30 px-4 py-3 text-xs text-rose-200">
+                <strong className="font-semibold text-rose-100">Published Works:</strong>{' '}
+                {postsError}
+              </div>
+            )}
+            <div className="flex flex-wrap items-center gap-2.5 pt-1">
+              {homepageError && (
+                <button
+                  type="button"
+                  onClick={() => void loadHomepageData()}
+                  className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#D4AF37] px-4 text-xs font-semibold text-[#060911] hover:bg-[#E7C65A]"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  Retry Homepage
+                </button>
+              )}
+              {postsError && (
+                <button
+                  type="button"
+                  onClick={() => void loadPostsData()}
+                  className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#D4AF37]/50 bg-[#060911] px-4 text-xs font-semibold text-[#E7C65A] hover:bg-[#D4AF37]/15"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  Retry Works
+                </button>
+              )}
+              {!homepageError && !postsError && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void loadHomepageData();
+                    void loadPostsData();
+                  }}
+                  className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#D4AF37] px-4 text-xs font-semibold text-[#060911] hover:bg-[#E7C65A]"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  Reload Editor
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
       </div>
     );
   }
@@ -772,8 +1009,8 @@ export const HomepageEditor: React.FC<HomepageEditorProps> = ({onNotify, onDirty
           </a>
           <button
             type="submit"
-            disabled={saving}
-            className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#D4AF37] px-5 text-xs font-semibold text-[#060911] transition-colors hover:bg-[#E7C65A] disabled:opacity-60"
+            disabled={!canSave}
+            className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#D4AF37] px-5 text-xs font-semibold text-[#060911] transition-colors hover:bg-[#E7C65A] disabled:opacity-50"
           >
             <Save className="h-3.5 w-3.5" aria-hidden="true" />
             {saving ? 'Saving...' : dirty ? 'Save Changes' : 'Saved'}
@@ -1463,6 +1700,7 @@ export const HomepageEditor: React.FC<HomepageEditorProps> = ({onNotify, onDirty
                           url: null,
                           removed: true,
                           is_default: false,
+                          missing_media: false,
                         },
                       },
                     }));
@@ -1476,12 +1714,14 @@ export const HomepageEditor: React.FC<HomepageEditorProps> = ({onNotify, onDirty
                         ...prev.intro,
                         primary_image: {
                           media_id: null,
+                          default_key: fb.key,
                           media: null,
                           url: fb.url,
                           alt_text: fb.alt_text,
                           position: fb.position,
                           removed: false,
                           is_default: true,
+                          missing_media: false,
                         },
                       },
                     }));
@@ -1528,6 +1768,7 @@ export const HomepageEditor: React.FC<HomepageEditorProps> = ({onNotify, onDirty
                           url: null,
                           removed: true,
                           is_default: false,
+                          missing_media: false,
                         },
                       },
                     }));
@@ -1541,12 +1782,14 @@ export const HomepageEditor: React.FC<HomepageEditorProps> = ({onNotify, onDirty
                         ...prev.intro,
                         background_image: {
                           media_id: null,
+                          default_key: fb.key,
                           media: null,
                           url: fb.url,
                           alt_text: fb.alt_text,
                           position: fb.position,
                           removed: false,
                           is_default: true,
+                          missing_media: false,
                         },
                       },
                     }));
@@ -1647,10 +1890,10 @@ export const HomepageEditor: React.FC<HomepageEditorProps> = ({onNotify, onDirty
 
             <div className="grid gap-4 md:grid-cols-3">
               {content.vision.collage.map((slot, idx) => {
-                const fb = DEFAULT_HOMEPAGE_IMAGE_FALLBACKS.vision_collage[idx];
+                const fb = getCollageFallback('vision', slot, idx);
                 return (
                   <ImageSlotControl
-                    key={`vision-slot-${idx}`}
+                    key={`vision-slot-${slot.default_key ?? idx}-${idx}`}
                     label={VISION_SLOT_LABELS[idx] || `Collage Photo ${idx + 1}`}
                     slot={slot}
                     aspectClass={idx === 1 ? 'aspect-square' : 'aspect-[4/3]'}
@@ -1705,7 +1948,15 @@ export const HomepageEditor: React.FC<HomepageEditorProps> = ({onNotify, onDirty
                           ...prev.vision,
                           collage: prev.vision.collage.map((s, i) =>
                             i === idx
-                              ? {...s, media_id: null, media: null, url: null, removed: true, is_default: false}
+                              ? {
+                                  ...s,
+                                  media_id: null,
+                                  media: null,
+                                  url: null,
+                                  removed: true,
+                                  is_default: false,
+                                  missing_media: false,
+                                }
                               : s,
                           ),
                         },
@@ -1723,12 +1974,14 @@ export const HomepageEditor: React.FC<HomepageEditorProps> = ({onNotify, onDirty
                                   i === idx
                                     ? {
                                         media_id: null,
+                                        default_key: fb.key,
                                         media: null,
                                         url: fb.url,
                                         alt_text: fb.alt_text,
                                         position: fb.position,
                                         removed: false,
                                         is_default: true,
+                                        missing_media: false,
                                       }
                                     : s,
                                 ),
@@ -1958,10 +2211,10 @@ export const HomepageEditor: React.FC<HomepageEditorProps> = ({onNotify, onDirty
 
             <div className="grid gap-4 md:grid-cols-3">
               {content.why_us.collage.map((slot, idx) => {
-                const fb = DEFAULT_HOMEPAGE_IMAGE_FALLBACKS.why_us_collage[idx];
+                const fb = getCollageFallback('why_us', slot, idx);
                 return (
                   <ImageSlotControl
-                    key={`why-us-slot-${idx}`}
+                    key={`why-us-slot-${slot.default_key ?? idx}-${idx}`}
                     label={WHY_US_SLOT_LABELS[idx] || `Orbit Photo ${idx + 1}`}
                     slot={slot}
                     aspectClass={idx === 1 ? 'aspect-square' : 'aspect-[16/10]'}
@@ -2016,7 +2269,15 @@ export const HomepageEditor: React.FC<HomepageEditorProps> = ({onNotify, onDirty
                           ...prev.why_us,
                           collage: prev.why_us.collage.map((s, i) =>
                             i === idx
-                              ? {...s, media_id: null, media: null, url: null, removed: true, is_default: false}
+                              ? {
+                                  ...s,
+                                  media_id: null,
+                                  media: null,
+                                  url: null,
+                                  removed: true,
+                                  is_default: false,
+                                  missing_media: false,
+                                }
                               : s,
                           ),
                         },
@@ -2034,12 +2295,14 @@ export const HomepageEditor: React.FC<HomepageEditorProps> = ({onNotify, onDirty
                                   i === idx
                                     ? {
                                         media_id: null,
+                                        default_key: fb.key,
                                         media: null,
                                         url: fb.url,
                                         alt_text: fb.alt_text,
                                         position: fb.position,
                                         removed: false,
                                         is_default: true,
+                                        missing_media: false,
                                       }
                                     : s,
                                 ),
@@ -2266,6 +2529,7 @@ export const HomepageEditor: React.FC<HomepageEditorProps> = ({onNotify, onDirty
                                         url: null,
                                         removed: true,
                                         is_default: false,
+                                        missing_media: false,
                                       },
                                     }
                                   : s,
@@ -2293,6 +2557,7 @@ export const HomepageEditor: React.FC<HomepageEditorProps> = ({onNotify, onDirty
                                               position: 'center',
                                               removed: false,
                                               is_default: true,
+                                              missing_media: false,
                                             },
                                           }
                                         : s,
@@ -2704,7 +2969,9 @@ export const HomepageEditor: React.FC<HomepageEditorProps> = ({onNotify, onDirty
       {/* Bottom Save Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#1b2844] bg-[#0b1120] px-5 py-4">
         <p className="text-xs text-[#A3B1C6]">
-          {dirty ? 'You have unsaved homepage edits.' : 'All homepage changes are saved.'}
+          {dirty
+            ? `Unsaved edits: ${dirtySectionLabels.join(', ')}.`
+            : 'All homepage changes are saved.'}
         </p>
         <div className="flex items-center gap-2.5">
           <a
@@ -2717,8 +2984,8 @@ export const HomepageEditor: React.FC<HomepageEditorProps> = ({onNotify, onDirty
           </a>
           <button
             type="submit"
-            disabled={saving}
-            className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#D4AF37] px-5 text-xs font-semibold text-[#060911] transition-colors hover:bg-[#E7C65A] disabled:opacity-60"
+            disabled={!canSave}
+            className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#D4AF37] px-5 text-xs font-semibold text-[#060911] transition-colors hover:bg-[#E7C65A] disabled:opacity-50"
           >
             <Save className="h-3.5 w-3.5" aria-hidden="true" />
             {saving ? 'Saving...' : 'Save Changes'}

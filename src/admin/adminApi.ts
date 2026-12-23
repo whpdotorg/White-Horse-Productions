@@ -7,11 +7,13 @@ import type {
   EmbeddedMediaItem,
   FeaturedWorksSlideInput,
   FeaturedWorksSlideItem,
+  HomepageAtomicSavePayload,
   HomepageContent,
   HomepageContentInput,
   HomepageFeaturedVideoInput,
   HomepageFeaturedVideoSettings,
   MediaRecord,
+  MediaReferencesReport,
   PostGalleryInputItem,
   PostRecord,
   PostStatus,
@@ -279,10 +281,19 @@ export const adminApi = {
     });
   },
 
+  getMediaReferences(id: string) {
+    return adminFetch<{references: MediaReferencesReport}>(
+      `/api/admin/media/${encodeURIComponent(id)}/references`,
+    );
+  },
+
   deleteMedia(id: string) {
-    return adminFetch<{deleted: boolean}>(`/api/admin/media/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-    });
+    return adminFetch<{deleted: boolean; removedReferences?: MediaReferencesReport}>(
+      `/api/admin/media/${encodeURIComponent(id)}`,
+      {
+        method: 'DELETE',
+      },
+    );
   },
 
   getHeroMedia() {
@@ -333,6 +344,13 @@ export const adminApi = {
 
   updateHomepage(payload: Partial<HomepageContentInput> & {expected_updated_at?: string | null}) {
     return adminFetch<{homepage: HomepageContent}>('/api/admin/homepage', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  saveHomepageBatch(payload: HomepageAtomicSavePayload) {
+    return adminFetch<{homepage: HomepageContent; savedSections: string[]}>('/api/admin/homepage', {
       method: 'PUT',
       body: JSON.stringify(payload),
     });

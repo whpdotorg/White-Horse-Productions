@@ -1,17 +1,19 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
+  AlertTriangle,
   Check,
   ChevronLeft,
   ChevronRight,
   GripVertical,
   ImagePlus,
+  RefreshCw,
   Search,
   Sparkles,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
-import type {MediaRecord} from '../../worker/types.ts';
+import type {MediaRecord, MediaReferencesReport} from '../../worker/types.ts';
 import {adminApi} from './adminApi.ts';
 
 interface MediaLibraryViewProps {
@@ -50,8 +52,15 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
   const [editCaption, setEditCaption] = useState('');
   const [savingMeta, setSavingMeta] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<MediaRecord | null>(null);
+  const [deleteRefs, setDeleteRefs] = useState<MediaReferencesReport | null>(null);
+  const [refsLoading, setRefsLoading] = useState(false);
+  const [refsError, setRefsError] = useState<string | null>(null);
+  const [confirmRefsChecked, setConfirmRefsChecked] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [heroMedia, setHeroMedia] = useState<MediaRecord[]>([]);
   const [heroLoading, setHeroLoading] = useState(false);
+  const [heroLoaded, setHeroLoaded] = useState(false);
+  const [heroError, setHeroError] = useState<string | null>(null);
   const [heroSaving, setHeroSaving] = useState(false);
   const [draggingHeroId, setDraggingHeroId] = useState<string | null>(null);
   const [dragOverHeroId, setDragOverHeroId] = useState<string | null>(null);
@@ -78,22 +87,33 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
   const loadHeroMedia = useCallback(async () => {
     if (pickerMode) return;
     setHeroLoading(true);
+    setHeroError(null);
+    setHeroLoaded(false);
+    heroUpdatedAtRef.current = undefined;
     try {
       const res = await adminApi.getHeroMedia();
       setHeroMedia(Array.isArray(res.media) ? res.media : []);
       heroUpdatedAtRef.current = res.updated_at ?? null;
+      setHeroLoaded(true);
     } catch (err) {
-      onNotify?.(
-        err instanceof Error ? err.message : 'Unable to load homepage hero selection.',
-        'error',
-      );
+      const msg =
+        err instanceof Error ? err.message : 'Unable to load homepage hero selection.';
+      setHeroMedia([]);
+      setHeroError(msg);
+      onNotify?.(msg, 'error');
     } finally {
       setHeroLoading(false);
     }
   }, [pickerMode, onNotify]);
 
+  const heroReady = !pickerMode && heroLoaded && heroUpdatedAtRef.current !== undefined && !heroError;
+
   const persistHeroOrder = useCallback(
     async (next: MediaRecord[], successMessage?: string) => {
+      if (!heroReady || heroUpdatedAtRef.current === undefined) {
+        onNotify?.('Hero carousel has not finished loading. Retry before saving.', 'error');
+        return;
+      }
       const previous = heroMedia;
       setHeroMedia(next);
       setHeroSaving(true);
@@ -115,11 +135,11 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
         setHeroSaving(false);
       }
     },
-    [heroMedia, onNotify],
+    [heroMedia, heroReady, onNotify],
   );
 
   const handleToggleHero = async (item: MediaRecord) => {
-    if (heroSaving) return;
+    if (heroSaving || !heroReady) return;
     const isFeatured = heroOrderMap.has(item.id);
     if (isFeatured) {
       const next = heroMedia.filter((m) => m.id !== item.id);
@@ -135,7 +155,7 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
   };
 
   const handleMoveHero = async (index: number, direction: -1 | 1) => {
-    if (heroSaving) return;
+    if (heroSaving || !heroReady) return;
     const targetIndex = index + direction;
     if (targetIndex < 0 || targetIndex >= heroMedia.length) return;
     const next = [...heroMedia];
@@ -148,7 +168,7 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
     const sourceId = draggingHeroId;
     setDraggingHeroId(null);
     setDragOverHeroId(null);
-    if (!sourceId || sourceId === targetId || heroSaving) return;
+    if (!sourceId || sourceId === targetId || heroSaving || !heroReady) return;
     const fromIndex = heroMedia.findIndex((m) => m.id === sourceId);
     const toIndex = heroMedia.findIndex((m) => m.id === targetId);
     if (fromIndex === -1 || toIndex === -1) return;
@@ -249,18 +269,53 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
     }
   };
 
-  const handleConfirmDelete = async () => {
-    if (!confirmDelete) return;
-    const target = confirmDelete;
+  const openDeleteModal = useCallback(async (item: MediaRecord) => {
+    setConfirmDelete(item);
+    setDeleteRefs(null);
+    setRefsError(null);
+    setConfirmRefsChecked(false);
+    setRefsLoading(true);
+    try {
+      const report = await adminApi.getMediaReferences(item.id);
+      setDeleteRefs(report.references);
+    } catch (err) {
+      setRefsError(
+        err instanceof Error ? err.message : 'Unable to check where this image is used.',
+      );
+    } finally {
+      setRefsLoading(false);
+    }
+  }, []);
+
+  const closeDeleteModal = () => {
+    if (deleting) return;
     setConfirmDelete(null);
+    setDeleteRefs(null);
+    setRefsError(null);
+    setConfirmRefsChecked(false);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!confirmDelete || deleting) return;
+    if (refsLoading || refsError || !deleteRefs) return;
+    if (deleteRefs.total_references > 0 && !confirmRefsChecked) return;
+    const target = confirmDelete;
+    setDeleting(true);
     try {
       await adminApi.deleteMedia(target.id);
       setItems((prev) => prev.filter((m) => m.id !== target.id));
       setHeroMedia((prev) => prev.filter((m) => m.id !== target.id));
       if (selected?.id === target.id) setSelected(null);
+      setConfirmDelete(null);
+      setDeleteRefs(null);
+      setRefsError(null);
+      setConfirmRefsChecked(false);
+      await loadHeroMedia();
       onNotify?.(`Deleted "${target.filename}".`, 'success');
     } catch (err) {
       onNotify?.(err instanceof Error ? err.message : 'Unable to delete media.', 'error');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -397,6 +452,23 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
                   className="aspect-[16/10] animate-pulse rounded-lg border border-[#1b2844] bg-[#060911]"
                 />
               ))}
+            </div>
+          ) : heroError ? (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-500/40 bg-rose-950/25 px-4 py-3 text-xs text-rose-200">
+              <div className="flex items-start gap-2">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" aria-hidden="true" />
+                <span>
+                  Hero carousel controls are disabled until persisted state loads: {heroError}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => void loadHeroMedia()}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-rose-400/40 bg-[#060911] px-3 text-xs font-medium text-rose-100 hover:bg-rose-950/50"
+              >
+                <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                Retry
+              </button>
             </div>
           ) : heroMedia.length === 0 ? (
             <div className="mt-4 rounded-lg border border-dashed border-[#1d2b48] bg-[#060911]/60 px-4 py-5 text-center text-xs text-[#A3B1C6]">
@@ -654,7 +726,7 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
               return (
                 <button
                   type="button"
-                  disabled={heroSaving}
+                  disabled={heroSaving || !heroReady}
                   onClick={() => handleToggleHero(selected)}
                   className={`mt-4 flex min-h-[40px] w-full items-center justify-center gap-2 rounded-lg border px-4 text-xs font-semibold transition-colors disabled:opacity-50 ${
                     isFeatured
@@ -705,7 +777,7 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
                 {!pickerMode && (
                   <button
                     type="button"
-                    onClick={() => setConfirmDelete(selected)}
+                    onClick={() => void openDeleteModal(selected)}
                     className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-rose-500/40 px-3 text-xs font-medium text-rose-300 hover:bg-rose-950/50"
                   >
                     <Trash2 className="h-3.5 w-3.5" /> Delete
@@ -717,31 +789,124 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
         )}
       </div>
 
-      {/* Confirmation Modal */}
+      {/* Reference-Aware Confirmation Modal */}
       {confirmDelete && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-xl border border-[#1b2844] bg-[#0b1120] p-6">
+          <div className="w-full max-w-lg rounded-xl border border-[#1b2844] bg-[#0b1120] p-6">
             <h3 className="font-display text-2xl font-semibold text-[#F4F6FA]">
               Delete Media Asset?
             </h3>
             <p className="mt-2 text-xs leading-relaxed text-[#A3B1C6]">
-              This will permanently remove <strong className="text-[#F4F6FA]">{confirmDelete.filename}</strong>{' '}
-              from Cloudflare R2 storage and detach it from any featured or gallery slots.
+              This will permanently remove{' '}
+              <strong className="text-[#F4F6FA]">{confirmDelete.filename}</strong> from Cloudflare R2
+              storage and detach any references atomically.
             </p>
+
+            <div className="mt-4">
+              {refsLoading ? (
+                <div className="rounded-lg border border-[#1d2b48] bg-[#060911] px-4 py-3 text-xs text-[#A3B1C6]">
+                  Checking where this image is currently used...
+                </div>
+              ) : refsError ? (
+                <div className="space-y-2 rounded-lg border border-rose-500/40 bg-rose-950/25 px-4 py-3 text-xs text-rose-200">
+                  <p>Cannot verify active references: {refsError}</p>
+                  <button
+                    type="button"
+                    onClick={() => void openDeleteModal(confirmDelete)}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-rose-400/40 bg-[#060911] px-3 text-xs font-medium text-rose-100 hover:bg-rose-950/50"
+                  >
+                    <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                    Retry Check
+                  </button>
+                </div>
+              ) : deleteRefs && deleteRefs.total_references > 0 ? (
+                <div className="space-y-3 rounded-lg border border-amber-500/40 bg-amber-950/20 p-4 text-xs">
+                  <div className="flex items-start gap-2 text-amber-200">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
+                    <p className="font-medium">
+                      This image is currently referenced in {deleteRefs.total_references}{' '}
+                      place{deleteRefs.total_references === 1 ? '' : 's'}. Deleting it will remove
+                      those references immediately.
+                    </p>
+                  </div>
+                  <ul className="max-h-40 space-y-1.5 overflow-y-auto pl-6 text-[11px] text-[#CBD5E1] list-disc">
+                    {deleteRefs.homepage.map((slot) => (
+                      <li key={`hp-${slot}`}>Homepage: {slot}</li>
+                    ))}
+                    {deleteRefs.hero_media.referenced && (
+                      <li>
+                        Hero Carousel (position
+                        {deleteRefs.hero_media.positions.length === 1 ? '' : 's'}{' '}
+                        {deleteRefs.hero_media.positions.map((p) => `#${p + 1}`).join(', ')})
+                      </li>
+                    )}
+                    {deleteRefs.featured_video && <li>Homepage Featured Video thumbnail</li>}
+                    {deleteRefs.featured_works.referenced && (
+                      <li>
+                        Featured Works slideshow (
+                        {deleteRefs.featured_works.slides
+                          .map((s) => `#${s.position + 1}${s.title ? ` ${s.title}` : ''}`)
+                          .join(', ')}
+                        )
+                      </li>
+                    )}
+                    {deleteRefs.posts.map((post) => (
+                      <li key={`post-${post.id}`}>
+                        Work "{post.title}" ({post.fields.join(', ')})
+                      </li>
+                    ))}
+                    {deleteRefs.services.map((srv) => (
+                      <li key={`srv-${srv.id}`}>
+                        Service "{srv.title}" ({srv.fields.join(', ')})
+                      </li>
+                    ))}
+                    {deleteRefs.service_categories.map((cat) => (
+                      <li key={`cat-${cat.id}`}>Service Category "{cat.name}"</li>
+                    ))}
+                    {deleteRefs.services_page_settings && <li>Services Page Settings</li>}
+                  </ul>
+                  <label className="flex cursor-pointer items-start gap-2.5 border-t border-amber-500/25 pt-3 text-[11px] text-amber-100">
+                    <input
+                      type="checkbox"
+                      checked={confirmRefsChecked}
+                      onChange={(e) => setConfirmRefsChecked(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 rounded border-amber-500/50 bg-[#060911] accent-rose-600"
+                    />
+                    <span>
+                      I understand this asset is in use and want to remove all listed references
+                      and delete the file permanently.
+                    </span>
+                  </label>
+                </div>
+              ) : (
+                <div className="rounded-lg border border-emerald-500/30 bg-emerald-950/20 px-4 py-3 text-xs text-emerald-200">
+                  No active Homepage, Works, or Services references found for this asset.
+                </div>
+              )}
+            </div>
+
             <div className="mt-6 flex justify-end gap-3">
               <button
                 type="button"
-                onClick={() => setConfirmDelete(null)}
-                className="h-10 rounded-lg border border-[#1d2b48] px-4 text-xs font-medium text-[#CBD5E1]"
+                disabled={deleting}
+                onClick={closeDeleteModal}
+                className="h-10 rounded-lg border border-[#1d2b48] px-4 text-xs font-medium text-[#CBD5E1] disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 type="button"
-                onClick={handleConfirmDelete}
-                className="h-10 rounded-lg bg-rose-600 px-4 text-xs font-semibold text-white hover:bg-rose-500"
+                disabled={
+                  deleting ||
+                  refsLoading ||
+                  Boolean(refsError) ||
+                  !deleteRefs ||
+                  (deleteRefs.total_references > 0 && !confirmRefsChecked)
+                }
+                onClick={() => void handleConfirmDelete()}
+                className="h-10 rounded-lg bg-rose-600 px-4 text-xs font-semibold text-white hover:bg-rose-500 disabled:cursor-not-allowed disabled:opacity-45"
               >
-                Delete Permanently
+                {deleting ? 'Deleting...' : 'Delete Permanently'}
               </button>
             </div>
           </div>
