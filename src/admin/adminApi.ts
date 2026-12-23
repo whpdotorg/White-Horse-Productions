@@ -258,9 +258,14 @@ export const adminApi = {
     if (params.search) qs.set('search', params.search);
     if (params.page) qs.set('page', String(params.page));
     if (params.limit) qs.set('limit', String(params.limit));
-    return adminFetch<{media: MediaRecord[]; total: number; page: number; limit: number}>(
-      `/api/admin/media?${qs.toString()}`,
-    );
+    return adminFetch<{
+      media: MediaRecord[];
+      total: number;
+      page: number;
+      limit: number;
+      totalPages?: number;
+      hasMore?: boolean;
+    }>(`/api/admin/media?${qs.toString()}`);
   },
 
   uploadMedia(file: File, meta?: {alt_text?: string; caption?: string}) {

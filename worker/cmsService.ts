@@ -2837,7 +2837,14 @@ async function resolveUniqueAutoSlug(db: CmsD1Database, baseTitle: string): Prom
 
 async function validateMediaIds(db: CmsD1Database, ids: string[]): Promise<string[]> {
   if (ids.length === 0) return [];
-  const unique = Array.from(new Set(ids.filter((id) => typeof id === 'string' && id.trim())));
+  const unique = Array.from(
+    new Set(
+      ids
+        .filter((id): id is string => typeof id === 'string')
+        .map((id) => id.trim())
+        .filter(Boolean),
+    ),
+  );
   if (unique.length === 0) return [];
   const rows = await queryInChunks(unique, async (chunk) => {
     const ph = chunk.map(() => '?').join(',');
@@ -2856,7 +2863,14 @@ async function syncPostCategories(
   postId: string,
   categoryIds: string[],
 ): Promise<void> {
-  const unique = Array.from(new Set(categoryIds.filter((c) => typeof c === 'string' && c.trim())));
+  const unique = Array.from(
+    new Set(
+      categoryIds
+        .filter((c): c is string => typeof c === 'string')
+        .map((c) => c.trim())
+        .filter(Boolean),
+    ),
+  );
   let validCategoryIds: string[] = [];
   if (unique.length > 0) {
     const validCats = await queryInChunks(unique, async (chunk) => {
@@ -3492,9 +3506,19 @@ export async function deleteCategory(
 export async function listMedia(
   db: CmsD1Database,
   opts: {search?: string; page?: number; limit?: number},
-): Promise<{media: MediaRecord[]; total: number; page: number; limit: number}> {
-  const page = Math.max(1, Math.floor(opts.page ?? 1));
-  const limit = Math.min(60, Math.max(1, Math.floor(opts.limit ?? 30)));
+): Promise<{
+  media: MediaRecord[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+  hasMore: boolean;
+}> {
+  const rawPage = Number(opts.page);
+  const rawLimit = Number(opts.limit);
+  const page = Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
+  const limit =
+    Number.isFinite(rawLimit) && rawLimit >= 1 ? Math.min(60, Math.floor(rawLimit)) : 30;
   const offset = (page - 1) * limit;
 
   const whereParts = ['1=1'];
@@ -3511,9 +3535,12 @@ export async function listMedia(
     .bind(...binds)
     .first<{total: number}>();
   const total = Number(countRow?.total ?? 0);
+  const totalPages = Math.max(1, Math.ceil(total / limit));
 
   const rows = await db
-    .prepare(`SELECT * FROM media WHERE ${whereSql} ORDER BY created_at DESC LIMIT ? OFFSET ?`)
+    .prepare(
+      `SELECT * FROM media WHERE ${whereSql} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`,
+    )
     .bind(...binds, limit, offset)
     .all<RawMediaRow>();
 
@@ -3522,6 +3549,8 @@ export async function listMedia(
     total,
     page,
     limit,
+    totalPages,
+    hasMore: page < totalPages,
   };
 }
 

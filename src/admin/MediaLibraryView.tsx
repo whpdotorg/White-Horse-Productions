@@ -6,6 +6,7 @@ import {
   ChevronRight,
   GripVertical,
   ImagePlus,
+  Loader2,
   RefreshCw,
   Search,
   Sparkles,
@@ -15,6 +16,8 @@ import {
 } from 'lucide-react';
 import type {MediaRecord, MediaReferencesReport} from '../../worker/types.ts';
 import {adminApi} from './adminApi.ts';
+
+const MEDIA_PAGE_SIZE = 36;
 
 interface MediaLibraryViewProps {
   pickerMode?: boolean;
@@ -42,12 +45,22 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
   onNotify,
 }) => {
   const [items, setItems] = useState<MediaRecord[]>([]);
+  const [totalMedia, setTotalMedia] = useState<number>(0);
+  const [currentPage, setCurrentPage] = useState<number>(0);
+  const [hasMore, setHasMore] = useState<boolean>(false);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [mediaError, setMediaError] = useState<string | null>(null);
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
+  const [failedPage, setFailedPage] = useState<number | null>(null);
   const [uploading, setUploading] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [selected, setSelected] = useState<MediaRecord | null>(null);
   const [multiSelected, setMultiSelected] = useState<MediaRecord[]>([]);
+  const mediaRequestIdRef = useRef(0);
+  const isMountedRef = useRef(true);
   const [editAlt, setEditAlt] = useState('');
   const [editCaption, setEditCaption] = useState('');
   const [savingMeta, setSavingMeta] = useState(false);
@@ -178,21 +191,100 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
     await persistHeroOrder(next, 'Homepage hero carousel order saved.');
   };
 
-  const loadMedia = useCallback(async (query = '') => {
-    setLoading(true);
-    try {
-      const res = await adminApi.listMedia({search: query || undefined, limit: 60});
-      setItems(res.media);
-    } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : 'Unable to load media library.', 'error');
-    } finally {
-      setLoading(false);
-    }
-  }, [onNotify]);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
-    loadMedia(search);
-  }, [loadMedia, search]);
+    const trimmed = search.trim();
+    if (!trimmed) {
+      setDebouncedSearch('');
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(trimmed);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  const loadMediaPage = useCallback(
+    async (query: string, pageToLoad: number, append: boolean) => {
+      const requestId = ++mediaRequestIdRef.current;
+      if (append) {
+        setLoadingMore(true);
+        setLoadMoreError(null);
+      } else {
+        setLoading(true);
+        setMediaError(null);
+        setLoadMoreError(null);
+      }
+      setFailedPage(null);
+
+      try {
+        const res = await adminApi.listMedia({
+          search: query || undefined,
+          page: pageToLoad,
+          limit: MEDIA_PAGE_SIZE,
+        });
+        if (!isMountedRef.current || requestId !== mediaRequestIdRef.current) return;
+
+        const incoming = Array.isArray(res.media) ? res.media : [];
+        const total = Number.isFinite(res.total) ? res.total : incoming.length;
+        const resolvedPage = Number.isFinite(res.page) && res.page >= 1 ? res.page : pageToLoad;
+        const resolvedLimit =
+          Number.isFinite(res.limit) && res.limit >= 1 ? res.limit : MEDIA_PAGE_SIZE;
+        const totalPages =
+          typeof res.totalPages === 'number' && Number.isFinite(res.totalPages)
+            ? res.totalPages
+            : Math.max(1, Math.ceil(total / resolvedLimit));
+        const nextHasMore =
+          typeof res.hasMore === 'boolean' ? res.hasMore : resolvedPage < totalPages;
+
+        setItems((prev) => {
+          if (!append) return incoming;
+          const seen = new Set(prev.map((m) => m.id));
+          const uniqueAdditions = incoming.filter((m) => !seen.has(m.id));
+          return uniqueAdditions.length > 0 ? [...prev, ...uniqueAdditions] : prev;
+        });
+        setTotalMedia(total);
+        setCurrentPage(resolvedPage);
+        setHasMore(nextHasMore);
+      } catch (err) {
+        if (!isMountedRef.current || requestId !== mediaRequestIdRef.current) return;
+        const message =
+          err instanceof Error ? err.message : 'Unable to load media library.';
+        setFailedPage(pageToLoad);
+        if (append) {
+          setLoadMoreError(message);
+        } else {
+          setItems([]);
+          setTotalMedia(0);
+          setCurrentPage(0);
+          setHasMore(false);
+          setMediaError(message);
+        }
+        onNotify?.(message, 'error');
+      } finally {
+        if (isMountedRef.current && requestId === mediaRequestIdRef.current) {
+          setLoading(false);
+          setLoadingMore(false);
+        }
+      }
+    },
+    [onNotify],
+  );
+
+  useEffect(() => {
+    void loadMediaPage(debouncedSearch, 1, false);
+  }, [loadMediaPage, debouncedSearch]);
+
+  const handleLoadMore = () => {
+    if (loading || loadingMore || !hasMore) return;
+    void loadMediaPage(debouncedSearch, currentPage + 1, true);
+  };
 
   useEffect(() => {
     loadHeroMedia();
@@ -210,7 +302,8 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
         }
         const res = await adminApi.uploadMedia(file);
         uploadedCount += 1;
-        setItems((prev) => [res.media, ...prev]);
+        setItems((prev) => [res.media, ...prev.filter((m) => m.id !== res.media.id)]);
+        setTotalMedia((prev) => prev + 1);
         setSelected(res.media);
         setEditAlt(res.media.alt_text);
         setEditCaption(res.media.caption);
@@ -304,6 +397,8 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
     try {
       await adminApi.deleteMedia(target.id);
       setItems((prev) => prev.filter((m) => m.id !== target.id));
+      setTotalMedia((prev) => Math.max(0, prev - 1));
+      setMultiSelected((prev) => prev.filter((m) => m.id !== target.id));
       setHeroMedia((prev) => prev.filter((m) => m.id !== target.id));
       if (selected?.id === target.id) setSelected(null);
       setConfirmDelete(null);
@@ -525,6 +620,8 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
                         src={item.url}
                         alt={item.alt_text || item.filename}
                         className="h-full w-full object-cover"
+                        loading="lazy"
+                        decoding="async"
                         draggable={false}
                       />
                     </button>
@@ -582,80 +679,199 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
       {/* Grid + Inspector */}
       <div className="grid gap-6 lg:grid-cols-12">
         <div className={selected ? 'lg:col-span-8' : 'lg:col-span-12'}>
+          {!loading && !mediaError && totalMedia > 0 && (
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#A3B1C6]">
+              <span className="font-mono text-[11px] tabular-nums">
+                Showing <strong className="text-[#F4F6FA]">{items.length}</strong> of{' '}
+                <strong className="text-[#F4F6FA]">{totalMedia}</strong> media asset
+                {totalMedia === 1 ? '' : 's'}
+                {debouncedSearch ? (
+                  <>
+                    {' '}
+                    matching <span className="text-[#E7C65A]">"{debouncedSearch}"</span>
+                  </>
+                ) : null}
+              </span>
+              {hasMore && (
+                <span className="font-mono text-[11px] text-[#6C7C96] tabular-nums">
+                  {Math.max(0, totalMedia - items.length)} more available
+                </span>
+              )}
+            </div>
+          )}
+
           {loading ? (
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
-              {[1, 2, 3, 4].map((n) => (
+              {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
                 <div
                   key={n}
                   className="aspect-[4/3] animate-pulse rounded-xl border border-[#1b2844] bg-[#0b1120]"
                 />
               ))}
             </div>
+          ) : mediaError ? (
+            <div
+              role="alert"
+              className="flex flex-col items-center justify-center gap-3 rounded-xl border border-rose-500/40 bg-rose-950/20 p-10 text-center"
+            >
+              <div className="flex h-10 w-10 items-center justify-center rounded-full border border-rose-500/35 bg-rose-500/10 text-rose-400">
+                <AlertTriangle className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-sm font-semibold text-[#F4F6FA]">
+                  Unable to load Media Library
+                </h3>
+                <p className="max-w-md text-xs text-rose-200">{mediaError}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void loadMediaPage(debouncedSearch, failedPage ?? 1, false)}
+                className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#D4AF37]/50 bg-[#D4AF37]/10 px-4 text-xs font-medium text-[#E7C65A] hover:bg-[#D4AF37]/20"
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                Retry
+              </button>
+            </div>
           ) : items.length === 0 ? (
             <div className="rounded-xl border border-[#1b2844] bg-[#0b1120] p-12 text-center text-sm text-[#A3B1C6]">
-              No media assets found. Upload an image to begin.
+              {debouncedSearch ? (
+                <div className="space-y-3">
+                  <p>No media assets match "{debouncedSearch}".</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearch('');
+                      setDebouncedSearch('');
+                    }}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#1d2b48] bg-[#060911] px-3.5 text-xs font-medium text-[#CBD5E1] hover:border-[#D4AF37]/50 hover:text-[#F4F6FA]"
+                  >
+                    Clear search
+                  </button>
+                </div>
+              ) : (
+                'No media assets found. Upload an image to begin.'
+              )}
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
-              {items.map((item) => {
-                const isSelected = selected?.id === item.id;
-                const heroIndex = heroOrderMap.get(item.id);
-                const isHeroFeatured = heroIndex !== undefined;
-                const isAlreadyInGallery = pickerMode && multiSelect && alreadySelectedSet.has(item.id);
-                const multiIndex = pickerMode && multiSelect ? multiSelectedIndexMap.get(item.id) : undefined;
-                const isMultiPicked = multiIndex !== undefined;
-                return (
-                  <div
-                    key={item.id}
-                    onClick={() => handleSelectCard(item)}
-                    className={`group relative cursor-pointer overflow-hidden rounded-xl border bg-[#060911] transition-all ${
-                      isMultiPicked
-                        ? 'border-[#D4AF37] ring-2 ring-[#D4AF37]/50'
-                        : isAlreadyInGallery
-                          ? 'border-[#1d2b48] opacity-60'
-                          : isSelected
-                            ? 'border-[#D4AF37] ring-2 ring-[#D4AF37]/40'
-                            : 'border-[#1b2844] hover:border-[#D4AF37]/50'
-                    }`}
-                  >
-                    <div className="aspect-[4/3] overflow-hidden">
-                      <img
-                        src={item.url}
-                        alt={item.alt_text || item.filename}
-                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                        loading="lazy"
-                      />
+            <div className="space-y-5">
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
+                {items.map((item) => {
+                  const isSelected = selected?.id === item.id;
+                  const heroIndex = heroOrderMap.get(item.id);
+                  const isHeroFeatured = heroIndex !== undefined;
+                  const isAlreadyInGallery =
+                    pickerMode && multiSelect && alreadySelectedSet.has(item.id);
+                  const multiIndex =
+                    pickerMode && multiSelect ? multiSelectedIndexMap.get(item.id) : undefined;
+                  const isMultiPicked = multiIndex !== undefined;
+                  return (
+                    <div
+                      key={item.id}
+                      onClick={() => handleSelectCard(item)}
+                      className={`group relative cursor-pointer overflow-hidden rounded-xl border bg-[#060911] transition-all ${
+                        isMultiPicked
+                          ? 'border-[#D4AF37] ring-2 ring-[#D4AF37]/50'
+                          : isAlreadyInGallery
+                            ? 'border-[#1d2b48] opacity-60'
+                            : isSelected
+                              ? 'border-[#D4AF37] ring-2 ring-[#D4AF37]/40'
+                              : 'border-[#1b2844] hover:border-[#D4AF37]/50'
+                      }`}
+                    >
+                      <div className="aspect-[4/3] overflow-hidden">
+                        <img
+                          src={item.url}
+                          alt={item.alt_text || item.filename}
+                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                          loading="lazy"
+                          decoding="async"
+                        />
+                      </div>
+                      <div className="border-t border-[#1b2844] bg-[#0b1120] px-3 py-2">
+                        <p className="truncate text-xs font-medium text-[#F4F6FA]">
+                          {item.filename}
+                        </p>
+                        <p className="mt-0.5 font-mono text-[10px] text-[#6C7C96] tabular-nums">
+                          {item.width && item.height ? `${item.width}×${item.height} · ` : ''}
+                          {formatFileSize(item.file_size)}
+                        </p>
+                      </div>
+                      {!pickerMode && isHeroFeatured && (
+                        <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded bg-[#060911]/90 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#D4AF37] ring-1 ring-[#D4AF37]/50 tabular-nums">
+                          <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
+                          Hero #{heroIndex + 1}
+                        </span>
+                      )}
+                      {isAlreadyInGallery && (
+                        <span className="absolute top-2 left-2 rounded bg-[#060911]/90 px-2 py-0.5 text-[10px] font-medium text-[#A3B1C6] ring-1 ring-[#243456]">
+                          In gallery
+                        </span>
+                      )}
+                      {isMultiPicked ? (
+                        <span className="absolute top-2 right-2 flex h-6 min-w-[24px] items-center justify-center rounded-full bg-[#D4AF37] px-1.5 font-mono text-[11px] font-bold text-[#060911] tabular-nums">
+                          {multiIndex + 1}
+                        </span>
+                      ) : !multiSelect && isSelected ? (
+                        <span className="absolute top-2 right-2 flex h-6 w-6 items-center justify-center rounded-full bg-[#D4AF37] text-[#060911]">
+                          <Check className="h-3.5 w-3.5" />
+                        </span>
+                      ) : null}
                     </div>
-                    <div className="border-t border-[#1b2844] bg-[#0b1120] px-3 py-2">
-                      <p className="truncate text-xs font-medium text-[#F4F6FA]">{item.filename}</p>
-                      <p className="mt-0.5 font-mono text-[10px] text-[#6C7C96] tabular-nums">
-                        {item.width && item.height ? `${item.width}×${item.height} · ` : ''}
-                        {formatFileSize(item.file_size)}
-                      </p>
-                    </div>
-                    {!pickerMode && isHeroFeatured && (
-                      <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded bg-[#060911]/90 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#D4AF37] ring-1 ring-[#D4AF37]/50 tabular-nums">
-                        <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
-                        Hero #{heroIndex + 1}
-                      </span>
-                    )}
-                    {isAlreadyInGallery && (
-                      <span className="absolute top-2 left-2 rounded bg-[#060911]/90 px-2 py-0.5 text-[10px] font-medium text-[#A3B1C6] ring-1 ring-[#243456]">
-                        In gallery
-                      </span>
-                    )}
-                    {isMultiPicked ? (
-                      <span className="absolute top-2 right-2 flex h-6 min-w-[24px] items-center justify-center rounded-full bg-[#D4AF37] px-1.5 font-mono text-[11px] font-bold text-[#060911] tabular-nums">
-                        {multiIndex + 1}
-                      </span>
-                    ) : !multiSelect && isSelected ? (
-                      <span className="absolute top-2 right-2 flex h-6 w-6 items-center justify-center rounded-full bg-[#D4AF37] text-[#060911]">
-                        <Check className="h-3.5 w-3.5" />
-                      </span>
-                    ) : null}
+                  );
+                })}
+              </div>
+
+              {loadMoreError && (
+                <div
+                  role="alert"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-500/40 bg-rose-950/20 px-4 py-3 text-xs text-rose-200"
+                >
+                  <div className="flex items-start gap-2">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" aria-hidden="true" />
+                    <span>Failed to load additional images: {loadMoreError}</span>
                   </div>
-                );
-              })}
+                  <button
+                    type="button"
+                    disabled={loadingMore}
+                    onClick={() =>
+                      void loadMediaPage(debouncedSearch, failedPage ?? currentPage + 1, true)
+                    }
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-rose-400/40 bg-[#060911] px-3 text-xs font-medium text-rose-100 hover:bg-rose-950/50 disabled:opacity-50"
+                  >
+                    <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                    Retry
+                  </button>
+                </div>
+              )}
+
+              {hasMore ? (
+                <div className="flex flex-col items-center gap-2 pt-2">
+                  <button
+                    type="button"
+                    disabled={loadingMore}
+                    onClick={handleLoadMore}
+                    className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-[#D4AF37]/60 bg-[#10192e] px-5 text-xs font-semibold text-[#E7C65A] transition-colors hover:bg-[#D4AF37]/15 disabled:opacity-60"
+                  >
+                    {loadingMore ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                        Loading more images...
+                      </>
+                    ) : (
+                      <>
+                        Load More
+                        {totalMedia > items.length
+                          ? ` (${totalMedia - items.length} remaining)`
+                          : ''}
+                      </>
+                    )}
+                  </button>
+                </div>
+              ) : (
+                <p className="pt-1 text-center font-mono text-[11px] text-[#6C7C96] tabular-nums">
+                  All {totalMedia} media asset{totalMedia === 1 ? '' : 's'} loaded.
+                </p>
+              )}
             </div>
           )}
         </div>

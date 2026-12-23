@@ -891,10 +891,12 @@ async function handleCmsApiRequestInner(
     }
 
     if (path === '/api/admin/media' && method === 'GET') {
+      const rawPage = Number(url.searchParams.get('page'));
+      const rawLimit = Number(url.searchParams.get('limit'));
       const result = await listMedia(env.DB, {
         search: url.searchParams.get('search') ?? undefined,
-        page: Number(url.searchParams.get('page') ?? 1),
-        limit: Number(url.searchParams.get('limit') ?? 30),
+        page: Number.isFinite(rawPage) && rawPage >= 1 ? rawPage : 1,
+        limit: Number.isFinite(rawLimit) && rawLimit >= 1 ? rawLimit : 30,
       });
       return jsonResponse(result, 200, PRIVATE_NO_STORE_HEADERS);
     }
