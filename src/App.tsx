@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import {Suspense, lazy, useCallback, useEffect, useState} from 'react';
-import {BlogArticleView} from './components/BlogArticleView.tsx';
+import {Suspense, lazy, useCallback, useEffect, useRef, useState} from 'react';
+import type {PostRecord} from '../worker/types.ts';
 import {BlogListView} from './components/BlogListView.tsx';
 import {BookingView} from './components/BookingView.tsx';
 import {BrandLogo} from './components/BrandLogo.tsx';
@@ -14,6 +14,7 @@ import {GiftingView} from './components/GiftingView.tsx';
 import {HomeView} from './components/HomeView.tsx';
 import {Navbar} from './components/Navbar.tsx';
 import {NotFoundView} from './components/NotFoundView.tsx';
+import {ProjectViewer} from './components/ProjectViewer.tsx';
 import {ServiceDetailView} from './components/ServiceDetailView.tsx';
 import {ServicesView} from './components/ServicesView.tsx';
 import type {BookingPrefill, ContactPrefill, PageRoute} from './types.ts';
@@ -127,6 +128,11 @@ export default function App() {
   const [transitioning, setTransitioning] = useState(false);
   const [bookingPrefill, setBookingPrefill] = useState<BookingPrefill | null>(null);
   const [contactPrefill, setContactPrefill] = useState<ContactPrefill | null>(null);
+  const [cachedProjectPost, setCachedProjectPost] = useState<PostRecord | null>(null);
+  const [lastWorksCategorySlug, setLastWorksCategorySlug] = useState<string | null>(() =>
+    locationState.kind === 'blog-list' ? locationState.categorySlug : null,
+  );
+  const savedWorksScrollYRef = useRef<number | null>(null);
 
   // Clean one-time replacement of legacy /#hash and /blog listing URLs into canonical /works URLs
   useEffect(() => {
@@ -156,7 +162,21 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const sync = () => setLocationState(parseCurrentLocation());
+    const sync = () => {
+      const next = parseCurrentLocation();
+      if (next.kind === 'blog-list') {
+        setLastWorksCategorySlug(next.categorySlug);
+        setCachedProjectPost(null);
+      }
+      setLocationState(next);
+      if (next.kind === 'blog-list' && savedWorksScrollYRef.current !== null) {
+        const y = savedWorksScrollYRef.current;
+        savedWorksScrollYRef.current = null;
+        window.requestAnimationFrame(() => {
+          window.scrollTo({top: y, behavior: 'instant' as ScrollBehavior});
+        });
+      }
+    };
     window.addEventListener('popstate', sync);
     return () => {
       window.removeEventListener('popstate', sync);
@@ -246,24 +266,83 @@ export default function App() {
   );
 
   const handleOpenArticle = useCallback(
-    (slug: string) => {
-      pushAndTransition(`/blog/${encodeURIComponent(slug)}`, {
-        kind: 'blog-article',
-        slug,
-        previewToken: null,
-      });
+    (slug: string, cachedPost?: PostRecord | null) => {
+      const nextPath = `/blog/${encodeURIComponent(slug)}`;
+      const openingFromWorks = locationState.kind === 'blog-list';
+      const switchingInsideViewer = locationState.kind === 'blog-article';
+
+      if (openingFromWorks) {
+        savedWorksScrollYRef.current = window.scrollY;
+        setLastWorksCategorySlug(locationState.categorySlug);
+        setCachedProjectPost(cachedPost ?? null);
+        window.history.pushState({fromWorksOverlay: true}, '', nextPath);
+        setLocationState({kind: 'blog-article', slug, previewToken: null});
+        return;
+      }
+
+      if (switchingInsideViewer) {
+        setCachedProjectPost(cachedPost ?? null);
+        const keepOverlayFlag = Boolean(
+          (window.history.state as {fromWorksOverlay?: boolean} | null)?.fromWorksOverlay,
+        );
+        window.history.replaceState(
+          keepOverlayFlag ? {fromWorksOverlay: true} : null,
+          '',
+          nextPath,
+        );
+        setLocationState({kind: 'blog-article', slug, previewToken: null});
+        return;
+      }
+
+      // Opening from Home or another non-Works route: mount Works behind the immersive viewer
+      savedWorksScrollYRef.current = 0;
+      setCachedProjectPost(cachedPost ?? null);
+      window.history.pushState(null, '', nextPath);
+      setLocationState({kind: 'blog-article', slug, previewToken: null});
     },
-    [pushAndTransition],
+    [locationState],
   );
+
+  const handleCloseProjectViewer = useCallback(() => {
+    const state = window.history.state as {fromWorksOverlay?: boolean} | null;
+    if (state?.fromWorksOverlay) {
+      window.history.back();
+      return;
+    }
+
+    const worksPath = lastWorksCategorySlug
+      ? `/works/category/${encodeURIComponent(lastWorksCategorySlug)}`
+      : '/works';
+    setCachedProjectPost(null);
+    window.history.replaceState(null, '', worksPath);
+    setLocationState({kind: 'blog-list', categorySlug: lastWorksCategorySlug});
+    if (savedWorksScrollYRef.current !== null) {
+      const y = savedWorksScrollYRef.current;
+      savedWorksScrollYRef.current = null;
+      window.requestAnimationFrame(() => {
+        window.scrollTo({top: y, behavior: 'instant' as ScrollBehavior});
+      });
+    }
+  }, [lastWorksCategorySlug]);
 
   const handleSelectCategory = useCallback(
     (categorySlug: string | null = null) => {
-      const url = categorySlug
-        ? `/works/category/${encodeURIComponent(categorySlug)}`
+      const normalized = categorySlug ?? null;
+      setLastWorksCategorySlug(normalized);
+      setCachedProjectPost(null);
+      const url = normalized
+        ? `/works/category/${encodeURIComponent(normalized)}`
         : '/works';
-      pushAndTransition(url, {kind: 'blog-list', categorySlug: categorySlug ?? null});
+      if (locationState.kind === 'blog-article') {
+        savedWorksScrollYRef.current = 0;
+        window.history.replaceState(null, '', url);
+        setLocationState({kind: 'blog-list', categorySlug: normalized});
+        window.scrollTo({top: 0, behavior: 'instant' as ScrollBehavior});
+        return;
+      }
+      pushAndTransition(url, {kind: 'blog-list', categorySlug: normalized});
     },
-    [pushAndTransition],
+    [locationState.kind, pushAndTransition],
   );
 
   const handleExitAdmin = useCallback(() => {
@@ -298,19 +377,26 @@ export default function App() {
           transitioning ? 'translate-y-1 opacity-0' : 'translate-y-0 opacity-100'
         }`}
       >
-        {locationState.kind === 'blog-list' && (
+        {(locationState.kind === 'blog-list' || locationState.kind === 'blog-article') && (
           <BlogListView
-            initialCategorySlug={locationState.categorySlug}
+            initialCategorySlug={
+              locationState.kind === 'blog-list'
+                ? locationState.categorySlug
+                : lastWorksCategorySlug
+            }
+            viewerOpen={locationState.kind === 'blog-article'}
             onOpenArticle={handleOpenArticle}
             onSelectCategory={handleSelectCategory}
           />
         )}
         {locationState.kind === 'blog-article' && (
-          <BlogArticleView
+          <ProjectViewer
             slug={locationState.slug}
             previewToken={locationState.previewToken}
-            onBackToBlog={handleSelectCategory}
-            onOpenArticle={handleOpenArticle}
+            initialPost={cachedProjectPost}
+            onClose={handleCloseProjectViewer}
+            onOpenProject={handleOpenArticle}
+            onSelectCategory={handleSelectCategory}
             onNavigate={navigateTo}
           />
         )}

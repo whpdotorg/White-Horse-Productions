@@ -138,11 +138,90 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .page-transition-enter {
+  .page-transition-enter,
+  .viewer-fade-enter,
+  .viewer-stage-enter,
+  .viewer-slide-next,
+  .viewer-slide-prev {
     animation: none;
   }
   html {
     scroll-behavior: auto;
+  }
+}
+
+/* Smooth fade for the full-screen project viewer overlay */
+@keyframes viewerFadeEnter {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes viewerStageEnter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes viewerSlideNext {
+  0% {
+    opacity: 0.35;
+    transform: translate3d(28px, 0, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes viewerSlidePrev {
+  0% {
+    opacity: 0.35;
+    transform: translate3d(-28px, 0, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.viewer-fade-enter {
+  animation: viewerFadeEnter 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.viewer-stage-enter {
+  animation: viewerStageEnter 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.viewer-slide-next {
+  animation: viewerSlideNext 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.viewer-slide-prev {
+  animation: viewerSlidePrev 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Hide scrollbars cleanly for horizontal touch carousels */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Hide native cursor only on desktop hover pointers when hovering a Works tile */
+@media (hover: hover) and (pointer: fine) {
+  .works-card-interactive {
+    cursor: none;
   }
 }
 
