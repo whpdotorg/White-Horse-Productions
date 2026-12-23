@@ -21,6 +21,65 @@ interface ProjectViewerProps {
 }
 
 const SWIPE_THRESHOLD_PX = 44;
+const MOBILE_MEDIA_QUERY = '(max-width: 767px)';
+
+function useIsMobileViewport(): boolean {
+  const [isMobile, setIsMobile] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return false;
+    return window.matchMedia(MOBILE_MEDIA_QUERY).matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia(MOBILE_MEDIA_QUERY);
+    const update = () => setIsMobile(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
+
+  return isMobile;
+}
+
+const MobileGalleryImage: React.FC<{
+  item: PostGalleryItem;
+  fallbackTitle: string;
+  isFirst: boolean;
+}> = ({item, fallbackTitle, isFirst}) => {
+  const [hasError, setHasError] = useState(false);
+
+  if (hasError) {
+    return (
+      <div
+        role="img"
+        aria-label={item.alt_text || fallbackTitle}
+        className="flex aspect-[16/10] w-full flex-col items-center justify-center rounded-[4px] border border-[#C9A85B]/15 bg-[#080d19] p-6 text-center"
+      >
+        <p className="font-[family-name:var(--font-display)] text-lg font-medium text-[#F4F0E8]">
+          {fallbackTitle}
+        </p>
+        <p className="mt-1 font-[family-name:var(--font-body)] text-xs text-[#A5A5AD]">
+          Image unavailable
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={item.url}
+      alt={item.alt_text || fallbackTitle}
+      width={item.width && item.width > 0 ? item.width : undefined}
+      height={item.height && item.height > 0 ? item.height : undefined}
+      loading={isFirst ? 'eager' : 'lazy'}
+      decoding={isFirst ? 'sync' : 'async'}
+      fetchPriority={isFirst ? 'high' : 'auto'}
+      referrerPolicy="no-referrer"
+      onError={() => setHasError(true)}
+      className="block h-auto w-full rounded-[4px] bg-[#080d19] object-contain"
+    />
+  );
+};
 
 function buildSlideshowImages(post: PostRecord | null): PostGalleryItem[] {
   if (!post) return [];
@@ -118,6 +177,7 @@ export const ProjectViewer: React.FC<ProjectViewerProps> = ({
   onSelectCategory,
   onNavigate,
 }) => {
+  const isMobile = useIsMobileViewport();
   const [post, setPost] = useState<PostRecord | null>(
     initialPost && initialPost.slug === slug ? initialPost : null,
   );
@@ -245,9 +305,9 @@ export const ProjectViewer: React.FC<ProjectViewerProps> = ({
     setCurrentIndex((prev) => (prev + 1) % total);
   }, [total]);
 
-  // Preload adjacent slides only
+  // Preload adjacent slides only on desktop slideshow mode
   useEffect(() => {
-    if (total <= 1) return;
+    if (isMobile || total <= 1) return;
     const indicesToPreload = new Set<number>();
     indicesToPreload.add((safeIndex + 1) % total);
     indicesToPreload.add((safeIndex - 1 + total) % total);
@@ -262,25 +322,25 @@ export const ProjectViewer: React.FC<ProjectViewerProps> = ({
       img.decoding = 'async';
       img.src = targetUrl;
     });
-  }, [safeIndex, total, slides]);
+  }, [isMobile, safeIndex, total, slides]);
 
-  // Keyboard navigation: Left, Right, Escape
+  // Keyboard navigation: Escape always; Left/Right only on desktop slideshow mode
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
         onClose();
-      } else if (hasMultiple && e.key === 'ArrowRight') {
+      } else if (!isMobile && hasMultiple && e.key === 'ArrowRight') {
         e.preventDefault();
         goNext();
-      } else if (hasMultiple && e.key === 'ArrowLeft') {
+      } else if (!isMobile && hasMultiple && e.key === 'ArrowLeft') {
         e.preventDefault();
         goPrev();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose, hasMultiple, goNext, goPrev]);
+  }, [isMobile, onClose, hasMultiple, goNext, goPrev]);
 
   const handleTouchStart = (e: React.TouchEvent) => {
     const touch = e.touches[0];
@@ -353,7 +413,306 @@ export const ProjectViewer: React.FC<ProjectViewerProps> = ({
         ? 'viewer-slide-prev'
         : 'viewer-stage-enter';
 
-  const viewerNode = (
+  const mobileViewerNode = (
+    <div
+      ref={scrollerRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label={post ? `${post.title} project gallery` : 'Project gallery'}
+      className="viewer-fade-enter fixed inset-0 z-[100] h-dvh w-full overflow-y-auto overflow-x-hidden overscroll-contain bg-[#050810]"
+    >
+      {/* 1. Compact Sticky Top Bar — Close only, no slideshow controls or counter */}
+      <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-[#C9A85B]/15 bg-[#050810]/92 px-4 backdrop-blur-md">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="truncate font-[family-name:var(--font-body)] text-[10px] font-semibold uppercase tracking-[0.2em] text-[#C9A85B]">
+            Project Archive
+          </span>
+          {isPreview && post && (
+            <span className="shrink-0 font-[family-name:var(--font-body)] text-[10px] uppercase tracking-[0.12em] text-[#A5A5AD]">
+              · Preview
+            </span>
+          )}
+        </div>
+
+        <button
+          ref={closeBtnRef}
+          type="button"
+          onClick={onClose}
+          aria-label="Close project viewer"
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#C9A85B]/40 bg-[#060911]/85 text-[#F4F0E8] transition-colors hover:border-[#C9A85B] hover:text-[#C9A85B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C9A85B]"
+        >
+          <X className="h-5 w-5" aria-hidden="true" />
+        </button>
+      </header>
+
+      {/* Loading State */}
+      {loading && (
+        <div className="px-4 py-6">
+          <div className="h-7 w-3/4 animate-pulse rounded bg-[#0b1120]/80" />
+          <div className="mt-2.5 h-3 w-40 animate-pulse rounded bg-[#0b1120]/60" />
+          <div className="mt-5 aspect-[16/10] w-full animate-pulse rounded-[4px] bg-[#0b1120]/80" />
+          <div className="mt-4 aspect-[4/3] w-full animate-pulse rounded-[4px] bg-[#0b1120]/60" />
+        </div>
+      )}
+
+      {/* Not Found State */}
+      {!loading && (notFound || !post) && (
+        <div className="flex min-h-[65dvh] flex-col items-center justify-center px-6 text-center">
+          <p className="editorial-eyebrow">Works Archive</p>
+          <h1 className="mt-3 font-[family-name:var(--font-display)] text-3xl font-semibold text-[#F4F0E8]">
+            Project Not Found
+          </h1>
+          <p className="mt-3 max-w-sm font-[family-name:var(--font-body)] text-sm text-[#A5A5AD]">
+            This project may have been unpublished, archived, or its preview link may have expired.
+          </p>
+          <button
+            type="button"
+            onClick={onClose}
+            className="mt-7 inline-flex min-h-[44px] items-center rounded-[4px] border border-[#C9A85B]/50 px-6 font-[family-name:var(--font-body)] text-xs font-medium uppercase tracking-[0.16em] text-[#F4F0E8] transition-colors hover:border-[#C9A85B] hover:text-[#C9A85B]"
+          >
+            Return to Works
+          </button>
+        </div>
+      )}
+
+      {/* Main Vertically Stacked Mobile Content */}
+      {!loading && post && (
+        <article className="px-4 pt-5 pb-14">
+          {/* 2. Single Project Title */}
+          <h1 className="font-[family-name:var(--font-display)] text-[28px] font-semibold leading-[1.15] tracking-[-0.01em] text-[#F4F0E8] [text-wrap:balance]">
+            {post.title}
+          </h1>
+
+          {/* 3. Gallery Count Label (hidden if 0 images) */}
+          {total > 0 && (
+            <p className="mt-2 font-[family-name:var(--font-body)] text-[10px] font-semibold uppercase tracking-[0.2em] text-[#C9A85B]">
+              Project Gallery · {total} {total === 1 ? 'Photo' : 'Photos'}
+            </p>
+          )}
+
+          {/* 4. Complete Vertical Photo Gallery */}
+          {total > 0 && (
+            <section
+              aria-label={`${post.title} photographs`}
+              className="mt-5 space-y-4"
+            >
+              {slides.map((item, idx) => (
+                <figure key={`${item.mediaId}-${idx}`} className="w-full">
+                  <MobileGalleryImage
+                    item={item}
+                    fallbackTitle={post.title}
+                    isFirst={idx === 0}
+                  />
+                  {item.caption && item.caption.trim() && (
+                    <figcaption className="mt-2 font-[family-name:var(--font-body)] text-xs leading-relaxed text-[#A5A5AD]">
+                      {item.caption.trim()}
+                    </figcaption>
+                  )}
+                </figure>
+              ))}
+            </section>
+          )}
+
+          {/* 5. Project Information */}
+          {(hasDescription || hasMetadata || hasEmbedded) && (
+            <section
+              aria-label="Project information"
+              className="mt-8 border-t border-[#C9A85B]/20 pt-6"
+            >
+              {hasDescription && (
+                <div className="mb-6">
+                  {showExcerpt && (
+                    <p className="font-[family-name:var(--font-body)] text-[15px] leading-[1.7] text-[#D5D2D0]">
+                      {excerptText}
+                    </p>
+                  )}
+                  {hasRichBody && (
+                    <div
+                      className={`${showExcerpt ? 'mt-5' : ''} font-[family-name:var(--font-body)]`}
+                    >
+                      <TipTapRenderer doc={post.content_json} />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {hasMetadata && (
+                <dl className="divide-y divide-[#C9A85B]/15 border-y border-[#C9A85B]/15">
+                  {eventDateLabel && (
+                    <div className="py-3.5">
+                      <dt className="font-[family-name:var(--font-body)] text-[10px] font-semibold uppercase tracking-[0.2em] text-[#C9A85B]">
+                        Event Date
+                      </dt>
+                      <dd className="mt-1 font-[family-name:var(--font-body)] text-sm text-[#F4F0E8] tabular-nums">
+                        <time dateTime={getEventDateTimeAttr(post.event_start_date)}>
+                          {eventDateLabel}
+                        </time>
+                      </dd>
+                    </div>
+                  )}
+
+                  {hasCategories && (
+                    <div className="py-3.5">
+                      <dt className="font-[family-name:var(--font-body)] text-[10px] font-semibold uppercase tracking-[0.2em] text-[#C9A85B]">
+                        Event Category
+                      </dt>
+                      <dd className="mt-1 flex flex-wrap gap-x-2 gap-y-1 font-[family-name:var(--font-body)] text-sm text-[#F4F0E8]">
+                        {post.categories.map((cat, idx) => (
+                          <React.Fragment key={cat.id}>
+                            {idx > 0 && (
+                              <span aria-hidden="true" className="text-[#A5A5AD]">
+                                ·
+                              </span>
+                            )}
+                            {onSelectCategory ? (
+                              <button
+                                type="button"
+                                onClick={() => onSelectCategory(cat.slug)}
+                                className="text-[#F4F0E8] transition-colors hover:text-[#C9A85B]"
+                              >
+                                {cat.name}
+                              </button>
+                            ) : (
+                              <span>{cat.name}</span>
+                            )}
+                          </React.Fragment>
+                        ))}
+                      </dd>
+                    </div>
+                  )}
+
+                  {authorValue && (
+                    <div className="py-3.5">
+                      <dt className="font-[family-name:var(--font-body)] text-[10px] font-semibold uppercase tracking-[0.2em] text-[#C9A85B]">
+                        Production
+                      </dt>
+                      <dd className="mt-1 font-[family-name:var(--font-body)] text-sm text-[#F4F0E8]">
+                        {authorValue}
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+              )}
+
+              {hasEmbedded && (
+                <div className="mt-7 space-y-7">
+                  <EmbeddedMediaSection items={post.embedded_media} placement="top" />
+                  <EmbeddedMediaSection
+                    items={post.embedded_media}
+                    placement="inline"
+                    heading="Event Highlights"
+                  />
+                  <EmbeddedMediaSection
+                    items={post.embedded_media}
+                    placement="bottom"
+                    heading="More Event Media"
+                  />
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* 6. Share Project */}
+          <div className="mt-6 flex flex-col gap-3 border-t border-[#C9A85B]/15 pt-5">
+            <button
+              type="button"
+              onClick={handleCopyLink}
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[4px] border border-[#C9A85B]/35 px-4 font-[family-name:var(--font-body)] text-xs font-medium uppercase tracking-[0.16em] text-[#F4F0E8] transition-colors hover:border-[#C9A85B] hover:text-[#C9A85B]"
+            >
+              {copied ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-[#C9A85B]" aria-hidden="true" />
+                  Link Copied
+                </>
+              ) : (
+                <>
+                  <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Share Project
+                </>
+              )}
+            </button>
+
+            {onNavigate && (
+              <button
+                type="button"
+                onClick={() => onNavigate('contact')}
+                className="inline-flex min-h-[44px] items-center justify-center rounded-[4px] border border-[#C9A85B]/20 px-4 font-[family-name:var(--font-body)] text-[11px] font-medium uppercase tracking-[0.16em] text-[#A5A5AD] transition-colors hover:border-[#C9A85B]/50 hover:text-[#F4F0E8]"
+              >
+                Enquire About a Similar Event
+              </button>
+            )}
+          </div>
+
+          {/* 7. Related Projects (single-column vertical stack) */}
+          {relatedPosts.length > 0 && (
+            <section
+              aria-label="Related projects"
+              className="mt-10 border-t border-[#C9A85B]/20 pt-7"
+            >
+              <div className="flex items-end justify-between gap-3">
+                <div>
+                  <p className="font-[family-name:var(--font-body)] text-[10px] font-semibold uppercase tracking-[0.2em] text-[#C9A85B]">
+                    Continue Exploring
+                  </p>
+                  <h2 className="mt-1 font-[family-name:var(--font-display)] text-2xl font-semibold text-[#F4F0E8]">
+                    Related Projects
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="font-[family-name:var(--font-body)] text-[11px] font-medium uppercase tracking-[0.16em] text-[#A5A5AD] hover:text-[#C9A85B] whitespace-nowrap"
+                >
+                  All Works
+                </button>
+              </div>
+
+              <div className="mt-4 grid grid-cols-1 gap-4">
+                {relatedPosts.map((rel) => {
+                  const thumb = getLeadThumbnail(rel);
+                  return (
+                    <a
+                      key={rel.id}
+                      href={`/blog/${encodeURIComponent(rel.slug)}`}
+                      onClick={(e) => {
+                        if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+                        e.preventDefault();
+                        onOpenProject(rel.slug, rel);
+                      }}
+                      className="group relative block aspect-[16/9] w-full overflow-hidden rounded-[4px] bg-[#080d19] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C9A85B]"
+                    >
+                      {thumb ? (
+                        <ResilientImage
+                          src={thumb.url}
+                          alt={thumb.alt}
+                          fallbackTitle={rel.title}
+                          loading="lazy"
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-full w-full items-end bg-gradient-to-br from-[#0e172a] to-[#060911]" />
+                      )}
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#050810]/90 via-[#050810]/30 to-transparent"
+                      />
+                      <div className="pointer-events-none absolute inset-x-0 bottom-0 p-4">
+                        <h3 className="font-[family-name:var(--font-body)] text-[17px] font-medium uppercase leading-snug tracking-[0.03em] text-[#F4F0E8]">
+                          {rel.title}
+                        </h3>
+                      </div>
+                    </a>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+        </article>
+      )}
+    </div>
+  );
+
+  const desktopViewerNode = (
     <div
       ref={scrollerRef}
       role="dialog"
@@ -900,9 +1259,11 @@ export const ProjectViewer: React.FC<ProjectViewerProps> = ({
     </div>
   );
 
+  const activeViewerNode = isMobile ? mobileViewerNode : desktopViewerNode;
+
   if (typeof document === 'undefined') {
-    return viewerNode;
+    return activeViewerNode;
   }
 
-  return createPortal(viewerNode, document.body);
+  return createPortal(activeViewerNode, document.body);
 };
