@@ -374,7 +374,7 @@ export default function App() {
 
       <main
         className={`flex-1 transition-all duration-200 ease-out ${
-          transitioning ? 'translate-y-1 opacity-0' : 'translate-y-0 opacity-100'
+          transitioning ? 'translate-y-1 opacity-0' : 'opacity-100'
         }`}
       >
         {(locationState.kind === 'blog-list' || locationState.kind === 'blog-article') && (

@@ -308,25 +308,13 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
 
         {/* Loading State */}
         {loading ? (
-          <div className="mt-8 sm:mt-10">
-            {/* Mobile skeleton */}
-            <div className="no-scrollbar -mx-5 flex gap-3.5 overflow-x-hidden px-5 md:hidden">
-              {[1, 2].map((n) => (
-                <div
-                  key={n}
-                  className="aspect-[16/9] w-[78vw] max-w-[360px] shrink-0 animate-pulse rounded-[4px] bg-[#0b1120]"
-                />
-              ))}
-            </div>
-            {/* Desktop skeleton */}
-            <div className="hidden gap-4 md:grid md:grid-cols-2 lg:grid-cols-3 lg:gap-5 min-[1440px]:grid-cols-4">
-              {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
-                <div
-                  key={n}
-                  className="aspect-[16/9] w-full animate-pulse rounded-[4px] bg-[#0b1120]"
-                />
-              ))}
-            </div>
+          <div className="mt-8 grid grid-cols-1 gap-4 sm:mt-10 md:grid-cols-2 lg:grid-cols-3 lg:gap-5 min-[1440px]:grid-cols-4">
+            {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+              <div
+                key={n}
+                className="aspect-[16/9] w-full animate-pulse rounded-[4px] bg-[#0b1120]"
+              />
+            ))}
           </div>
         ) : error ? (
           <div className="mt-12 border-y border-rose-500/25 py-10 text-center">
@@ -363,55 +351,8 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
           </div>
         ) : (
           <>
-            {/* PART 2 — Mobile Horizontal Swipeable Portfolio Gallery (~1.25 cards in viewport) */}
-            <div className="mt-8 md:hidden">
-              <div
-                role="region"
-                aria-label="Swipeable portfolio projects"
-                className="no-scrollbar -mx-5 flex snap-x snap-mandatory gap-3.5 overflow-x-auto overflow-y-hidden px-5 pb-2"
-              >
-                {posts.map((post, idx) => {
-                  const thumb = getPortfolioThumbnail(post);
-                  return (
-                    <a
-                      key={post.id}
-                      href={`/blog/${encodeURIComponent(post.slug)}`}
-                      onClick={(e) => handleCardClick(e, post)}
-                      className="group relative block aspect-[16/9] w-[78vw] max-w-[380px] shrink-0 snap-start overflow-hidden rounded-[4px] bg-[#080d19] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C9A85B]"
-                    >
-                      {thumb ? (
-                        <ResilientImage
-                          src={thumb.url}
-                          alt={thumb.alt_text}
-                          fallbackTitle={post.title}
-                          loading={idx < 2 ? 'eager' : 'lazy'}
-                          className="h-full w-full object-cover"
-                        />
-                      ) : (
-                        <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#0e172a] via-[#090e1c] to-[#060911]" />
-                      )}
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#050810]/90 via-[#050810]/32 to-transparent"
-                      />
-                      <div className="pointer-events-none absolute inset-x-0 bottom-0 p-4">
-                        <h2 className="font-[family-name:var(--font-body)] text-[18px] font-medium uppercase leading-[1.18] tracking-[0.025em] text-[#F4F0E8] [text-wrap:balance]">
-                          {post.title}
-                        </h2>
-                      </div>
-                    </a>
-                  );
-                })}
-              </div>
-              {posts.length > 1 && (
-                <p className="mt-3 font-[family-name:var(--font-body)] text-[10px] font-medium uppercase tracking-[0.18em] text-[#A5A5AD]/75">
-                  Swipe to explore · {posts.length} {posts.length === 1 ? 'project' : 'projects'}
-                </p>
-              )}
-            </div>
-
-            {/* PART 1 — Desktop & Tablet Responsive 16:9 Portfolio Grid */}
-            <div className="mt-9 hidden gap-4 md:grid md:grid-cols-2 lg:mt-10 lg:grid-cols-3 lg:gap-5 min-[1440px]:grid-cols-4">
+            {/* Responsive Vertical Portfolio Grid: 1 col mobile, 2 tablet, 3 laptop, 4 wide desktop */}
+            <div className="mt-8 grid grid-cols-1 gap-4 sm:mt-9 md:grid-cols-2 lg:mt-10 lg:grid-cols-3 lg:gap-5 min-[1440px]:grid-cols-4">
               {posts.map((post, idx) => {
                 const thumb = getPortfolioThumbnail(post);
                 return (
@@ -452,8 +393,8 @@ export const BlogListView: React.FC<BlogListViewProps> = ({
                     />
 
                     {/* Bottom-Left Uppercase DM Sans Project Title */}
-                    <div className="pointer-events-none absolute inset-x-0 bottom-0 p-5 xl:p-6">
-                      <h2 className="font-[family-name:var(--font-body)] text-[20px] font-medium uppercase leading-[1.15] tracking-[0.025em] text-[#F4F0E8] [text-wrap:balance] xl:text-[22px] min-[1680px]:text-[25px]">
+                    <div className="pointer-events-none absolute inset-x-0 bottom-0 p-4 sm:p-5 xl:p-6">
+                      <h2 className="font-[family-name:var(--font-body)] text-[19px] font-medium uppercase leading-[1.15] tracking-[0.025em] text-[#F4F0E8] [text-wrap:balance] sm:text-[20px] xl:text-[22px] min-[1680px]:text-[25px]">
                         {post.title}
                       </h2>
                     </div>

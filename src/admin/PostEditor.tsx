@@ -331,6 +331,7 @@ export const PostEditor: React.FC<PostEditorProps> = ({
       setSlug(res.post.slug);
       setSlugTouched(true);
       setSlugStatus('available');
+      setExcerpt(res.post.excerpt || '');
       setGalleryItems(
         (res.post.gallery || []).map((g) => ({
           id: g.mediaId,
@@ -649,7 +650,9 @@ export const PostEditor: React.FC<PostEditorProps> = ({
         <div className="space-y-6 lg:col-span-8">
           <div className="space-y-4 rounded-2xl border border-[#1b2844] bg-[#0b1120] p-6">
             <div>
-              <label className="block text-xs font-medium text-[#CBD5E1]">1. Article Title</label>
+              <label className="block text-xs font-medium text-[#CBD5E1]">
+                1. Headline / Project Title
+              </label>
               <input
                 type="text"
                 required
@@ -662,7 +665,7 @@ export const PostEditor: React.FC<PostEditorProps> = ({
 
             <div>
               <div className="flex items-center justify-between">
-                <label className="block text-xs font-medium text-[#CBD5E1]">2. URL Slug</label>
+                <label className="block text-xs font-medium text-[#CBD5E1]">URL Slug</label>
                 <span className="font-mono text-[11px]">
                   {slugStatus === 'checking' && (
                     <span className="text-[#A3B1C6]">Checking availability...</span>
@@ -694,31 +697,13 @@ export const PostEditor: React.FC<PostEditorProps> = ({
             </div>
 
             <div>
-              <div className="flex items-center justify-between">
+              <div className="mb-2 flex items-center justify-between">
                 <label className="block text-xs font-medium text-[#CBD5E1]">
-                  3. Short Excerpt
+                  2. Project Description{' '}
+                  <span className="font-normal text-[#6C7C96]">(optional)</span>
                 </label>
-                <span className="font-mono text-[11px] text-[#6C7C96] tabular-nums">
-                  {excerpt.length} / 400
-                </span>
+                <span className="text-[11px] text-[#6C7C96]">Leave blank if not needed</span>
               </div>
-              <textarea
-                rows={3}
-                maxLength={400}
-                value={excerpt}
-                onChange={(e) => {
-                  setExcerpt(e.target.value);
-                  markDirty();
-                }}
-                placeholder="Concise two-sentence summary displayed on blog cards and search previews..."
-                className="mt-1.5 w-full rounded-lg border border-[#1d2b48] bg-[#060911] p-3 text-xs leading-relaxed text-[#F4F6FA] focus:border-[#D4AF37] focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="mb-2 block text-xs font-medium text-[#CBD5E1]">
-                4. Main Article Content
-              </label>
               <TipTapEditor
                 value={contentJson}
                 onChange={(doc) => {
@@ -728,6 +713,34 @@ export const PostEditor: React.FC<PostEditorProps> = ({
                 onNotify={onNotify}
               />
             </div>
+
+            {/* Preserve legacy short excerpt safely without showing a second description box on new posts */}
+            {excerpt.trim().length > 0 && (
+              <details className="rounded-xl border border-[#1d2b48] bg-[#060911]/60 p-3.5">
+                <summary className="cursor-pointer select-none text-xs font-medium text-[#A3B1C6] hover:text-[#E7C65A]">
+                  Existing short summary preserved ({excerpt.trim().length} chars) — click to view or
+                  edit
+                </summary>
+                <div className="mt-3">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] text-[#A3B1C6]">Legacy Excerpt</label>
+                    <span className="font-mono text-[11px] text-[#6C7C96] tabular-nums">
+                      {excerpt.length} / 400
+                    </span>
+                  </div>
+                  <textarea
+                    rows={3}
+                    maxLength={400}
+                    value={excerpt}
+                    onChange={(e) => {
+                      setExcerpt(e.target.value);
+                      markDirty();
+                    }}
+                    className="mt-1.5 w-full rounded-lg border border-[#1d2b48] bg-[#060911] p-3 text-xs leading-relaxed text-[#F4F6FA] focus:border-[#D4AF37] focus:outline-none"
+                  />
+                </div>
+              </details>
+            )}
           </div>
 
           {/* Unified Featured Photo Gallery */}
@@ -736,7 +749,7 @@ export const PostEditor: React.FC<PostEditorProps> = ({
               <div>
                 <div className="flex items-center gap-2.5">
                   <h2 className="font-display text-2xl font-semibold text-[#F4F6FA]">
-                    5. Featured Photo Gallery
+                    3. Photo Gallery
                   </h2>
                   {galleryItems.length > 0 && (
                     <span className="rounded bg-[#10192e] px-2 py-0.5 font-mono text-[11px] font-medium text-[#E7C65A] tabular-nums">

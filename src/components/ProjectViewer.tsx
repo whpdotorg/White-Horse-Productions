@@ -1,4 +1,5 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {createPortal} from 'react-dom';
 import {Check, ChevronLeft, ChevronRight, Share2, X} from 'lucide-react';
 import type {PostGalleryItem, PostRecord, TipTapDoc, TipTapNode} from '../../worker/types.ts';
 import type {PageRoute} from '../types.ts';
@@ -89,6 +90,20 @@ function hasRichTextContent(doc: TipTapDoc | null | undefined): boolean {
   return doc.content.some(hasNodeContent);
 }
 
+function extractPlainText(doc: TipTapDoc | null | undefined): string {
+  if (!doc || !Array.isArray(doc.content)) return '';
+  const parts: string[] = [];
+  const walk = (node: TipTapNode | undefined) => {
+    if (!node || typeof node !== 'object') return;
+    if (typeof node.text === 'string') parts.push(node.text);
+    if (Array.isArray(node.content)) {
+      node.content.forEach(walk);
+    }
+  };
+  doc.content.forEach(walk);
+  return parts.join(' ').replace(/\s+/g, ' ').trim();
+}
+
 function formatCounter(index: number, total: number): string {
   const pad = total >= 10 ? 2 : 1;
   return `${String(index + 1).padStart(pad, '0')} / ${String(total).padStart(pad, '0')}`;
@@ -120,7 +135,7 @@ export const ProjectViewer: React.FC<ProjectViewerProps> = ({
     null,
   );
 
-  // Sync cached post immediately when slug changes, then always fetch full fresh record
+  // Sync cached post immediately when slug changes, then fetch fresh record
   useEffect(() => {
     let active = true;
     const hasMatchingInitial = Boolean(initialPost && initialPost.slug === slug);
@@ -183,10 +198,13 @@ export const ProjectViewer: React.FC<ProjectViewerProps> = ({
     };
   }, [slug, previewToken, initialPost]);
 
-  // Lock background page scroll while viewer is open and move focus to close control
+  // Freeze background page scrolling (both html & body for iOS Safari reliability)
   useEffect(() => {
-    const prevOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
     const prevFocus = document.activeElement as HTMLElement | null;
+
+    document.documentElement.style.overflow = 'hidden';
     document.body.style.overflow = 'hidden';
 
     const focusTimer = window.setTimeout(() => {
@@ -195,7 +213,8 @@ export const ProjectViewer: React.FC<ProjectViewerProps> = ({
 
     return () => {
       window.clearTimeout(focusTimer);
-      document.body.style.overflow = prevOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overflow = prevBodyOverflow;
       if (prevFocus && typeof prevFocus.focus === 'function') {
         prevFocus.focus({preventScroll: true});
       }
@@ -226,7 +245,7 @@ export const ProjectViewer: React.FC<ProjectViewerProps> = ({
     setCurrentIndex((prev) => (prev + 1) % total);
   }, [total]);
 
-  // Preload adjacent slides only (avoids downloading large galleries all at once)
+  // Preload adjacent slides only
   useEffect(() => {
     if (total <= 1) return;
     const indicesToPreload = new Set<number>();
@@ -310,11 +329,22 @@ export const ProjectViewer: React.FC<ProjectViewerProps> = ({
     : '';
   const hasCategories = Boolean(post && post.categories.length > 0);
   const authorValue = post?.author?.trim() || '';
-  const hasDetailsColumn = Boolean(eventDateLabel || hasCategories || authorValue);
-  const hasOverview = Boolean(post?.excerpt && post.excerpt.trim());
-  const hasBody = Boolean(post && hasRichTextContent(post.content_json));
+  const hasMetadata = Boolean(eventDateLabel || hasCategories || authorValue);
+
+  const excerptText = post?.excerpt?.trim() || '';
+  const hasRichBody = Boolean(post && hasRichTextContent(post.content_json));
+  const bodyPlainText = useMemo(
+    () => (hasRichBody ? extractPlainText(post?.content_json) : ''),
+    [hasRichBody, post?.content_json],
+  );
+  // Show excerpt when present unless it duplicates the rich-text body verbatim
+  const showExcerpt = Boolean(
+    excerptText &&
+      (!hasRichBody ||
+        excerptText.replace(/\s+/g, ' ').trim().toLowerCase() !== bodyPlainText.toLowerCase()),
+  );
+  const hasDescription = showExcerpt || hasRichBody;
   const hasEmbedded = Boolean(post?.embedded_media && post.embedded_media.length > 0);
-  const hasInfoSection = hasOverview || hasBody || hasDetailsColumn || hasEmbedded;
 
   const slideAnimClass =
     slideDirection === 'next'
@@ -323,13 +353,13 @@ export const ProjectViewer: React.FC<ProjectViewerProps> = ({
         ? 'viewer-slide-prev'
         : 'viewer-stage-enter';
 
-  return (
+  const viewerNode = (
     <div
       ref={scrollerRef}
       role="dialog"
       aria-modal="true"
       aria-label={post ? `${post.title} project viewer` : 'Project viewer'}
-      className="viewer-fade-enter fixed inset-0 z-50 overflow-y-auto overflow-x-hidden overscroll-contain bg-[#050810]/95 backdrop-blur-md"
+      className="viewer-fade-enter fixed inset-0 z-[100] h-dvh w-full overflow-y-auto overflow-x-hidden overscroll-contain bg-[#050810]"
     >
       {/* Subtle blurred ambient backdrop derived from current active slide */}
       {activeSlide?.url && (
@@ -340,22 +370,22 @@ export const ProjectViewer: React.FC<ProjectViewerProps> = ({
           <img
             src={activeSlide.url}
             alt=""
-            className="h-full w-full scale-110 object-cover opacity-[0.18] blur-[58px] transition-opacity duration-500"
+            className="h-full w-full scale-110 object-cover opacity-[0.16] blur-[56px] transition-opacity duration-500"
           />
-          <div className="absolute inset-0 bg-gradient-to-b from-[#050810]/70 via-[#050810]/78 to-[#060911]" />
+          <div className="absolute inset-0 bg-gradient-to-b from-[#050810]/72 via-[#050810]/82 to-[#050810]" />
         </div>
       )}
 
-      {/* Fixed Minimal Top Bar — keeps Close and Slideshow Controls accessible while scrolling */}
-      <div className="sticky top-0 z-30 flex items-center justify-between gap-4 border-b border-transparent bg-[#050810]/75 px-4 py-3.5 backdrop-blur-md sm:px-8 sm:py-4">
-        <div className="flex min-w-0 items-center gap-4">
+      {/* Sticky Minimal Top Bar — Close & Slideshow Controls always accessible while scrolling */}
+      <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-4 bg-[#050810]/85 px-4 backdrop-blur-md sm:h-16 sm:px-8">
+        <div className="flex min-w-0 items-center gap-3">
           {hasMultiple ? (
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={goPrev}
                 aria-label="Previous project image"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#C9A85B]/25 text-[#F4F0E8] transition-colors hover:border-[#C9A85B] hover:text-[#C9A85B] focus-visible:outline-2 focus-visible:outline-[#C9A85B]"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#C9A85B]/30 text-[#F4F0E8] transition-colors hover:border-[#C9A85B] hover:text-[#C9A85B] focus-visible:outline-2 focus-visible:outline-[#C9A85B]"
               >
                 <ChevronLeft className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -366,7 +396,7 @@ export const ProjectViewer: React.FC<ProjectViewerProps> = ({
                 type="button"
                 onClick={goNext}
                 aria-label="Next project image"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#C9A85B]/25 text-[#F4F0E8] transition-colors hover:border-[#C9A85B] hover:text-[#C9A85B] focus-visible:outline-2 focus-visible:outline-[#C9A85B]"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#C9A85B]/30 text-[#F4F0E8] transition-colors hover:border-[#C9A85B] hover:text-[#C9A85B] focus-visible:outline-2 focus-visible:outline-[#C9A85B]"
               >
                 <ChevronRight className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -389,25 +419,25 @@ export const ProjectViewer: React.FC<ProjectViewerProps> = ({
           type="button"
           onClick={onClose}
           aria-label="Close project viewer"
-          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#C9A85B]/35 bg-[#060911]/70 text-[#F4F0E8] transition-colors hover:border-[#C9A85B] hover:text-[#C9A85B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C9A85B]"
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#C9A85B]/40 bg-[#060911]/80 text-[#F4F0E8] transition-colors hover:border-[#C9A85B] hover:text-[#C9A85B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C9A85B]"
         >
           <X className="h-5 w-5" aria-hidden="true" />
         </button>
-      </div>
+      </header>
 
       {/* Loading State */}
       {loading && (
-        <div className="flex min-h-[75vh] flex-col items-center justify-center px-6">
-          <div className="aspect-[16/9] w-full max-w-4xl animate-pulse rounded-[4px] bg-[#0b1120]/80" />
-          <div className="mt-8 h-6 w-64 animate-pulse rounded bg-[#0b1120]/80" />
+        <div className="mx-auto flex max-w-4xl flex-col items-center px-5 py-10 sm:px-8 sm:py-14">
+          <div className="aspect-[16/9] w-full animate-pulse rounded-[4px] bg-[#0b1120]/80" />
+          <div className="mt-5 h-6 w-56 animate-pulse rounded bg-[#0b1120]/80" />
         </div>
       )}
 
       {/* Not Found State */}
       {!loading && (notFound || !post) && (
-        <div className="flex min-h-[75vh] flex-col items-center justify-center px-6 text-center">
+        <div className="flex min-h-[65dvh] flex-col items-center justify-center px-6 text-center">
           <p className="editorial-eyebrow">Works Archive</p>
-          <h1 className="mt-3 font-[family-name:var(--font-display)] text-4xl font-semibold text-[#F4F0E8]">
+          <h1 className="mt-3 font-[family-name:var(--font-display)] text-3xl font-semibold text-[#F4F0E8] sm:text-4xl">
             Project Not Found
           </h1>
           <p className="mt-3 max-w-md font-[family-name:var(--font-body)] text-sm text-[#A5A5AD]">
@@ -416,33 +446,33 @@ export const ProjectViewer: React.FC<ProjectViewerProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="mt-8 inline-flex min-h-[44px] items-center rounded-[4px] border border-[#C9A85B]/50 px-6 font-[family-name:var(--font-body)] text-xs font-medium uppercase tracking-[0.16em] text-[#F4F0E8] transition-colors hover:border-[#C9A85B] hover:bg-[#C9A85B]/10 hover:text-[#C9A85B]"
+            className="mt-7 inline-flex min-h-[42px] items-center rounded-[4px] border border-[#C9A85B]/50 px-6 font-[family-name:var(--font-body)] text-xs font-medium uppercase tracking-[0.16em] text-[#F4F0E8] transition-colors hover:border-[#C9A85B] hover:bg-[#C9A85B]/10 hover:text-[#C9A85B]"
           >
             Return to Works
           </button>
         </div>
       )}
 
-      {/* Main Immersive Content */}
+      {/* Main Scrollable Project Content */}
       {!loading && post && (
-        <article className="pb-24">
-          {/* PART 3.2 — Cinematic Centered Slideshow Stage */}
+        <article className="pb-16 sm:pb-24">
+          {/* Slideshow Stage — sized strictly to photograph, zero cropping, zero overlap */}
           <section
             aria-label={`${post.title} image slideshow`}
             onTouchStart={handleTouchStart}
             onTouchMove={handleTouchMove}
             onTouchEnd={handleTouchEnd}
-            className="relative flex flex-col items-center justify-center pt-4 pb-8 sm:pt-6 sm:pb-10 lg:min-h-[calc(100vh-112px)] lg:justify-center lg:pt-2 lg:pb-12"
+            className="w-full pt-2 pb-4 sm:pt-4 sm:pb-5"
           >
             {activeSlide ? (
-              <div className="relative flex w-full items-center justify-center overflow-hidden px-4 md:px-0">
-                {/* Flanking Previous Preview (desktop / wide tablet, only when 3+ distinct images) */}
+              <div className="mx-auto flex w-full max-w-[1680px] items-center justify-center gap-3 px-4 sm:gap-5 sm:px-6 lg:gap-6 lg:px-8">
+                {/* Desktop Flanking Previous Preview (strictly non-overlapping, only for 3+ distinct slides) */}
                 {prevSlide && (
                   <button
                     type="button"
                     onClick={goPrev}
                     aria-label={`View previous image (${(prevIndex ?? 0) + 1} of ${total})`}
-                    className="group relative hidden shrink-0 overflow-hidden rounded-[4px] opacity-40 transition-all duration-300 hover:opacity-70 focus-visible:opacity-90 focus-visible:outline-2 focus-visible:outline-[#C9A85B] md:block md:w-[19vw] lg:w-[22vw] -translate-x-5 lg:-translate-x-7"
+                    className="group hidden w-[14vw] max-w-[220px] shrink-0 overflow-hidden rounded-[4px] opacity-40 transition-opacity duration-300 hover:opacity-75 focus-visible:opacity-90 focus-visible:outline-2 focus-visible:outline-[#C9A85B] lg:block"
                   >
                     <div className="aspect-[16/10] w-full overflow-hidden bg-[#080d19]">
                       <ResilientImage
@@ -455,39 +485,41 @@ export const ProjectViewer: React.FC<ProjectViewerProps> = ({
                   </button>
                 )}
 
-                {/* Dominant Central Image (55%–65% desktop viewport width) */}
-                <div
-                  className={`relative z-10 flex shrink-0 flex-col items-center justify-center ${
-                    total === 1
-                      ? 'w-full max-w-[92vw] md:w-[76vw] lg:w-[64vw] lg:max-w-[1040px]'
-                      : total === 2
-                        ? 'w-full max-w-[92vw] md:w-[68vw] lg:w-[60vw] lg:max-w-[960px]'
-                        : 'w-full max-w-[92vw] md:w-[62vw] lg:w-[58vw] lg:max-w-[940px]'
-                  }`}
-                >
+                {/* Desktop Previous Arrow (in normal flex flow — never overlaps central image or preview) */}
+                {hasMultiple && (
+                  <button
+                    type="button"
+                    onClick={goPrev}
+                    aria-label="Previous image"
+                    className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#F4F0E8]/20 bg-[#050810]/70 text-[#F4F0E8] transition-colors hover:border-[#C9A85B] hover:text-[#C9A85B] focus-visible:outline-2 focus-visible:outline-[#C9A85B] lg:inline-flex"
+                  >
+                    <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+                  </button>
+                )}
+
+                {/* Dominant Central Uncropped Photograph */}
+                <div className="relative flex min-w-0 flex-1 items-center justify-center">
                   <div
                     key={`${activeSlide.mediaId}-${safeIndex}`}
-                    className={`${slideAnimClass} relative flex w-full items-center justify-center`}
+                    className={`${slideAnimClass} flex w-full items-center justify-center`}
                   >
-                    <div className="relative flex max-h-[60vh] w-full items-center justify-center overflow-hidden rounded-[4px] bg-[#060911]/60 shadow-[0_32px_90px_-24px_rgba(0,0,0,0.85)] sm:max-h-[65vh]">
-                      <ResilientImage
-                        src={activeSlide.url}
-                        alt={activeSlide.alt_text || post.title}
-                        fallbackTitle={post.title}
-                        className="max-h-[60vh] w-auto max-w-full rounded-[4px] object-contain sm:max-h-[65vh]"
-                        loading="eager"
-                      />
-                    </div>
+                    <ResilientImage
+                      src={activeSlide.url}
+                      alt={activeSlide.alt_text || post.title}
+                      fallbackTitle={post.title}
+                      loading="eager"
+                      className="h-auto max-h-[48dvh] w-auto max-w-full rounded-[4px] object-contain shadow-[0_24px_70px_-24px_rgba(0,0,0,0.85)] sm:max-h-[60dvh] lg:max-h-[66dvh]"
+                    />
                   </div>
 
-                  {/* Mobile / Stage Prev & Next Arrows */}
+                  {/* Mobile & Tablet Prev/Next Arrows */}
                   {hasMultiple && (
                     <>
                       <button
                         type="button"
                         onClick={goPrev}
                         aria-label="Previous image"
-                        className="absolute top-1/2 left-2.5 z-20 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-[#F4F0E8]/20 bg-[#050810]/65 text-[#F4F0E8] backdrop-blur-sm transition-colors hover:border-[#C9A85B] hover:text-[#C9A85B] focus-visible:outline-2 focus-visible:outline-[#C9A85B] md:-left-14 md:h-11 md:w-11"
+                        className="absolute top-1/2 left-1.5 z-10 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-[#F4F0E8]/25 bg-[#050810]/70 text-[#F4F0E8] backdrop-blur-sm transition-colors hover:border-[#C9A85B] hover:text-[#C9A85B] focus-visible:outline-2 focus-visible:outline-[#C9A85B] lg:hidden"
                       >
                         <ChevronLeft className="h-5 w-5" aria-hidden="true" />
                       </button>
@@ -495,7 +527,7 @@ export const ProjectViewer: React.FC<ProjectViewerProps> = ({
                         type="button"
                         onClick={goNext}
                         aria-label="Next image"
-                        className="absolute top-1/2 right-2.5 z-20 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-[#F4F0E8]/20 bg-[#050810]/65 text-[#F4F0E8] backdrop-blur-sm transition-colors hover:border-[#C9A85B] hover:text-[#C9A85B] focus-visible:outline-2 focus-visible:outline-[#C9A85B] md:-right-14 md:h-11 md:w-11"
+                        className="absolute top-1/2 right-1.5 z-10 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-[#F4F0E8]/25 bg-[#050810]/70 text-[#F4F0E8] backdrop-blur-sm transition-colors hover:border-[#C9A85B] hover:text-[#C9A85B] focus-visible:outline-2 focus-visible:outline-[#C9A85B] lg:hidden"
                       >
                         <ChevronRight className="h-5 w-5" aria-hidden="true" />
                       </button>
@@ -503,17 +535,25 @@ export const ProjectViewer: React.FC<ProjectViewerProps> = ({
                   )}
                 </div>
 
-                {/* Flanking Next Preview (desktop / wide tablet, only when 2+ distinct images) */}
+                {/* Desktop Next Arrow (in normal flex flow — never overlaps central image or preview) */}
+                {hasMultiple && (
+                  <button
+                    type="button"
+                    onClick={goNext}
+                    aria-label="Next image"
+                    className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#F4F0E8]/20 bg-[#050810]/70 text-[#F4F0E8] transition-colors hover:border-[#C9A85B] hover:text-[#C9A85B] focus-visible:outline-2 focus-visible:outline-[#C9A85B] lg:inline-flex"
+                  >
+                    <ChevronRight className="h-5 w-5" aria-hidden="true" />
+                  </button>
+                )}
+
+                {/* Desktop Flanking Next Preview (strictly non-overlapping, only for 2+ distinct slides) */}
                 {nextSlide && (
                   <button
                     type="button"
                     onClick={goNext}
                     aria-label={`View next image (${(nextIndex ?? 0) + 1} of ${total})`}
-                    className={`group relative hidden shrink-0 overflow-hidden rounded-[4px] opacity-40 transition-all duration-300 hover:opacity-70 focus-visible:opacity-90 focus-visible:outline-2 focus-visible:outline-[#C9A85B] md:block ${
-                      total === 2
-                        ? 'md:w-[22vw] lg:w-[24vw] translate-x-5 lg:translate-x-7'
-                        : 'md:w-[19vw] lg:w-[22vw] translate-x-5 lg:translate-x-7'
-                    }`}
+                    className="group hidden w-[14vw] max-w-[220px] shrink-0 overflow-hidden rounded-[4px] opacity-40 transition-opacity duration-300 hover:opacity-75 focus-visible:opacity-90 focus-visible:outline-2 focus-visible:outline-[#C9A85B] lg:block"
                   >
                     <div className="aspect-[16/10] w-full overflow-hidden bg-[#080d19]">
                       <ResilientImage
@@ -527,75 +567,87 @@ export const ProjectViewer: React.FC<ProjectViewerProps> = ({
                 )}
               </div>
             ) : (
-              <div className="mx-auto flex aspect-[16/9] w-full max-w-3xl flex-col items-center justify-center rounded-[4px] border border-[#C9A85B]/20 bg-[#080d19] px-8 text-center">
+              <div className="mx-auto max-w-2xl px-5 py-10 text-center">
                 <p className="editorial-eyebrow">White Horse Productions</p>
-                <p className="mt-3 font-[family-name:var(--font-display)] text-3xl font-semibold text-[#F4F0E8]">
-                  {post.title}
-                </p>
               </div>
             )}
 
-            {/* Centered Project Title & Optional Slide Caption Below Stage */}
-            <div className="mt-7 max-w-3xl px-6 text-center sm:mt-8">
-              <h1 className="font-[family-name:var(--font-display)] text-[22px] font-medium leading-[1.2] tracking-[0.01em] text-[#F4F0E8] sm:text-[26px] [text-wrap:balance]">
+            {/* Project Title — rendered EXACTLY ONCE directly below the slideshow */}
+            <div className="mx-auto mt-4 max-w-3xl px-5 text-center sm:mt-5">
+              <h1 className="font-[family-name:var(--font-display)] text-[22px] font-medium leading-[1.22] tracking-[0.01em] text-[#F4F0E8] sm:text-[26px] [text-wrap:balance]">
                 {post.title}
               </h1>
               {activeSlide?.caption && activeSlide.caption.trim() && (
-                <p className="mt-2 font-[family-name:var(--font-body)] text-xs leading-relaxed text-[#A5A5AD] sm:text-[13px]">
+                <p className="mt-1.5 font-[family-name:var(--font-body)] text-xs leading-relaxed text-[#A5A5AD] sm:text-[13px]">
                   {activeSlide.caption.trim()}
                 </p>
               )}
             </div>
           </section>
 
-          {/* PART 3.5 — Dedicated Editorial Project Information Section Below Slideshow */}
-          {hasInfoSection && (
-            <section
-              aria-label="Project details"
-              className="mx-auto max-w-5xl px-6 pt-6 sm:px-10 sm:pt-10"
-            >
-              <div className="border-t border-[#C9A85B]/20 pt-10 sm:pt-14">
+          {/* Project Information Below Title — tight spacing, zero blank sections */}
+          <section
+            aria-label="Project details"
+            className="mx-auto mt-3 max-w-5xl px-5 sm:mt-5 sm:px-8"
+          >
+            <div className="border-t border-[#C9A85B]/20 pt-6 sm:pt-8">
+              {hasDescription ? (
                 <div
                   className={
-                    hasDetailsColumn
-                      ? 'grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-14'
+                    hasMetadata
+                      ? 'grid grid-cols-1 gap-8 lg:grid-cols-12 lg:gap-12'
                       : 'mx-auto max-w-3xl'
                   }
                 >
-                  {/* Primary Editorial Column: Overview & Full Description */}
-                  <div className={hasDetailsColumn ? 'lg:col-span-8' : ''}>
-                    <h2 className="font-[family-name:var(--font-display)] text-3xl font-semibold leading-tight text-[#F4F0E8] sm:text-[34px]">
-                      {post.title}
-                    </h2>
+                  {/* Description Column (only rendered when excerpt or rich-text content exists) */}
+                  <div className={hasMetadata ? 'lg:col-span-8' : ''}>
+                    {showExcerpt && (
+                      <p className="font-[family-name:var(--font-body)] text-[15px] leading-[1.75] text-[#D5D2D0] sm:text-base">
+                        {excerptText}
+                      </p>
+                    )}
 
-                    {hasOverview && (
-                      <div className="mt-6">
-                        <p className="font-[family-name:var(--font-body)] text-[10px] font-semibold uppercase tracking-[0.2em] text-[#C9A85B]">
-                          Project Overview
-                        </p>
-                        <p className="mt-2.5 font-[family-name:var(--font-body)] text-[15px] leading-[1.75] text-[#D5D2D0] sm:text-base">
-                          {post.excerpt.trim()}
-                        </p>
+                    {hasRichBody && (
+                      <div
+                        className={`${showExcerpt ? 'mt-6' : ''} font-[family-name:var(--font-body)]`}
+                      >
+                        <TipTapRenderer doc={post.content_json} />
                       </div>
                     )}
 
-                    {hasBody && (
-                      <div className="mt-9 border-t border-[#C9A85B]/15 pt-8 font-[family-name:var(--font-body)]">
-                        <TipTapRenderer doc={post.content_json} />
+                    {!hasMetadata && (
+                      <div className="mt-6 border-t border-[#C9A85B]/15 pt-5">
+                        <button
+                          type="button"
+                          onClick={handleCopyLink}
+                          className="inline-flex items-center gap-2 font-[family-name:var(--font-body)] text-xs font-medium uppercase tracking-[0.16em] text-[#A5A5AD] transition-colors hover:text-[#C9A85B]"
+                        >
+                          {copied ? (
+                            <>
+                              <Check className="h-3.5 w-3.5 text-[#C9A85B]" aria-hidden="true" />
+                              Link Copied
+                            </>
+                          ) : (
+                            <>
+                              <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              Share Project
+                            </>
+                          )}
+                        </button>
                       </div>
                     )}
                   </div>
 
-                  {/* Secondary Details Column (renders only non-empty CMS fields) */}
-                  {hasDetailsColumn && (
+                  {/* Metadata Column */}
+                  {hasMetadata && (
                     <aside className="lg:col-span-4">
                       <dl className="divide-y divide-[#C9A85B]/15 border-y border-[#C9A85B]/15">
                         {eventDateLabel && (
-                          <div className="py-4">
+                          <div className="py-3.5">
                             <dt className="font-[family-name:var(--font-body)] text-[10px] font-semibold uppercase tracking-[0.2em] text-[#C9A85B]">
                               Event Date
                             </dt>
-                            <dd className="mt-1.5 font-[family-name:var(--font-body)] text-sm text-[#F4F0E8] tabular-nums">
+                            <dd className="mt-1 font-[family-name:var(--font-body)] text-sm text-[#F4F0E8] tabular-nums">
                               <time dateTime={getEventDateTimeAttr(post.event_start_date)}>
                                 {eventDateLabel}
                               </time>
@@ -604,11 +656,11 @@ export const ProjectViewer: React.FC<ProjectViewerProps> = ({
                         )}
 
                         {hasCategories && (
-                          <div className="py-4">
+                          <div className="py-3.5">
                             <dt className="font-[family-name:var(--font-body)] text-[10px] font-semibold uppercase tracking-[0.2em] text-[#C9A85B]">
                               Event Category
                             </dt>
-                            <dd className="mt-1.5 flex flex-wrap gap-x-2 gap-y-1 font-[family-name:var(--font-body)] text-sm text-[#F4F0E8]">
+                            <dd className="mt-1 flex flex-wrap gap-x-2 gap-y-1 font-[family-name:var(--font-body)] text-sm text-[#F4F0E8]">
                               {post.categories.map((cat, idx) => (
                                 <React.Fragment key={cat.id}>
                                   {idx > 0 && (
@@ -634,19 +686,19 @@ export const ProjectViewer: React.FC<ProjectViewerProps> = ({
                         )}
 
                         {authorValue && (
-                          <div className="py-4">
+                          <div className="py-3.5">
                             <dt className="font-[family-name:var(--font-body)] text-[10px] font-semibold uppercase tracking-[0.2em] text-[#C9A85B]">
                               Production
                             </dt>
-                            <dd className="mt-1.5 font-[family-name:var(--font-body)] text-sm text-[#F4F0E8]">
+                            <dd className="mt-1 font-[family-name:var(--font-body)] text-sm text-[#F4F0E8]">
                               {authorValue}
                             </dd>
                           </div>
                         )}
 
-                        <div className="py-4">
+                        <div className="py-3.5">
                           <dt className="sr-only">Share project</dt>
-                          <dd className="flex items-center gap-4">
+                          <dd>
                             <button
                               type="button"
                               onClick={handleCopyLink}
@@ -669,7 +721,7 @@ export const ProjectViewer: React.FC<ProjectViewerProps> = ({
                       </dl>
 
                       {onNavigate && (
-                        <div className="mt-7">
+                        <div className="mt-6">
                           <button
                             type="button"
                             onClick={() => onNavigate('contact')}
@@ -682,11 +734,88 @@ export const ProjectViewer: React.FC<ProjectViewerProps> = ({
                     </aside>
                   )}
                 </div>
-              </div>
+              ) : (
+                /* No description present — compact metadata strip with zero wasted space */
+                <div className="flex flex-col gap-5 sm:flex-row sm:flex-wrap sm:items-start sm:justify-center sm:gap-x-10 sm:gap-y-5">
+                  {eventDateLabel && (
+                    <div className="sm:text-center">
+                      <p className="font-[family-name:var(--font-body)] text-[10px] font-semibold uppercase tracking-[0.2em] text-[#C9A85B]">
+                        Event Date
+                      </p>
+                      <p className="mt-1 font-[family-name:var(--font-body)] text-sm text-[#F4F0E8] tabular-nums">
+                        <time dateTime={getEventDateTimeAttr(post.event_start_date)}>
+                          {eventDateLabel}
+                        </time>
+                      </p>
+                    </div>
+                  )}
 
-              {/* Embedded Video / Social Media if configured in CMS */}
+                  {hasCategories && (
+                    <div className="sm:text-center">
+                      <p className="font-[family-name:var(--font-body)] text-[10px] font-semibold uppercase tracking-[0.2em] text-[#C9A85B]">
+                        Event Category
+                      </p>
+                      <div className="mt-1 flex flex-wrap gap-x-2 gap-y-1 font-[family-name:var(--font-body)] text-sm text-[#F4F0E8] sm:justify-center">
+                        {post.categories.map((cat, idx) => (
+                          <React.Fragment key={cat.id}>
+                            {idx > 0 && (
+                              <span aria-hidden="true" className="text-[#A5A5AD]">
+                                ·
+                              </span>
+                            )}
+                            {onSelectCategory ? (
+                              <button
+                                type="button"
+                                onClick={() => onSelectCategory(cat.slug)}
+                                className="text-[#F4F0E8] transition-colors hover:text-[#C9A85B]"
+                              >
+                                {cat.name}
+                              </button>
+                            ) : (
+                              <span>{cat.name}</span>
+                            )}
+                          </React.Fragment>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {authorValue && (
+                    <div className="sm:text-center">
+                      <p className="font-[family-name:var(--font-body)] text-[10px] font-semibold uppercase tracking-[0.2em] text-[#C9A85B]">
+                        Production
+                      </p>
+                      <p className="mt-1 font-[family-name:var(--font-body)] text-sm text-[#F4F0E8]">
+                        {authorValue}
+                      </p>
+                    </div>
+                  )}
+
+                  <div className="flex items-center sm:pt-3.5">
+                    <button
+                      type="button"
+                      onClick={handleCopyLink}
+                      className="inline-flex items-center gap-2 font-[family-name:var(--font-body)] text-xs font-medium uppercase tracking-[0.16em] text-[#A5A5AD] transition-colors hover:text-[#C9A85B]"
+                    >
+                      {copied ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-[#C9A85B]" aria-hidden="true" />
+                          Link Copied
+                        </>
+                      ) : (
+                        <>
+                          <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          Share Project
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Embedded Media (only when configured in CMS) */}
               {hasEmbedded && (
-                <div className="mt-12 space-y-10">
+                <div className="mt-10 space-y-8">
                   <EmbeddedMediaSection items={post.embedded_media} placement="top" />
                   <EmbeddedMediaSection
                     items={post.embedded_media}
@@ -700,22 +829,22 @@ export const ProjectViewer: React.FC<ProjectViewerProps> = ({
                   />
                 </div>
               )}
-            </section>
-          )}
+            </div>
+          </section>
 
-          {/* Related Projects (opens seamlessly inside the same viewer) */}
+          {/* Related Projects (opens inside the same viewer) */}
           {relatedPosts.length > 0 && (
             <section
               aria-label="Related projects"
-              className="mx-auto mt-16 max-w-6xl px-6 sm:px-10"
+              className="mx-auto mt-10 max-w-5xl px-5 sm:mt-14 sm:px-8"
             >
-              <div className="border-t border-[#C9A85B]/20 pt-10">
+              <div className="border-t border-[#C9A85B]/20 pt-8">
                 <div className="flex items-end justify-between gap-4">
                   <div>
                     <p className="font-[family-name:var(--font-body)] text-[10px] font-semibold uppercase tracking-[0.2em] text-[#C9A85B]">
                       Continue Exploring
                     </p>
-                    <h2 className="mt-1.5 font-[family-name:var(--font-display)] text-2xl font-semibold text-[#F4F0E8] sm:text-3xl">
+                    <h2 className="mt-1 font-[family-name:var(--font-display)] text-2xl font-semibold text-[#F4F0E8] sm:text-3xl">
                       Related Projects
                     </h2>
                   </div>
@@ -728,7 +857,7 @@ export const ProjectViewer: React.FC<ProjectViewerProps> = ({
                   </button>
                 </div>
 
-                <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   {relatedPosts.map((rel) => {
                     const thumb = getLeadThumbnail(rel);
                     return (
@@ -754,7 +883,7 @@ export const ProjectViewer: React.FC<ProjectViewerProps> = ({
                           <div className="flex h-full w-full items-end bg-gradient-to-br from-[#0e172a] to-[#060911] p-5" />
                         )}
                         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#050810]/90 via-[#050810]/30 to-transparent" />
-                        <div className="pointer-events-none absolute inset-x-0 bottom-0 p-4 sm:p-5">
+                        <div className="pointer-events-none absolute inset-x-0 bottom-0 p-4">
                           <h3 className="font-[family-name:var(--font-body)] text-base font-medium uppercase leading-snug tracking-[0.04em] text-[#F4F0E8] transition-colors group-hover:text-[#C9A85B]">
                             {rel.title}
                           </h3>
@@ -770,4 +899,10 @@ export const ProjectViewer: React.FC<ProjectViewerProps> = ({
       )}
     </div>
   );
+
+  if (typeof document === 'undefined') {
+    return viewerNode;
+  }
+
+  return createPortal(viewerNode, document.body);
 };

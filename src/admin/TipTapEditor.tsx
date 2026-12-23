@@ -100,7 +100,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({value, onChange, onNo
       }),
       PlaceholderExtension.configure({
         placeholder:
-          'Write your production story, technical architecture breakdown, and event highlights...',
+          'Optional project description, event highlights, or production notes...',
       }),
     ],
     content: value,
