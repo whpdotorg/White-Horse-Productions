@@ -443,11 +443,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
             {/* Editorial Text */}
             <div
-              className={`order-1 min-w-0 text-center lg:text-left ${
+              className={`order-1 min-w-0 text-center ${
                 hasVisionVisuals ? 'lg:order-2 lg:col-span-6' : 'lg:col-span-8 lg:col-start-3'
               }`}
             >
-              <div className="mx-auto h-[1px] w-14 bg-[#D4AF37]/75 lg:mx-0" aria-hidden="true" />
+              <div className="mx-auto h-[1px] w-14 bg-[#D4AF37]/75" aria-hidden="true" />
 
               <h2
                 id="our-vision-heading"
@@ -457,13 +457,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </h2>
 
               {vision.description && (
-                <p className="mx-auto mt-6 max-w-xl font-display text-xl leading-[1.55] text-[#F4F6FA]/92 sm:text-2xl sm:leading-[1.5] lg:mx-0">
+                <p className="mx-auto mt-6 max-w-xl font-display text-xl leading-[1.55] text-[#F4F6FA]/92 sm:text-2xl sm:leading-[1.5]">
                   {vision.description}
                 </p>
               )}
 
               {vision.supporting_text && (
-                <p className="mx-auto mt-5 max-w-xl text-sm leading-relaxed text-[#A3B1C6] sm:text-base lg:mx-0">
+                <p className="mx-auto mt-5 max-w-xl text-sm leading-relaxed text-[#A3B1C6] sm:text-base">
                   {vision.supporting_text}
                 </p>
               )}
@@ -486,7 +486,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <div className="mx-auto max-w-7xl px-5 py-14 sm:px-6 sm:py-20 lg:px-10 lg:py-24">
           <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-14">
             {/* Editorial Copy + Key Strengths */}
-            <div className={`min-w-0 ${hasOrbitVisuals ? 'lg:col-span-6' : 'lg:col-span-8 lg:col-start-3'}`}>
+            <div className={`min-w-0 text-center ${hasOrbitVisuals ? 'lg:col-span-6' : 'lg:col-span-8 lg:col-start-3'}`}>
               <h2
                 id="why-us-heading"
                 className="font-display text-3xl font-semibold tracking-tight text-[#F4F6FA] sm:text-4xl lg:text-[2.75rem] lg:leading-[1.1]"
@@ -494,7 +494,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 {why_us.heading}
               </h2>
 
-              <div className="mt-4 h-[1px] w-14 bg-[#D4AF37]/75" aria-hidden="true" />
+              <div className="mx-auto mt-4 h-[1px] w-14 bg-[#D4AF37]/75" aria-hidden="true" />
 
               {why_us.description && (
                 <p className="mt-6 text-[15px] leading-[1.75] text-[#A3B1C6] sm:text-base">
@@ -505,15 +505,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
               {why_us.strengths.length > 0 && (
                 <ul className="mt-8 divide-y divide-[#1b2844]/85 border-t border-b border-[#1b2844]/85">
                   {why_us.strengths.map((item, idx) => (
-                    <li key={item.id || idx} className="flex items-start gap-4 py-5">
-                      <span
-                        aria-hidden="true"
-                        className="mt-0.5 font-mono text-xs font-medium tracking-[0.16em] text-[#D4AF37] tabular-nums"
-                      >
-                        {item.number || String(idx + 1).padStart(2, '0')}
-                      </span>
+                    <li key={item.id || idx} className="flex flex-col items-center py-5 text-center">
                       <div className="min-w-0">
-                        <h3 className="font-display text-xl font-semibold text-[#F4F6FA] sm:text-[1.35rem]">
+                        <h3 className="font-display text-xl font-semibold text-[#D4AF37] sm:text-[1.35rem]">
                           {item.title}
                         </h3>
                         <p className="mt-1 text-sm leading-relaxed text-[#A3B1C6] sm:text-[15px]">
