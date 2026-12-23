@@ -194,6 +194,31 @@ function sanitizeGalleryInputItems(raw: unknown): StoredPostGalleryEntry[] {
   return out;
 }
 
+export const D1_MAX_IN_CLAUSE_PARAMS = 80;
+
+export async function queryInChunks<T>(
+  ids: readonly string[],
+  runChunk: (chunk: string[]) => Promise<T[]>,
+  chunkSize = D1_MAX_IN_CLAUSE_PARAMS,
+): Promise<T[]> {
+  const uniqueIds = Array.from(
+    new Set(
+      ids
+        .filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+        .map((id) => id.trim()),
+    ),
+  );
+  if (uniqueIds.length === 0) return [];
+  const size = Math.max(1, Math.min(chunkSize, D1_MAX_IN_CLAUSE_PARAMS));
+  const out: T[] = [];
+  for (let i = 0; i < uniqueIds.length; i += size) {
+    const chunk = uniqueIds.slice(i, i + size);
+    const rows = await runChunk(chunk);
+    out.push(...rows);
+  }
+  return out;
+}
+
 async function hydratePosts(db: CmsD1Database, rawPosts: RawPostRow[]): Promise<PostRecord[]> {
   if (rawPosts.length === 0) return [];
 
@@ -211,31 +236,36 @@ async function hydratePosts(db: CmsD1Database, rawPosts: RawPostRow[]): Promise<
 
   const mediaMap = new Map<string, MediaRecord>();
   if (mediaIdSet.size > 0) {
-    const ids = Array.from(mediaIdSet);
-    const placeholders = ids.map(() => '?').join(',');
-    const mediaRes = await db
-      .prepare(`SELECT * FROM media WHERE id IN (${placeholders})`)
-      .bind(...ids)
-      .all<RawMediaRow>();
-    for (const row of mediaRes.results) {
+    const mediaRows = await queryInChunks(Array.from(mediaIdSet), async (chunk) => {
+      const placeholders = chunk.map(() => '?').join(',');
+      const mediaRes = await db
+        .prepare(`SELECT * FROM media WHERE id IN (${placeholders})`)
+        .bind(...chunk)
+        .all<RawMediaRow>();
+      return mediaRes.results;
+    });
+    for (const row of mediaRows) {
       mediaMap.set(row.id, mapMediaRow(row));
     }
   }
 
   const categoriesByPost = new Map<string, CategoryRecord[]>();
-  const postPlaceholders = postIds.map(() => '?').join(',');
-  const catRes = await db
-    .prepare(
-      `SELECT pc.post_id, c.id, c.name, c.slug, c.description, c.created_at
-       FROM post_categories pc
-       INNER JOIN categories c ON c.id = pc.category_id
-       WHERE pc.post_id IN (${postPlaceholders})
-       ORDER BY c.name ASC`,
-    )
-    .bind(...postIds)
-    .all<RawCategoryRow & {post_id: string}>();
+  const catRows = await queryInChunks(postIds, async (chunk) => {
+    const postPlaceholders = chunk.map(() => '?').join(',');
+    const catRes = await db
+      .prepare(
+        `SELECT pc.post_id, c.id, c.name, c.slug, c.description, c.created_at
+         FROM post_categories pc
+         INNER JOIN categories c ON c.id = pc.category_id
+         WHERE pc.post_id IN (${postPlaceholders})
+         ORDER BY c.name ASC`,
+      )
+      .bind(...chunk)
+      .all<RawCategoryRow & {post_id: string}>();
+    return catRes.results;
+  });
 
-  for (const row of catRes.results) {
+  for (const row of catRows) {
     const list = categoriesByPost.get(row.post_id) ?? [];
     list.push({
       id: row.id,
@@ -704,18 +734,19 @@ async function hydrateMediaByIdMap(
   db: CmsD1Database,
   ids: Array<string | null | undefined>,
 ): Promise<Map<string, MediaRecord>> {
-  const uniqueIds = Array.from(
-    new Set(ids.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)),
-  );
   const byId = new Map<string, MediaRecord>();
-  if (uniqueIds.length === 0) return byId;
-
-  const placeholders = uniqueIds.map(() => '?').join(', ');
-  const rows = await db
-    .prepare(`SELECT * FROM media WHERE id IN (${placeholders})`)
-    .bind(...uniqueIds)
-    .all<RawMediaRow>();
-  for (const row of rows.results) {
+  const rows = await queryInChunks(
+    ids.filter((id): id is string => typeof id === 'string'),
+    async (chunk) => {
+      const placeholders = chunk.map(() => '?').join(', ');
+      const res = await db
+        .prepare(`SELECT * FROM media WHERE id IN (${placeholders})`)
+        .bind(...chunk)
+        .all<RawMediaRow>();
+      return res.results;
+    },
+  );
+  for (const row of rows) {
     byId.set(row.id, mapMediaRow(row));
   }
   return byId;
@@ -1032,15 +1063,7 @@ export async function getHeroFeaturedMediaWithMeta(
     if (ids.length >= MAX_HERO_FEATURED_MEDIA) break;
   }
   if (ids.length === 0) return {media: [], updated_at: row.updated_at || null};
-  const placeholders = ids.map(() => '?').join(', ');
-  const rows = await db
-    .prepare(`SELECT * FROM media WHERE id IN (${placeholders})`)
-    .bind(...ids)
-    .all<RawMediaRow>();
-  const byId = new Map<string, MediaRecord>();
-  for (const r of rows.results) {
-    byId.set(r.id, mapMediaRow(r));
-  }
+  const byId = await hydrateMediaByIdMap(db, ids);
   return {
     media: ids.map((id) => byId.get(id)).filter((item): item is MediaRecord => Boolean(item)),
     updated_at: row.updated_at || null,
@@ -1211,15 +1234,7 @@ export async function getFeaturedWorksSlidesWithMeta(
   if (filteredEntries.length === 0) return {slides: [], updated_at: row?.updated_at ?? null};
 
   const ids = filteredEntries.map((e) => e.mediaId);
-  const ph = ids.map(() => '?').join(', ');
-  const rows = await db
-    .prepare(`SELECT * FROM media WHERE id IN (${ph})`)
-    .bind(...ids)
-    .all<RawMediaRow>();
-  const byId = new Map<string, MediaRecord>();
-  for (const r of rows.results) {
-    byId.set(r.id, mapMediaRow(r));
-  }
+  const byId = await hydrateMediaByIdMap(db, ids);
 
   const slides = filteredEntries
     .map((entry): FeaturedWorksSlideItem | null => {
@@ -1879,14 +1894,17 @@ async function hydrateHomepageContent(
 
   let featuredPosts: PostRecord[] = [];
   if (input.featured_works.post_ids.length > 0) {
-    const placeholders = input.featured_works.post_ids.map(() => '?').join(', ');
-    const postRows = await db
-      .prepare(
-        `SELECT * FROM posts WHERE id IN (${placeholders}) AND status = 'published'`,
-      )
-      .bind(...input.featured_works.post_ids)
-      .all<RawPostRow>();
-    const hydrated = await hydratePosts(db, postRows.results);
+    const postRows = await queryInChunks(input.featured_works.post_ids, async (chunk) => {
+      const placeholders = chunk.map(() => '?').join(', ');
+      const res = await db
+        .prepare(
+          `SELECT * FROM posts WHERE id IN (${placeholders}) AND status = 'published'`,
+        )
+        .bind(...chunk)
+        .all<RawPostRow>();
+      return res.results;
+    });
+    const hydrated = await hydratePosts(db, postRows);
     const postById = new Map(hydrated.map((p) => [p.id, p]));
     featuredPosts = input.featured_works.post_ids
       .map((id) => postById.get(id))
@@ -1999,12 +2017,15 @@ async function prepareHomepageContentSave(
   // Validate requested featured post IDs for existence in `posts` WITHOUT dropping drafts/unpublished posts
   let validPostIds: string[] = [];
   if (next.featured_works.post_ids.length > 0) {
-    const placeholders = next.featured_works.post_ids.map(() => '?').join(', ');
-    const rows = await db
-      .prepare(`SELECT id FROM posts WHERE id IN (${placeholders})`)
-      .bind(...next.featured_works.post_ids)
-      .all<{id: string}>();
-    const existingSet = new Set(rows.results.map((r) => r.id));
+    const existingRows = await queryInChunks(next.featured_works.post_ids, async (chunk) => {
+      const placeholders = chunk.map(() => '?').join(', ');
+      const rows = await db
+        .prepare(`SELECT id FROM posts WHERE id IN (${placeholders})`)
+        .bind(...chunk)
+        .all<{id: string}>();
+      return rows.results;
+    });
+    const existingSet = new Set(existingRows.map((r) => r.id));
     validPostIds = next.featured_works.post_ids.filter((id) => existingSet.has(id));
   }
 
@@ -2553,21 +2574,44 @@ export async function getPublicPostBySlug(
   const categoryIds = post.categories.map((c) => c.id);
   let relatedRows: RawPostRow[] = [];
   if (categoryIds.length > 0) {
-    const ph = categoryIds.map(() => '?').join(',');
-    const res = await db
-      .prepare(
-        `SELECT DISTINCT p.* FROM posts p
-         INNER JOIN post_categories pc ON pc.post_id = p.id
-         WHERE p.status = 'published' AND p.id != ? AND pc.category_id IN (${ph})
-         ORDER BY CASE WHEN p.event_start_date IS NOT NULL AND p.event_start_date != '' THEN 0 ELSE 1 END ASC,
-                  p.event_start_date DESC,
-                  COALESCE(p.event_end_date, p.event_start_date) DESC,
-                  p.created_at DESC
-         LIMIT 3`,
-      )
-      .bind(post.id, ...categoryIds)
-      .all<RawPostRow>();
-    relatedRows = res.results;
+    const seenRelated = new Set<string>();
+    const collected: RawPostRow[] = [];
+    const chunks = await queryInChunks(categoryIds, async (chunk) => {
+      const ph = chunk.map(() => '?').join(',');
+      const res = await db
+        .prepare(
+          `SELECT DISTINCT p.* FROM posts p
+           INNER JOIN post_categories pc ON pc.post_id = p.id
+           WHERE p.status = 'published' AND p.id != ? AND pc.category_id IN (${ph})
+           ORDER BY CASE WHEN p.event_start_date IS NOT NULL AND p.event_start_date != '' THEN 0 ELSE 1 END ASC,
+                    p.event_start_date DESC,
+                    COALESCE(p.event_end_date, p.event_start_date) DESC,
+                    p.created_at DESC
+           LIMIT 3`,
+        )
+        .bind(post.id, ...chunk)
+        .all<RawPostRow>();
+      return res.results;
+    });
+    for (const row of chunks) {
+      if (seenRelated.has(row.id)) continue;
+      seenRelated.add(row.id);
+      collected.push(row);
+    }
+    relatedRows = collected
+      .sort((a, b) => {
+        const aHas = a.event_start_date ? 0 : 1;
+        const bHas = b.event_start_date ? 0 : 1;
+        if (aHas !== bHas) return aHas - bHas;
+        const aStart = a.event_start_date || '';
+        const bStart = b.event_start_date || '';
+        if (aStart !== bStart) return bStart.localeCompare(aStart);
+        const aEnd = a.event_end_date || aStart;
+        const bEnd = b.event_end_date || bStart;
+        if (aEnd !== bEnd) return bEnd.localeCompare(aEnd);
+        return (b.created_at || '').localeCompare(a.created_at || '');
+      })
+      .slice(0, 3);
   }
 
   if (relatedRows.length < 3) {
@@ -2651,7 +2695,7 @@ export async function listAdminPosts(
   opts: {status?: string; categoryId?: string; search?: string; page?: number; limit?: number},
 ): Promise<{posts: PostRecord[]; total: number; page: number; limit: number; totalPages: number}> {
   const page = Math.max(1, Math.floor(opts.page ?? 1));
-  const limit = Math.min(50, Math.max(1, Math.floor(opts.limit ?? 20)));
+  const limit = Math.min(100, Math.max(1, Math.floor(opts.limit ?? 20)));
   const offset = (page - 1) * limit;
 
   const whereParts: string[] = ['1=1'];
@@ -2795,12 +2839,15 @@ async function validateMediaIds(db: CmsD1Database, ids: string[]): Promise<strin
   if (ids.length === 0) return [];
   const unique = Array.from(new Set(ids.filter((id) => typeof id === 'string' && id.trim())));
   if (unique.length === 0) return [];
-  const ph = unique.map(() => '?').join(',');
-  const res = await db
-    .prepare(`SELECT id FROM media WHERE id IN (${ph})`)
-    .bind(...unique)
-    .all<{id: string}>();
-  const validSet = new Set(res.results.map((r) => r.id));
+  const rows = await queryInChunks(unique, async (chunk) => {
+    const ph = chunk.map(() => '?').join(',');
+    const res = await db
+      .prepare(`SELECT id FROM media WHERE id IN (${ph})`)
+      .bind(...chunk)
+      .all<{id: string}>();
+    return res.results;
+  });
+  const validSet = new Set(rows.map((r) => r.id));
   return unique.filter((id) => validSet.has(id));
 }
 
@@ -2812,12 +2859,15 @@ async function syncPostCategories(
   const unique = Array.from(new Set(categoryIds.filter((c) => typeof c === 'string' && c.trim())));
   let validCategoryIds: string[] = [];
   if (unique.length > 0) {
-    const ph = unique.map(() => '?').join(',');
-    const validCats = await db
-      .prepare(`SELECT id FROM categories WHERE id IN (${ph})`)
-      .bind(...unique)
-      .all<{id: string}>();
-    validCategoryIds = validCats.results.map((cat) => cat.id);
+    const validCats = await queryInChunks(unique, async (chunk) => {
+      const ph = chunk.map(() => '?').join(',');
+      const res = await db
+        .prepare(`SELECT id FROM categories WHERE id IN (${ph})`)
+        .bind(...chunk)
+        .all<{id: string}>();
+      return res.results;
+    });
+    validCategoryIds = validCats.map((cat) => cat.id);
   }
   const statements = [
     db.prepare('DELETE FROM post_categories WHERE post_id = ?').bind(postId),

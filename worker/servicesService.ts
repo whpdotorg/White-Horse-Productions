@@ -752,14 +752,18 @@ async function hydrateServices(
   const uniqueCatIds = Array.from(new Set(categoryIds));
   const catMap = new Map<string, RawServiceCategoryRow>();
   if (uniqueCatIds.length > 0) {
-    const placeholders = uniqueCatIds.map(() => '?').join(',');
-    const catRows = await db
-      .prepare(`SELECT * FROM service_categories WHERE id IN (${placeholders})`)
-      .bind(...uniqueCatIds)
-      .all<RawServiceCategoryRow>();
-    for (const c of catRows.results) {
-      catMap.set(c.id, c);
-      if (c.cover_image_id) mediaIds.push(c.cover_image_id);
+    const chunkSize = 80;
+    for (let i = 0; i < uniqueCatIds.length; i += chunkSize) {
+      const chunk = uniqueCatIds.slice(i, i + chunkSize);
+      const placeholders = chunk.map(() => '?').join(',');
+      const catRows = await db
+        .prepare(`SELECT * FROM service_categories WHERE id IN (${placeholders})`)
+        .bind(...chunk)
+        .all<RawServiceCategoryRow>();
+      for (const c of catRows.results) {
+        catMap.set(c.id, c);
+        if (c.cover_image_id) mediaIds.push(c.cover_image_id);
+      }
     }
   }
 

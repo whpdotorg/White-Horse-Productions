@@ -1,5 +1,6 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {
+  AlertTriangle,
   Archive,
   Briefcase,
   CheckCircle2,
@@ -14,6 +15,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  RefreshCw,
   Search,
   Settings as SettingsIcon,
   Trash2,
@@ -29,7 +31,7 @@ import {BrandLogo} from '../components/BrandLogo.tsx';
 import {formatEventDateRange} from '../utils/eventDate.ts';
 import {AdminAuthGate} from './AdminAuthGate.tsx';
 import {HomepageEditor} from './HomepageEditor.tsx';
-import {adminApi, clearMemoryAdminToken} from './adminApi.ts';
+import {adminApi, AdminApiError, clearMemoryAdminToken} from './adminApi.ts';
 import {CategoriesView} from './CategoriesView.tsx';
 import {FeaturedWorksManager} from './FeaturedWorksManager.tsx';
 import {MediaLibraryView} from './MediaLibraryView.tsx';
@@ -82,6 +84,12 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
   const [categoryFilter, setCategoryFilter] = useState<string>('');
   const [postSearch, setPostSearch] = useState('');
   const [loadingPosts, setLoadingPosts] = useState(false);
+  const [postsLoaded, setPostsLoaded] = useState(false);
+  const [postsError, setPostsError] = useState<{
+    message: string;
+    status?: number;
+    code?: string;
+  } | null>(null);
   const [confirmDeletePost, setConfirmDeletePost] = useState<PostRecord | null>(null);
 
   const notify = useCallback((message: string, type: 'success' | 'error' = 'success') => {
@@ -124,20 +132,38 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
 
   const loadPostsList = useCallback(async () => {
     setLoadingPosts(true);
+    setPostsError(null);
     try {
       const [postsRes, catRes] = await Promise.all([
         adminApi.listPosts({
           status: statusFilter || undefined,
           categoryId: categoryFilter || undefined,
           search: postSearch || undefined,
-          limit: 50,
+          limit: 100,
         }),
         adminApi.listCategories(),
       ]);
       setPosts(postsRes.posts);
       setCategories(catRes.categories);
+      setPostsLoaded(true);
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Unable to load articles.', 'error');
+      setPostsLoaded(false);
+      if (err instanceof AdminApiError) {
+        const code =
+          typeof err.details?.code === 'string' && err.details.code
+            ? err.details.code
+            : undefined;
+        setPostsError({
+          message: err.message,
+          status: err.status,
+          code,
+        });
+        notify(err.message, 'error');
+      } else {
+        const message = err instanceof Error ? err.message : 'Unable to load articles.';
+        setPostsError({message});
+        notify(message, 'error');
+      }
     } finally {
       setLoadingPosts(false);
     }
@@ -713,9 +739,57 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
                         <div className="p-8 text-center text-xs text-[#A3B1C6]">
                           Loading articles...
                         </div>
-                      ) : posts.length === 0 ? (
+                      ) : postsError ? (
+                        <div
+                          role="alert"
+                          className="flex flex-col items-center justify-center gap-3 p-10 text-center"
+                        >
+                          <div className="flex h-10 w-10 items-center justify-center rounded-full border border-red-500/30 bg-red-500/10 text-red-400">
+                            <AlertTriangle className="h-5 w-5" />
+                          </div>
+                          <div className="space-y-1">
+                            <h3 className="text-sm font-semibold text-[#F4F6FA]">
+                              {postsError.status === 401 || postsError.status === 403
+                                ? 'Authentication required to load articles'
+                                : postsError.code === 'DATABASE_SCHEMA_ERROR'
+                                  ? 'Database schema error while loading articles'
+                                  : postsError.code === 'DATABASE_QUERY_LIMIT'
+                                    ? 'Database query limit exceeded while loading articles'
+                                    : postsError.code === 'DATABASE_ERROR'
+                                      ? 'Database error while loading articles'
+                                      : 'Unable to load articles'}
+                            </h3>
+                            <p className="max-w-lg text-xs text-[#A3B1C6]">
+                              {postsError.message}
+                            </p>
+                            {(postsError.status || postsError.code) && (
+                              <p className="font-mono text-[11px] text-[#6C7C96]">
+                                {[
+                                  postsError.status ? `HTTP ${postsError.status}` : null,
+                                  postsError.code ? `Code: ${postsError.code}` : null,
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              </p>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={loadPostsList}
+                            className="mt-1 inline-flex h-9 items-center gap-2 rounded-lg border border-[#D4AF37]/50 bg-[#D4AF37]/10 px-4 text-xs font-medium text-[#E7C65A] hover:bg-[#D4AF37]/20"
+                          >
+                            <RefreshCw className="h-3.5 w-3.5" /> Retry
+                          </button>
+                        </div>
+                      ) : postsLoaded && posts.length === 0 ? (
                         <div className="p-12 text-center text-sm text-[#A3B1C6]">
-                          No articles match the current filters.
+                          {statusFilter || categoryFilter || postSearch.trim()
+                            ? 'No articles match the current filters.'
+                            : 'No articles exist in the database yet.'}
+                        </div>
+                      ) : !postsLoaded ? (
+                        <div className="p-12 text-center text-xs text-[#A3B1C6]">
+                          Articles have not loaded yet.
                         </div>
                       ) : (
                         <div className="overflow-x-auto">

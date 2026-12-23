@@ -143,6 +143,51 @@ function getMaxUploadBytes(env: CmsEnv): number {
   return Number.isFinite(raw) && raw > 0 ? Math.min(raw, 25 * 1024 * 1024) : 10485760;
 }
 
+function redactDiagnosticMessage(raw: string): string {
+  return raw
+    .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [REDACTED]')
+    .replace(/((?:password|secret|token|authorization|cookie|api[_-]?key)\s*[:=]\s*)[^\s,;]+/gi, '$1[REDACTED]')
+    .slice(0, 300);
+}
+
+function classifyApiError(err: unknown): {code: string; message: string; diagnostic: string} {
+  const rawMessage = err instanceof Error ? err.message : String(err ?? 'Unknown error');
+  const diagnostic = redactDiagnosticMessage(rawMessage);
+  const lower = rawMessage.toLowerCase();
+
+  if (lower.includes('too many sql variables') || lower.includes('bind parameter')) {
+    return {
+      code: 'DATABASE_QUERY_LIMIT',
+      message: 'A database query exceeded the parameter limit. Please contact an administrator.',
+      diagnostic,
+    };
+  }
+  if (lower.includes('no such table') || lower.includes('no such column') || lower.includes('has no column named')) {
+    return {
+      code: 'DATABASE_SCHEMA_ERROR',
+      message: 'Database schema mismatch detected. Please verify pending migrations before retrying.',
+      diagnostic,
+    };
+  }
+  if (
+    lower.includes('d1_error') ||
+    lower.includes('sqlite') ||
+    lower.includes('database write failed') ||
+    lower.includes('d1_')
+  ) {
+    return {
+      code: 'DATABASE_ERROR',
+      message: 'Database operation failed. Please retry shortly.',
+      diagnostic,
+    };
+  }
+  return {
+    code: 'INTERNAL_ERROR',
+    message: 'An unexpected server error occurred. Please retry shortly.',
+    diagnostic,
+  };
+}
+
 export async function handleCmsApiRequest(
   request: Request,
   env: CmsEnv,
@@ -155,6 +200,35 @@ export async function handleCmsApiRequest(
   const path = url.pathname;
   const method = request.method.toUpperCase();
 
+  try {
+    return await handleCmsApiRequestInner(request, url, path, method, env, options);
+  } catch (err) {
+    const classified = classifyApiError(err);
+    console.error('[CMS API Error]', {
+      method,
+      path,
+      code: classified.code,
+      message: classified.diagnostic,
+    });
+    return jsonResponse(
+      {error: classified.message, code: classified.code},
+      500,
+      PRIVATE_NO_STORE_HEADERS,
+    );
+  }
+}
+
+async function handleCmsApiRequestInner(
+  request: Request,
+  url: URL,
+  path: string,
+  method: string,
+  env: CmsEnv,
+  options?: {
+    onInvalidatePublicCache?: () => Promise<void> | void;
+    resolveLocalAsset?: (assetPath: string) => Promise<Response | null>;
+  },
+): Promise<Response | null> {
   await ensureInitialEditorialSeed(env.DB);
 
   const invalidateCache = async () => {
