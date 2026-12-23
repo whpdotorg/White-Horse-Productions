@@ -243,7 +243,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       >
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute right-0 top-1/2 h-80 w-80 -translate-y-1/2 rounded-full bg-[#D4AF37]/[0.05] blur-3xl"
+          className="pointer-events-none absolute right-0 top-1/2 h-80 w-80 -translate-y-1/2 rounded-full bg-[#C9A85B]/[0.04] blur-3xl"
         />
 
         <div className="mx-auto max-w-7xl px-6 py-12 md:py-20 lg:px-10 lg:py-24">
@@ -255,29 +255,29 @@ export const HomeView: React.FC<HomeViewProps> = ({
               }`}
             >
               {intro.eyebrow && (
-                <p className="text-[11px] font-medium uppercase tracking-[0.24em] text-[#D4AF37] md:text-xs">
+                <p className="editorial-eyebrow">
                   {intro.eyebrow}
                 </p>
               )}
 
               <h2
                 id="about-us-heading"
-                className="mt-2.5 font-display text-3xl font-semibold tracking-tight text-[#F4F6FA] md:mt-3 md:text-4xl lg:text-[2.75rem] lg:leading-[1.1]"
+                className="editorial-heading mt-2.5 md:mt-3"
               >
                 {intro.heading}
               </h2>
 
               <div
-                className="mx-auto mt-3.5 h-[1px] w-14 bg-[#D4AF37]/75 md:mt-4"
+                className="mx-auto mt-3.5 h-[1px] w-14 bg-[#C9A85B]/70 md:mt-4"
                 aria-hidden="true"
               />
 
-              <div className="mx-auto mt-5 max-w-[38ch] space-y-5 text-[17px] leading-[1.65] text-[#CBD5E1] md:mt-6 md:max-w-none md:space-y-4 md:text-base md:leading-[1.75]">
-                {intro.description && <p>{intro.description}</p>}
-                {intro.supporting_text && <p className="text-[#A3B1C6]">{intro.supporting_text}</p>}
+              <div className="mx-auto mt-5 max-w-[38ch] space-y-5 md:mt-6 md:max-w-none md:space-y-4">
+                {intro.description && <p className="editorial-body">{intro.description}</p>}
+                {intro.supporting_text && <p className="editorial-body">{intro.supporting_text}</p>}
                 {intro.motto && (
                   <p>
-                    <strong className="font-semibold text-[#E7C65A]">{intro.motto}</strong>
+                    <strong className="editorial-motto">{intro.motto}</strong>
                   </p>
                 )}
               </div>
@@ -287,7 +287,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <a
                     href={intro.cta_href}
                     onClick={(e) => handleCtaClick(e, intro.cta_href)}
-                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-[#D4AF37]/50 bg-[#0b1120] px-6 text-sm font-medium text-[#E7C65A] transition-colors hover:bg-[#D4AF37] hover:text-[#060911]"
+                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-[#C9A85B]/50 bg-[#0b1120] px-6 font-[family-name:var(--font-body)] text-sm font-medium text-[#C9A85B] transition-colors hover:bg-[#C9A85B] hover:text-[#060911]"
                   >
                     {intro.cta_label}
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -319,10 +319,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     <>
                       <div
                         aria-hidden="true"
-                        className="pointer-events-none absolute bottom-1.5 left-1 aspect-square w-[60%] rounded-full border border-[#D4AF37]/35 md:bottom-3 md:left-3 md:w-[62%]"
+                        className="pointer-events-none absolute bottom-1.5 left-1 aspect-square w-[60%] rounded-full border border-[#C9A85B]/35 md:bottom-3 md:left-3 md:w-[62%]"
                       />
                       <div
-                        className={`relative z-10 aspect-square w-[60%] overflow-hidden rounded-full border-2 border-[#D4AF37]/65 bg-[#0b1120] p-1.5 shadow-[0_20px_50px_rgba(0,0,0,0.55)] md:ml-0 md:w-[62%] md:p-2 ${
+                        className={`relative z-10 aspect-square w-[60%] overflow-hidden rounded-full border-2 border-[#C9A85B]/60 bg-[#0b1120] p-1.5 shadow-[0_20px_50px_rgba(0,0,0,0.55)] md:ml-0 md:w-[62%] md:p-2 ${
                           introBg ? '-mt-[45%] ml-1.5 md:-mt-[44%]' : 'mx-auto'
                         }`}
                       >
@@ -361,7 +361,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   {/* Outer thin gold orbital outline */}
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute -top-2 left-[14%] aspect-square w-[68%] rounded-full border border-[#D4AF37]/20 sm:w-[66%] lg:-top-3 lg:left-[8%] lg:w-[66%]"
+                    className="pointer-events-none absolute -top-2 left-[14%] aspect-square w-[68%] rounded-full border border-[#C9A85B]/20 sm:w-[66%] lg:-top-3 lg:left-[8%] lg:w-[66%]"
                   />
 
                   {/* Wide rectangular background image */}
@@ -369,7 +369,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     <div className="relative ml-auto w-[92%] lg:-mr-2 lg:w-[90%]">
                       <div
                         aria-hidden="true"
-                        className="pointer-events-none absolute -right-2 -top-2 h-full w-full rounded-2xl border border-[#D4AF37]/25 sm:-right-2.5 sm:-top-2.5"
+                        className="pointer-events-none absolute -right-2 -top-2 h-full w-full rounded-2xl border border-[#C9A85B]/25 sm:-right-2.5 sm:-top-2.5"
                       />
                       <div className="relative aspect-[16/9] w-full overflow-hidden rounded-2xl border border-[#1b2844] bg-[#060911]">
                         <ResilientImage
@@ -397,9 +397,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     >
                       <div
                         aria-hidden="true"
-                        className="pointer-events-none absolute -bottom-2.5 -left-2.5 h-full w-full rounded-full border border-[#D4AF37]/45 sm:-bottom-3 sm:-left-3"
+                        className="pointer-events-none absolute -bottom-2.5 -left-2.5 h-full w-full rounded-full border border-[#C9A85B]/45 sm:-bottom-3 sm:-left-3"
                       />
-                      <div className="relative aspect-square w-full overflow-hidden rounded-full border-[5px] border-[#080d19] bg-[#060911] ring-1 ring-[#D4AF37]/75 sm:border-[6px]">
+                      <div className="relative aspect-square w-full overflow-hidden rounded-full border-[5px] border-[#080d19] bg-[#060911] ring-1 ring-[#C9A85B]/70 sm:border-[6px]">
                         <ResilientImage
                           src={vision1.url!}
                           alt={vision1.alt_text}
@@ -423,9 +423,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     >
                       <div
                         aria-hidden="true"
-                        className="pointer-events-none absolute -bottom-2 -right-2 h-full w-full rounded-2xl border border-[#D4AF37]/30"
+                        className="pointer-events-none absolute -bottom-2 -right-2 h-full w-full rounded-2xl border border-[#C9A85B]/30"
                       />
-                      <div className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl border-[4px] border-[#080d19] bg-[#060911] ring-1 ring-[#D4AF37]/50 sm:border-[5px]">
+                      <div className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl border-[4px] border-[#080d19] bg-[#060911] ring-1 ring-[#C9A85B]/50 sm:border-[5px]">
                         <ResilientImage
                           src={vision2.url!}
                           alt={vision2.alt_text}
@@ -447,23 +447,39 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 hasVisionVisuals ? 'lg:order-2 lg:col-span-6' : 'lg:col-span-8 lg:col-start-3'
               }`}
             >
-              <div className="mx-auto h-[1px] w-14 bg-[#D4AF37]/75" aria-hidden="true" />
+              <div className="mx-auto h-[1px] w-14 bg-[#C9A85B]/70" aria-hidden="true" />
 
               <h2
                 id="our-vision-heading"
-                className="mt-4 font-display text-3xl font-semibold tracking-tight text-[#F4F6FA] sm:text-4xl lg:text-[2.75rem] lg:leading-[1.1]"
+                className="editorial-heading mt-4"
               >
                 {vision.heading}
               </h2>
 
               {vision.description && (
-                <p className="mx-auto mt-6 max-w-xl font-display text-xl leading-[1.55] text-[#F4F6FA]/92 sm:text-2xl sm:leading-[1.5]">
-                  {vision.description}
+                <p className="editorial-vision-copy mx-auto mt-6 max-w-xl">
+                  {(() => {
+                    const phrase =
+                      vision.description.includes('connect, engage, and evolve')
+                        ? 'connect, engage, and evolve'
+                        : vision.description.includes('a story that inspires and endures')
+                          ? 'a story that inspires and endures'
+                          : null;
+                    if (!phrase) return vision.description;
+                    const idx = vision.description.indexOf(phrase);
+                    return (
+                      <>
+                        {vision.description.slice(0, idx)}
+                        <em className="editorial-emphasis">{phrase}</em>
+                        {vision.description.slice(idx + phrase.length)}
+                      </>
+                    );
+                  })()}
                 </p>
               )}
 
               {vision.supporting_text && (
-                <p className="mx-auto mt-5 max-w-xl text-sm leading-relaxed text-[#A3B1C6] sm:text-base">
+                <p className="editorial-description mx-auto mt-5 max-w-xl">
                   {vision.supporting_text}
                 </p>
               )}
@@ -489,28 +505,28 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <div className={`min-w-0 text-center ${hasOrbitVisuals ? 'lg:col-span-6' : 'lg:col-span-8 lg:col-start-3'}`}>
               <h2
                 id="why-us-heading"
-                className="font-display text-3xl font-semibold tracking-tight text-[#F4F6FA] sm:text-4xl lg:text-[2.75rem] lg:leading-[1.1]"
+                className="editorial-heading"
               >
                 {why_us.heading}
               </h2>
 
-              <div className="mx-auto mt-4 h-[1px] w-14 bg-[#D4AF37]/75" aria-hidden="true" />
+              <div className="mx-auto mt-4 h-[1px] w-14 bg-[#C9A85B]/70" aria-hidden="true" />
 
               {why_us.description && (
-                <p className="mt-6 text-[15px] leading-[1.75] text-[#A3B1C6] sm:text-base">
+                <p className="editorial-body mt-6">
                   {why_us.description}
                 </p>
               )}
 
               {why_us.strengths.length > 0 && (
-                <ul className="mt-8 divide-y divide-[#1b2844]/85 border-t border-b border-[#1b2844]/85">
+                <ul className="mt-8 divide-y divide-[#C9A85B]/15 border-t border-b border-[#C9A85B]/15">
                   {why_us.strengths.map((item, idx) => (
                     <li key={item.id || idx} className="flex flex-col items-center py-5 text-center">
                       <div className="min-w-0">
-                        <h3 className="font-display text-xl font-semibold text-[#D4AF37] sm:text-[1.35rem]">
+                        <h3 className="editorial-subheading">
                           {item.title}
                         </h3>
-                        <p className="mt-1 text-sm leading-relaxed text-[#A3B1C6] sm:text-[15px]">
+                        <p className="editorial-description mt-1">
                           {item.description}
                         </p>
                       </div>
@@ -537,7 +553,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       rx="238"
                       ry="142"
                       transform="rotate(-13 260 202)"
-                      stroke="#D4AF37"
+                      stroke="#C9A85B"
                       strokeOpacity="0.34"
                       strokeWidth="1"
                     />
@@ -547,16 +563,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       rx="252"
                       ry="160"
                       transform="rotate(9 262 198)"
-                      stroke="#D4AF37"
+                      stroke="#C9A85B"
                       strokeOpacity="0.16"
                       strokeWidth="1"
                       strokeDasharray="3 6"
                     />
-                    <circle cx="96" cy="108" r="3.5" fill="#D4AF37" fillOpacity="0.9" />
-                    <circle cx="96" cy="108" r="7.5" stroke="#D4AF37" strokeOpacity="0.35" strokeWidth="1" />
-                    <circle cx="436" cy="274" r="3" fill="#D4AF37" fillOpacity="0.85" />
-                    <circle cx="294" cy="60" r="2.5" fill="#E7C65A" fillOpacity="0.8" />
-                    <circle cx="218" cy="348" r="2.5" fill="#D4AF37" fillOpacity="0.7" />
+                    <circle cx="96" cy="108" r="3.5" fill="#C9A85B" fillOpacity="0.88" />
+                    <circle cx="96" cy="108" r="7.5" stroke="#C9A85B" strokeOpacity="0.35" strokeWidth="1" />
+                    <circle cx="436" cy="274" r="3" fill="#C9A85B" fillOpacity="0.82" />
+                    <circle cx="294" cy="60" r="2.5" fill="#C9A85B" fillOpacity="0.72" />
+                    <circle cx="218" cy="348" r="2.5" fill="#C9A85B" fillOpacity="0.68" />
                   </svg>
 
                   {/* 1. Dominant Centre Landscape Photograph */}
@@ -564,7 +580,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     <div className="relative z-10 mx-auto w-[86%] sm:w-[84%] lg:w-[86%]">
                       <div
                         aria-hidden="true"
-                        className="pointer-events-none absolute -right-2 -bottom-2 h-full w-full rounded-2xl border border-[#D4AF37]/20"
+                        className="pointer-events-none absolute -right-2 -bottom-2 h-full w-full rounded-2xl border border-[#C9A85B]/20"
                       />
                       <div className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl border border-[#1b2844] bg-[#0b1120]">
                         <ResilientImage
@@ -588,9 +604,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     <div className="absolute right-[1%] top-[1%] z-20 w-[34%] sm:right-0 sm:top-[2%] sm:w-[32%] lg:right-0 lg:top-[1%] lg:w-[33%]">
                       <div
                         aria-hidden="true"
-                        className="pointer-events-none absolute -right-1.5 -top-1.5 h-full w-full rounded-full border border-[#D4AF37]/38"
+                        className="pointer-events-none absolute -right-1.5 -top-1.5 h-full w-full rounded-full border border-[#C9A85B]/38"
                       />
-                      <div className="relative aspect-square w-full overflow-hidden rounded-full border-[5px] border-[#060911] bg-[#0b1120] ring-1 ring-[#D4AF37]/70 sm:border-[6px]">
+                      <div className="relative aspect-square w-full overflow-hidden rounded-full border-[5px] border-[#060911] bg-[#0b1120] ring-1 ring-[#C9A85B]/65 sm:border-[6px]">
                         <ResilientImage
                           src={orbit1.url!}
                           alt={orbit1.alt_text}
@@ -608,9 +624,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     <div className="absolute bottom-[1%] left-[1%] z-20 w-[39%] sm:bottom-[1%] sm:left-0 sm:w-[37%] lg:bottom-[1%] lg:left-0 lg:w-[39%]">
                       <div
                         aria-hidden="true"
-                        className="pointer-events-none absolute -bottom-1.5 -left-1.5 h-full w-full rounded-2xl border border-[#D4AF37]/30"
+                        className="pointer-events-none absolute -bottom-1.5 -left-1.5 h-full w-full rounded-2xl border border-[#C9A85B]/30"
                       />
-                      <div className="relative aspect-[5/4] w-full overflow-hidden rounded-2xl border-[5px] border-[#060911] bg-[#0b1120] ring-1 ring-[#D4AF37]/50 sm:border-[6px]">
+                      <div className="relative aspect-[5/4] w-full overflow-hidden rounded-2xl border-[5px] border-[#060911] bg-[#0b1120] ring-1 ring-[#C9A85B]/50 sm:border-[6px]">
                         <ResilientImage
                           src={orbit2.url!}
                           alt={orbit2.alt_text}

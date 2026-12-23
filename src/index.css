@@ -2,6 +2,8 @@
 
 @layer base {
   :root {
+    --font-display: 'Cormorant Garamond', Georgia, serif;
+    --font-body: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
     --bg-obsidian: #060911;
     --bg-midnight: #0b1120;
     --bg-sapphire: #10192e;
@@ -12,6 +14,10 @@
     --text-pearl: #f4f6fa;
     --text-silver: #a3b1c6;
     --text-muted: #6c7c96;
+    --editorial-ivory: #f4f0e8;
+    --editorial-soft-white: #d5d2d0;
+    --editorial-muted: #a5a5ad;
+    --editorial-gold: #c9a85b;
   }
 
   html {
@@ -22,11 +28,96 @@
   }
 
   h1, h2, h3, .font-display {
-    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-family: var(--font-display);
   }
 
   .font-mono {
     font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+}
+
+@layer components {
+  .editorial-eyebrow {
+    font-family: var(--font-body);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--editorial-gold);
+  }
+
+  .editorial-heading {
+    font-family: var(--font-display);
+    font-size: 30px;
+    font-weight: 600;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+    color: var(--editorial-ivory);
+  }
+
+  .editorial-body {
+    font-family: var(--font-body);
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.7;
+    color: var(--editorial-soft-white);
+  }
+
+  .editorial-description {
+    font-family: var(--font-body);
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1.6;
+    color: var(--editorial-muted);
+  }
+
+  .editorial-vision-copy {
+    font-family: var(--font-display);
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 1.65;
+    color: var(--editorial-soft-white);
+  }
+
+  .editorial-motto {
+    font-family: var(--font-display);
+    font-size: 14px;
+    font-weight: 600;
+    font-style: italic;
+    color: var(--editorial-gold);
+  }
+
+  .editorial-subheading {
+    font-family: var(--font-display);
+    font-size: 16px;
+    font-weight: 600;
+    font-style: italic;
+    color: var(--editorial-gold);
+  }
+
+  .editorial-emphasis {
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 500;
+    color: var(--editorial-gold);
+  }
+
+  @media (min-width: 768px) {
+    .editorial-heading {
+      font-size: 36px;
+    }
+
+    .editorial-vision-copy {
+      font-size: 18px;
+    }
+
+    .editorial-motto {
+      font-size: 15px;
+    }
+
+    .editorial-subheading {
+      font-size: 17px;
+    }
   }
 }
 
