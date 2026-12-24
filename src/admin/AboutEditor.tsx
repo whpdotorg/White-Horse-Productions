@@ -27,14 +27,6 @@ function toSavePayload(content: AboutContent): AboutContentInput {
       heading: content.intro.heading,
       company_intro: content.intro.company_intro,
       highlighted_statement: content.intro.highlighted_statement,
-      vision_heading: content.intro.vision_heading,
-      vision_description: content.intro.vision_description,
-      why_us_heading: content.intro.why_us_heading,
-      why_us_items: content.intro.why_us_items.map((item) => ({
-        id: item.id,
-        title: item.title,
-        description: item.description,
-      })),
     },
     team: {
       enabled: content.team.enabled,
@@ -345,115 +337,6 @@ export const AboutEditor: React.FC<AboutEditorProps> = ({onNotify, onDirtyChange
               }
               className={inputClass}
             />
-          </div>
-
-          <div className="grid gap-5 border-t border-[#1b2844]/80 pt-5 md:grid-cols-2">
-            <div>
-              <label htmlFor="about-vision-heading" className={labelClass}>
-                Vision Headline
-              </label>
-              <input
-                id="about-vision-heading"
-                type="text"
-                value={content.intro.vision_heading}
-                onChange={(e) =>
-                  updateContent((prev) => ({
-                    ...prev,
-                    intro: {...prev.intro, vision_heading: e.target.value},
-                  }))
-                }
-                className={inputClass}
-              />
-            </div>
-
-            <div>
-              <label htmlFor="about-why-us-heading" className={labelClass}>
-                Why Us Headline
-              </label>
-              <input
-                id="about-why-us-heading"
-                type="text"
-                value={content.intro.why_us_heading}
-                onChange={(e) =>
-                  updateContent((prev) => ({
-                    ...prev,
-                    intro: {...prev.intro, why_us_heading: e.target.value},
-                  }))
-                }
-                className={inputClass}
-              />
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="about-vision-desc" className={labelClass}>
-              Vision Description
-            </label>
-            <textarea
-              id="about-vision-desc"
-              rows={3}
-              value={content.intro.vision_description}
-              onChange={(e) =>
-                updateContent((prev) => ({
-                  ...prev,
-                  intro: {...prev.intro, vision_description: e.target.value},
-                }))
-              }
-              className={inputClass}
-            />
-          </div>
-
-          <div className="border-t border-[#1b2844]/80 pt-5">
-            <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-[#CBD5E1]">
-              Why Us Items (3 Pillars)
-            </h3>
-            <div className="mt-4 grid gap-4 md:grid-cols-3">
-              {content.intro.why_us_items.map((item, idx) => (
-                <div
-                  key={item.id || idx}
-                  className="space-y-3 rounded-xl border border-[#1d2b48] bg-[#070b15] p-4"
-                >
-                  <div>
-                    <label htmlFor={`why-title-${idx}`} className={labelClass}>
-                      Item {idx + 1} Headline
-                    </label>
-                    <input
-                      id={`why-title-${idx}`}
-                      type="text"
-                      value={item.title}
-                      onChange={(e) =>
-                        updateContent((prev) => {
-                          const nextItems = prev.intro.why_us_items.map((entry, i) =>
-                            i === idx ? {...entry, title: e.target.value} : entry,
-                          );
-                          return {...prev, intro: {...prev.intro, why_us_items: nextItems}};
-                        })
-                      }
-                      className={inputClass}
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor={`why-desc-${idx}`} className={labelClass}>
-                      Item {idx + 1} Description
-                    </label>
-                    <textarea
-                      id={`why-desc-${idx}`}
-                      rows={3}
-                      value={item.description}
-                      onChange={(e) =>
-                        updateContent((prev) => {
-                          const nextItems = prev.intro.why_us_items.map((entry, i) =>
-                            i === idx ? {...entry, description: e.target.value} : entry,
-                          );
-                          return {...prev, intro: {...prev.intro, why_us_items: nextItems}};
-                        })
-                      }
-                      className={inputClass}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
           </div>
         </div>
       </section>

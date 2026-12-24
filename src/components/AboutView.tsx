@@ -135,10 +135,6 @@ export const AboutView: React.FC<AboutViewProps> = () => {
     .split(/\n{2,}/)
     .map((p) => p.trim())
     .filter(Boolean);
-  const visionParagraphs = intro.vision_description
-    .split(/\n{2,}/)
-    .map((p) => p.trim())
-    .filter(Boolean);
   const hasTeamPhoto = Boolean(team.photo.url && !team.photo.missing_media);
   const hasFounderPhoto = Boolean(founder.photo.url && !founder.photo.missing_media);
   const hasFounderBio = isBiographyPopulated(founder.biography_json);
@@ -192,123 +188,62 @@ export const AboutView: React.FC<AboutViewProps> = () => {
               </p>
             )}
           </div>
-
-          {/* Our Vision */}
-          {(intro.vision_heading.trim() || visionParagraphs.length > 0) && (
-            <div className="mt-14 border-t border-[#1b2844]/70 pt-12 sm:mt-16 sm:pt-14">
-              <div className="grid gap-6 md:grid-cols-[minmax(200px,0.34fr)_minmax(0,0.66fr)] md:gap-12">
-                <div>
-                  <h2 className="font-display font-medium leading-[1.12] tracking-[0.01em] text-[#F4F0E8] text-[clamp(2rem,3.2vw,3rem)]">
-                    {intro.vision_heading || 'Our Vision'}
-                  </h2>
-                  <div aria-hidden="true" className="mt-4 h-px w-12 bg-[#C9A85B]/65" />
-                </div>
-                <div className="space-y-4">
-                  {visionParagraphs.map((paragraph, idx) => (
-                    <p
-                      key={idx}
-                      className="leading-[1.82] text-[#9DA9BC] text-[clamp(0.9375rem,1.15vw,1.125rem)]"
-                    >
-                      {paragraph}
-                    </p>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Why Us */}
-          {(intro.why_us_heading.trim() || intro.why_us_items.length > 0) && (
-            <div className="mt-14 border-t border-[#1b2844]/70 pt-12 sm:mt-16 sm:pt-14">
-              <h2 className="font-display font-medium leading-[1.12] tracking-[0.01em] text-[#F4F0E8] text-[clamp(2rem,3.2vw,3rem)]">
-                {intro.why_us_heading || 'Why Us?'}
-              </h2>
-              <div aria-hidden="true" className="mt-4 h-px w-12 bg-[#C9A85B]/65" />
-
-              <div className="mt-10 grid gap-9 md:grid-cols-3 md:gap-10">
-                {intro.why_us_items.map((item, idx) => (
-                  <article
-                    key={item.id || idx}
-                    className="border-t border-[#C9A85B]/25 pt-5"
-                  >
-                    <h3 className="font-display font-medium leading-[1.2] text-[#C9A85B] text-[clamp(1.5rem,2.2vw,2rem)]">
-                      {item.title}
-                    </h3>
-                    {item.description.trim() && (
-                      <p className="mt-3 leading-[1.75] text-[#9DA9BC] text-[clamp(0.9375rem,1.15vw,1.0625rem)]">
-                        {item.description}
-                      </p>
-                    )}
-                  </article>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
       </section>
 
-      {/* SECTION 2: OUR TEAM */}
+      {/* SECTION 2: OUR TEAM — Full-width uncropped photograph with caption below */}
       {team.enabled && (team.heading.trim() || teamParagraphs.length > 0 || hasTeamPhoto) && (
         <section
-          aria-labelledby="about-team-heading"
+          aria-label={team.heading.trim() || 'Our Team'}
           className="border-b border-[#1b2844]/70 bg-[#070b15]"
         >
-          <div className="mx-auto max-w-6xl px-5 py-16 sm:px-8 sm:py-22 lg:px-10 lg:py-26">
+          <div className="mx-auto w-full max-w-[1424px] px-5 py-14 sm:px-8 sm:py-16 lg:px-16 lg:py-[88px] xl:px-[72px]">
             {hasTeamPhoto ? (
-              <div className="flex flex-col gap-8 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:items-center lg:gap-14">
-                {/* Mobile: text first; Desktop: text right column */}
-                <div className="order-1 lg:order-2">
-                  <h2
-                    id="about-team-heading"
-                    className="font-display font-medium leading-[1.12] tracking-[0.01em] text-[#F4F0E8] text-[clamp(2rem,3.2vw,3rem)]"
-                  >
-                    {team.heading || 'Our Team'}
-                  </h2>
-                  <div aria-hidden="true" className="mt-4 h-px w-12 bg-[#C9A85B]/65" />
-                  {teamParagraphs.length > 0 && (
-                    <div className="mt-6 space-y-4">
-                      {teamParagraphs.map((paragraph, idx) => (
-                        <p
-                          key={idx}
-                          className="leading-[1.82] text-[#9DA9BC] text-[clamp(0.9375rem,1.15vw,1.125rem)]"
-                        >
-                          {paragraph}
-                        </p>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* Mobile: full-width photo below text; Desktop: large ~58% left column */}
-                <div className="order-2 lg:order-1">
-                  <div className="overflow-hidden rounded-xl border border-[#1b2844]/80 bg-[#050810]">
-                    <img
-                      src={team.photo.url || ''}
-                      alt={team.photo.alt_text || `${team.heading || 'Our Team'} — White Horse Productions`}
-                      width={team.photo.media?.width ?? undefined}
-                      height={team.photo.media?.height ?? undefined}
-                      loading="lazy"
-                      decoding="async"
-                      className="block h-auto w-full object-contain"
-                    />
-                  </div>
-                </div>
-              </div>
+              <figure className="mx-auto m-0 w-full max-w-[1280px]">
+                <img
+                  src={team.photo.url || ''}
+                  alt={team.photo.alt_text || team.heading.trim() || 'White Horse Productions team'}
+                  width={team.photo.media?.width ?? undefined}
+                  height={team.photo.media?.height ?? undefined}
+                  loading="lazy"
+                  decoding="async"
+                  className="block h-auto w-full rounded-[10px] object-contain"
+                />
+                {(team.heading.trim() || teamParagraphs.length > 0) && (
+                  <figcaption className="mt-4 text-center">
+                    {team.heading.trim() && (
+                      <p className="font-sans text-[13px] font-normal leading-relaxed tracking-[0.02em] text-[#B5B1A9] sm:text-[15px]">
+                        {team.heading.trim()}
+                      </p>
+                    )}
+                    {teamParagraphs.length > 0 && (
+                      <div className="mx-auto mt-2.5 max-w-2xl space-y-2 text-center">
+                        {teamParagraphs.map((paragraph, idx) => (
+                          <p
+                            key={idx}
+                            className="font-sans text-[12px] leading-[1.7] text-[#B5B1A9]/75 sm:text-[13.5px]"
+                          >
+                            {paragraph}
+                          </p>
+                        ))}
+                      </div>
+                    )}
+                  </figcaption>
+                )}
+              </figure>
             ) : showTeamTextOnly ? (
-              <div className="max-w-3xl">
-                <h2
-                  id="about-team-heading"
-                  className="font-display font-medium leading-[1.12] tracking-[0.01em] text-[#F4F0E8] text-[clamp(2rem,3.2vw,3rem)]"
-                >
-                  {team.heading || 'Our Team'}
-                </h2>
-                <div aria-hidden="true" className="mt-4 h-px w-12 bg-[#C9A85B]/65" />
+              <div className="mx-auto max-w-2xl text-center">
+                {team.heading.trim() && (
+                  <p className="font-sans text-[13px] font-normal leading-relaxed tracking-[0.02em] text-[#B5B1A9] sm:text-[15px]">
+                    {team.heading.trim()}
+                  </p>
+                )}
                 {teamParagraphs.length > 0 && (
-                  <div className="mt-6 space-y-4">
+                  <div className="mx-auto mt-2.5 max-w-2xl space-y-2 text-center">
                     {teamParagraphs.map((paragraph, idx) => (
                       <p
                         key={idx}
-                        className="leading-[1.82] text-[#9DA9BC] text-[clamp(0.9375rem,1.15vw,1.125rem)]"
+                        className="font-sans text-[12px] leading-[1.7] text-[#B5B1A9]/75 sm:text-[13.5px]"
                       >
                         {paragraph}
                       </p>
@@ -321,42 +256,43 @@ export const AboutView: React.FC<AboutViewProps> = () => {
         </section>
       )}
 
-      {/* SECTION 3: OUR FOUNDER */}
+      {/* SECTION 3: OUR FOUNDER — Smaller circular portrait & editorial bio */}
       {founder.enabled && (founder.heading.trim() || founder.name.trim() || hasFounderPhoto) && (
         <section
-          aria-label={founder.heading || 'Our Founder'}
+          aria-label={founder.heading.trim() || 'Our Founder'}
           className="bg-[#060911]"
         >
-          <div className="mx-auto max-w-6xl px-5 py-16 sm:px-8 sm:py-22 lg:px-10 lg:py-28">
-            <div className="mb-8 lg:hidden">
+          <div className="mx-auto max-w-5xl px-5 py-14 sm:px-8 sm:py-16 lg:px-12 lg:py-[88px]">
+            {/* Mobile headline above portrait */}
+            <div className="mb-8 text-center lg:hidden">
               <h2 className="font-display font-medium leading-[1.12] tracking-[0.01em] text-[#F4F0E8] text-[clamp(2rem,3.2vw,3rem)]">
                 {founder.heading || 'Our Founder'}
               </h2>
-              <div aria-hidden="true" className="mt-4 h-px w-12 bg-[#C9A85B]/65" />
+              <div aria-hidden="true" className="mx-auto mt-4 h-px w-12 bg-[#A88B4A]/55" />
             </div>
 
             {hasFounderPhoto ? (
-              <div className="grid gap-9 lg:grid-cols-[minmax(0,0.42fr)_minmax(0,0.58fr)] lg:items-center lg:gap-16">
-                <div className="mx-auto w-full max-w-sm lg:mx-0 lg:max-w-none">
-                  <div className="overflow-hidden rounded-xl border border-[#C9A85B]/25 bg-[#050810] p-1.5">
-                    <div className="overflow-hidden rounded-lg">
-                      <img
-                        src={founder.photo.url || ''}
-                        alt={
-                          founder.photo.alt_text ||
-                          `${founder.name || 'Founder'}, White Horse Productions`
-                        }
-                        width={founder.photo.media?.width ?? undefined}
-                        height={founder.photo.media?.height ?? undefined}
-                        loading="lazy"
-                        decoding="async"
-                        className="block h-auto w-full object-contain"
-                      />
-                    </div>
+              <div className="flex flex-col items-center gap-8 lg:grid lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)] lg:items-center lg:gap-12">
+                {/* Circular portrait — centered inside left column */}
+                <div className="flex justify-center">
+                  <div className="h-[220px] w-[220px] shrink-0 overflow-hidden rounded-full border border-[#A88B4A]/45 sm:h-[260px] sm:w-[260px] lg:h-[300px] lg:w-[300px]">
+                    <img
+                      src={founder.photo.url || ''}
+                      alt={
+                        founder.photo.alt_text ||
+                        `${founder.name || 'Founder'}, White Horse Productions`
+                      }
+                      width={founder.photo.media?.width ?? undefined}
+                      height={founder.photo.media?.height ?? undefined}
+                      loading="lazy"
+                      decoding="async"
+                      className="block aspect-square h-full w-full object-cover object-[center_40%]"
+                    />
                   </div>
                 </div>
 
-                <div className="lg:border-l lg:border-[#C9A85B]/25 lg:pl-12">
+                {/* Editorial column */}
+                <div className="w-full lg:border-l lg:border-[#A88B4A]/20 lg:pl-12">
                   <div className="hidden lg:block">
                     <h2
                       id="about-founder-heading"
@@ -364,30 +300,30 @@ export const AboutView: React.FC<AboutViewProps> = () => {
                     >
                       {founder.heading || 'Our Founder'}
                     </h2>
-                    <div aria-hidden="true" className="mt-4 h-px w-12 bg-[#C9A85B]/65" />
+                    <div aria-hidden="true" className="mt-4 h-px w-12 bg-[#A88B4A]/55" />
                   </div>
 
                   {founder.name.trim() && (
-                    <h3 className="font-display font-medium leading-[1.15] text-[#F4F0E8] text-[clamp(1.75rem,2.6vw,2.375rem)] lg:mt-8">
+                    <h3 className="text-center font-display font-medium leading-[1.15] text-[#F4F0E8] text-[clamp(1.75rem,2.6vw,2.375rem)] lg:mt-7 lg:text-left">
                       {founder.name}
                     </h3>
                   )}
 
                   {founder.designation.trim() && (
-                    <p className="mt-2 font-display italic tracking-[0.02em] text-[#C9A85B] text-[clamp(1.0625rem,1.4vw,1.3125rem)]">
+                    <p className="mt-1.5 text-center font-display italic tracking-[0.02em] text-[#C9A85B] text-[clamp(1.0625rem,1.4vw,1.3125rem)] lg:text-left">
                       {founder.designation}
                     </p>
                   )}
 
                   {hasFounderBio && (
-                    <div className="mt-6 space-y-4 text-[#9DA9BC] [&_p]:leading-[1.82] [&_p]:text-[#9DA9BC]">
+                    <div className="mt-5 space-y-4 text-left font-sans text-[#B5B1A9] [&_p]:font-sans [&_p]:leading-[1.82] [&_p]:text-[#B5B1A9]">
                       <TipTapRenderer doc={founder.biography_json} />
                     </div>
                   )}
                 </div>
               </div>
             ) : (
-              <div className="max-w-2xl border-l border-[#C9A85B]/35 pl-6 sm:pl-9">
+              <div className="mx-auto max-w-2xl lg:mx-0 lg:border-l lg:border-[#A88B4A]/20 lg:pl-10">
                 <div className="hidden lg:block">
                   <h2
                     id="about-founder-heading"
@@ -395,23 +331,23 @@ export const AboutView: React.FC<AboutViewProps> = () => {
                   >
                     {founder.heading || 'Our Founder'}
                   </h2>
-                  <div aria-hidden="true" className="mt-4 h-px w-12 bg-[#C9A85B]/65" />
+                  <div aria-hidden="true" className="mt-4 h-px w-12 bg-[#A88B4A]/55" />
                 </div>
 
                 {founder.name.trim() && (
-                  <h3 className="font-display font-medium leading-[1.15] text-[#F4F0E8] text-[clamp(1.75rem,2.6vw,2.375rem)] lg:mt-8">
+                  <h3 className="text-center font-display font-medium leading-[1.15] text-[#F4F0E8] text-[clamp(1.75rem,2.6vw,2.375rem)] lg:mt-7 lg:text-left">
                     {founder.name}
                   </h3>
                 )}
 
                 {founder.designation.trim() && (
-                  <p className="mt-2 font-display italic tracking-[0.02em] text-[#C9A85B] text-[clamp(1.0625rem,1.4vw,1.3125rem)]">
+                  <p className="mt-1.5 text-center font-display italic tracking-[0.02em] text-[#C9A85B] text-[clamp(1.0625rem,1.4vw,1.3125rem)] lg:text-left">
                     {founder.designation}
                   </p>
                 )}
 
                 {hasFounderBio && (
-                  <div className="mt-6 space-y-4 text-[#9DA9BC] [&_p]:leading-[1.82] [&_p]:text-[#9DA9BC]">
+                  <div className="mt-5 space-y-4 text-left font-sans text-[#B5B1A9] [&_p]:font-sans [&_p]:leading-[1.82] [&_p]:text-[#B5B1A9]">
                     <TipTapRenderer doc={founder.biography_json} />
                   </div>
                 )}

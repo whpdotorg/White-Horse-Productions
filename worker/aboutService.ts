@@ -12,7 +12,6 @@ import type {
   AboutContentInput,
   AboutMediaSlot,
   AboutMediaSlotInput,
-  AboutWhyUsItem,
   CmsD1Database,
   MediaRecord,
   TipTapDoc,
@@ -37,27 +36,6 @@ export const DEFAULT_ABOUT_INPUT: AboutContentInput = {
     company_intro:
       'White Horse Productions is a Bengaluru-based event management company creating exceptional experiences through creativity, precision and thoughtful execution. From corporate gatherings and grand celebrations to large-scale productions, we bring ideas to life with attention to every detail.',
     highlighted_statement: 'Crafting Beyond Imagination. Perfecting Every Detail.',
-    vision_heading: 'Our Vision',
-    vision_description:
-      'To create experiences that connect, engage, and evolve. We blend innovation with flawless execution to turn ideas into impact. Our vision is to make every event a story that inspires and endures.',
-    why_us_heading: 'Why Us?',
-    why_us_items: [
-      {
-        id: 'proven-expertise',
-        title: 'Proven Expertise',
-        description: 'Years of experience in delivering premium, high-impact events.',
-      },
-      {
-        id: 'creative-excellence',
-        title: 'Creative Excellence',
-        description: 'Innovative concepts crafted to inspire and engage.',
-      },
-      {
-        id: 'luxury-precision',
-        title: 'Luxury & Precision',
-        description: 'Impeccable attention to detail for a seamless, world-class experience.',
-      },
-    ],
   },
   team: {
     enabled: true,
@@ -92,7 +70,6 @@ function cloneDefaultAboutInput(): AboutContentInput {
   return {
     intro: {
       ...DEFAULT_ABOUT_INPUT.intro,
-      why_us_items: DEFAULT_ABOUT_INPUT.intro.why_us_items.map((item) => ({...item})),
     },
     team: {
       ...DEFAULT_ABOUT_INPUT.team,
@@ -129,35 +106,6 @@ function sanitizeMediaSlot(raw: unknown, fallback: AboutMediaSlotInput): AboutMe
   };
 }
 
-function sanitizeWhyUsItems(raw: unknown, fallback: AboutWhyUsItem[]): AboutWhyUsItem[] {
-  if (!Array.isArray(raw)) return fallback.map((item) => ({...item}));
-  const items: AboutWhyUsItem[] = [];
-  for (let i = 0; i < Math.min(raw.length, 3); i++) {
-    const entry = raw[i];
-    const fb = fallback[i] ?? {id: `why-us-${i + 1}`, title: '', description: ''};
-    if (!entry || typeof entry !== 'object') {
-      items.push({...fb});
-      continue;
-    }
-    const obj = entry as Record<string, unknown>;
-    items.push({
-      id: sanitizeText(obj.id, fb.id, 80) || fb.id,
-      title: 'title' in obj ? sanitizeText(obj.title, fb.title, 120) : fb.title,
-      description:
-        'description' in obj ? sanitizeText(obj.description, fb.description, 400) : fb.description,
-    });
-  }
-  while (items.length < 3) {
-    const fb = fallback[items.length] ?? {
-      id: `why-us-${items.length + 1}`,
-      title: '',
-      description: '',
-    };
-    items.push({...fb});
-  }
-  return items;
-}
-
 function normalizeAboutInput(
   raw: Record<string, unknown>,
   base: AboutContentInput,
@@ -190,22 +138,6 @@ function normalizeAboutInput(
         'highlighted_statement' in introObj
           ? sanitizeText(introObj.highlighted_statement, base.intro.highlighted_statement, 240)
           : base.intro.highlighted_statement,
-      vision_heading:
-        'vision_heading' in introObj
-          ? sanitizeText(introObj.vision_heading, base.intro.vision_heading, 120)
-          : base.intro.vision_heading,
-      vision_description:
-        'vision_description' in introObj
-          ? sanitizeText(introObj.vision_description, base.intro.vision_description, 1600)
-          : base.intro.vision_description,
-      why_us_heading:
-        'why_us_heading' in introObj
-          ? sanitizeText(introObj.why_us_heading, base.intro.why_us_heading, 120)
-          : base.intro.why_us_heading,
-      why_us_items:
-        'why_us_items' in introObj
-          ? sanitizeWhyUsItems(introObj.why_us_items, base.intro.why_us_items)
-          : base.intro.why_us_items.map((item) => ({...item})),
     },
     team: {
       enabled: typeof teamObj.enabled === 'boolean' ? teamObj.enabled : base.team.enabled,

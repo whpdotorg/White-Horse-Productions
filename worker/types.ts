@@ -333,20 +333,10 @@ export interface MediaReferencesReport {
   total_references: number;
 }
 
-export interface AboutWhyUsItem {
-  id: string;
-  title: string;
-  description: string;
-}
-
 export interface AboutIntroContent {
   heading: string;
   company_intro: string;
   highlighted_statement: string;
-  vision_heading: string;
-  vision_description: string;
-  why_us_heading: string;
-  why_us_items: AboutWhyUsItem[];
 }
 
 export interface AboutMediaSlotInput {
