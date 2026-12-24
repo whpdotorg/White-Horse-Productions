@@ -142,52 +142,52 @@ export const AboutView: React.FC<AboutViewProps> = () => {
 
   return (
     <div className="bg-[#060911] text-[#F4F0E8]">
-      {/* SECTION 1: ABOUT US (Typography-driven corporate profile) */}
+      {/* SECTION 1: ABOUT US (Centred, single-column brand manifesto) */}
       <section
         aria-labelledby="about-page-heading"
-        className="relative border-b border-[#1b2844]/70 bg-gradient-to-b from-[#070b15] via-[#060911] to-[#060911]"
+        className="border-b border-[#1b2844]/70 bg-[#060911]"
       >
-        <div className="mx-auto max-w-6xl px-5 py-16 sm:px-8 sm:py-22 lg:px-10 lg:py-28">
-          {/* Official Brand Logo beside About Us Headline */}
-          <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:gap-7">
-            <BrandLogo
-              variant="full"
-              size="empty"
-              priority
-              alt="White Horse Productions"
-              className="h-14 w-auto sm:h-16 md:h-[72px]"
-            />
-            <span
-              aria-hidden="true"
-              className="hidden h-12 w-px bg-[#C9A85B]/35 sm:block"
-            />
-            <h1
-              id="about-page-heading"
-              className="font-display font-medium leading-[1.08] tracking-[0.01em] text-[#F4F0E8] text-[clamp(2.25rem,4vw,3.5rem)]"
-            >
-              {intro.heading || 'About Us'}
-            </h1>
-          </div>
+        <div className="mx-auto flex max-w-[1200px] flex-col items-center px-5 pt-12 pb-14 text-center sm:px-6 sm:pt-16 sm:pb-[72px] lg:pt-20 lg:pb-[88px]">
+          {/* 1. Centred Brand Logo */}
+          <BrandLogo
+            variant="full"
+            size="auth"
+            priority
+            alt="White Horse Productions"
+            className="!h-auto !w-[130px] sm:!w-[160px]"
+          />
 
-          <div aria-hidden="true" className="mt-7 h-px w-20 bg-[#C9A85B]/75" />
+          {/* 2. About Us Headline */}
+          <h1
+            id="about-page-heading"
+            className="mt-6 text-center font-display text-[40px] font-medium leading-[1.08] tracking-[0.01em] text-[#F4F0E8] sm:mt-7 sm:text-[48px] lg:text-[56px]"
+          >
+            {intro.heading || 'About Us'}
+          </h1>
 
-          {/* Company Introduction */}
-          <div className="mt-9 max-w-3xl space-y-5">
-            {introParagraphs.map((paragraph, idx) => (
-              <p
-                key={idx}
-                className="leading-[1.82] text-[#9DA9BC] text-[clamp(0.9375rem,1.15vw,1.125rem)]"
-              >
-                {paragraph}
-              </p>
-            ))}
+          {/* 3. Decorative Gold Divider */}
+          <div aria-hidden="true" className="mx-auto my-5 h-px w-[52px] bg-[#C9A85B] sm:my-6" />
 
-            {intro.highlighted_statement.trim() && (
-              <p className="pt-2 font-display italic font-medium leading-[1.45] tracking-[0.01em] text-[#C9A85B] text-[clamp(1.0625rem,1.5vw,1.4375rem)]">
-                {intro.highlighted_statement}
-              </p>
-            )}
-          </div>
+          {/* 4. Centred Company Introduction */}
+          {introParagraphs.length > 0 && (
+            <div className="mx-auto max-w-[760px] space-y-4 text-center">
+              {introParagraphs.map((paragraph, idx) => (
+                <p
+                  key={idx}
+                  className="font-sans text-[15.5px] font-normal leading-[1.8] text-[#B5B1A9] sm:text-[17.5px]"
+                >
+                  {paragraph}
+                </p>
+              ))}
+            </div>
+          )}
+
+          {/* 5. Highlighted Gold Italic Statement */}
+          {intro.highlighted_statement.trim() && (
+            <p className="mx-auto mt-6 max-w-[760px] text-center font-display text-[20px] font-medium italic leading-[1.45] tracking-[0.01em] text-[#C9A85B] sm:mt-7 sm:text-[23px]">
+              {intro.highlighted_statement}
+            </p>
+          )}
         </div>
       </section>
 
