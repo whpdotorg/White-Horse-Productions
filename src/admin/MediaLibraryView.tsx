@@ -1066,6 +1066,10 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
                         )
                       </li>
                     )}
+                    {deleteRefs.about &&
+                      deleteRefs.about.map((refLabel) => (
+                        <li key={`about-${refLabel}`}>{refLabel}</li>
+                      ))}
                     {deleteRefs.posts.map((post) => (
                       <li key={`post-${post.id}`}>
                         Work "{post.title}" ({post.fields.join(', ')})

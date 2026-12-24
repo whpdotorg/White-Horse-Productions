@@ -10,6 +10,7 @@ interface FooterProps {
 
 const EXPLORE_LINKS: {id: PageRoute; href: string; label: string}[] = [
   {id: 'home', href: '/', label: 'Home'},
+  {id: 'about', href: '/about', label: 'About Us'},
   {id: 'services', href: '/services', label: 'Services'},
   {id: 'works', href: '/works', label: 'Works'},
   {id: 'contact', href: '/contact', label: 'Contact'},

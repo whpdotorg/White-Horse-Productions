@@ -322,6 +322,7 @@ export interface MediaReferencesReport {
   media_id: string;
   filename: string;
   homepage: string[];
+  about?: string[];
   hero_media: {referenced: boolean; positions: number[]};
   featured_video: boolean;
   featured_works: {referenced: boolean; slides: Array<{position: number; title: string}>};
@@ -330,6 +331,84 @@ export interface MediaReferencesReport {
   service_categories: Array<{id: string; name: string}>;
   services_page_settings: boolean;
   total_references: number;
+}
+
+export interface AboutWhyUsItem {
+  id: string;
+  title: string;
+  description: string;
+}
+
+export interface AboutIntroContent {
+  heading: string;
+  company_intro: string;
+  highlighted_statement: string;
+  vision_heading: string;
+  vision_description: string;
+  why_us_heading: string;
+  why_us_items: AboutWhyUsItem[];
+}
+
+export interface AboutMediaSlotInput {
+  media_id: string | null;
+  alt_text: string;
+}
+
+export interface AboutMediaSlot extends AboutMediaSlotInput {
+  media: MediaRecord | null;
+  url: string | null;
+  missing_media?: boolean;
+}
+
+export interface AboutTeamContentInput {
+  enabled: boolean;
+  heading: string;
+  description: string;
+  photo: AboutMediaSlotInput;
+}
+
+export interface AboutTeamContent extends Omit<AboutTeamContentInput, 'photo'> {
+  photo: AboutMediaSlot;
+}
+
+export interface AboutFounderContentInput {
+  enabled: boolean;
+  heading: string;
+  name: string;
+  designation: string;
+  biography_json: TipTapDoc;
+  photo: AboutMediaSlotInput;
+}
+
+export interface AboutFounderContent extends Omit<AboutFounderContentInput, 'photo'> {
+  photo: AboutMediaSlot;
+}
+
+export interface AboutSeoContentInput {
+  seo_title: string;
+  seo_description: string;
+  canonical_url: string;
+  og_image_id: string | null;
+}
+
+export interface AboutSeoContent extends AboutSeoContentInput {
+  og_image: MediaRecord | null;
+  missing_og_image?: boolean;
+}
+
+export interface AboutContentInput {
+  intro: AboutIntroContent;
+  team: AboutTeamContentInput;
+  founder: AboutFounderContentInput;
+  seo: AboutSeoContentInput;
+}
+
+export interface AboutContent {
+  intro: AboutIntroContent;
+  team: AboutTeamContent;
+  founder: AboutFounderContent;
+  seo: AboutSeoContent;
+  updated_at?: string | null;
 }
 
 export type ServiceStatus = 'draft' | 'published';

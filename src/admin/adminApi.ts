@@ -1,4 +1,6 @@
 import type {
+  AboutContent,
+  AboutContentInput,
   AdminSessionInfo,
   AuditLogRecord,
   BlogSettings,
@@ -356,6 +358,18 @@ export const adminApi = {
 
   saveHomepageBatch(payload: HomepageAtomicSavePayload) {
     return adminFetch<{homepage: HomepageContent; savedSections: string[]}>('/api/admin/homepage', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  /* ==================== ABOUT US CMS ==================== */
+  getAbout() {
+    return adminFetch<{about: AboutContent}>('/api/admin/about');
+  },
+
+  updateAbout(payload: Partial<AboutContentInput> & {expected_updated_at?: string | null}) {
+    return adminFetch<{about: AboutContent}>('/api/admin/about', {
       method: 'PUT',
       body: JSON.stringify(payload),
     });

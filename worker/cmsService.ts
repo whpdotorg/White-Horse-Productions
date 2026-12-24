@@ -730,7 +730,7 @@ const DEFAULT_FEATURED_VIDEO: HomepageFeaturedVideoSettings = {
   ...DEFAULT_FEATURED_VIDEO_SETTINGS,
 };
 
-async function hydrateMediaByIdMap(
+export async function hydrateMediaByIdMap(
   db: CmsD1Database,
   ids: Array<string | null | undefined>,
 ): Promise<Map<string, MediaRecord>> {
@@ -2835,7 +2835,7 @@ async function resolveUniqueAutoSlug(db: CmsD1Database, baseTitle: string): Prom
   }
 }
 
-async function validateMediaIds(db: CmsD1Database, ids: string[]): Promise<string[]> {
+export async function validateMediaIds(db: CmsD1Database, ids: string[]): Promise<string[]> {
   if (ids.length === 0) return [];
   const unique = Array.from(
     new Set(
@@ -3598,9 +3598,10 @@ export async function getMediaReferences(
     return {ok: false, status: 404, error: 'Media item not found.'};
   }
 
-  const [hpMeta, heroRow, fvRow, fwRow, postsRows, hasServicesTable, srvSettingsRow] =
+  const [hpMeta, aboutRow, heroRow, fvRow, fwRow, postsRows, hasServicesTable, srvSettingsRow] =
     await Promise.all([
       readRawHomepageInputWithMeta(db),
+      getSettingWithMeta(db, 'about_content'),
       getSettingWithMeta(db, HERO_FEATURED_MEDIA_KEY),
       getSettingWithMeta(db, HOMEPAGE_FEATURED_VIDEO_KEY),
       getSettingWithMeta(db, FEATURED_WORKS_SLIDESHOW_KEY),
@@ -3637,6 +3638,21 @@ export async function getMediaReferences(
   hp.services.items.forEach((item) => {
     if (item.image.media_id === id) homepageRefs.push(`Homepage Services — ${item.slug}`);
   });
+
+  const aboutRefs: string[] = [];
+  if (aboutRow?.value) {
+    try {
+      const parsed = JSON.parse(aboutRow.value) as Record<string, unknown>;
+      const teamObj = parsed.team as {photo?: {media_id?: unknown}} | undefined;
+      const founderObj = parsed.founder as {photo?: {media_id?: unknown}} | undefined;
+      const seoObj = parsed.seo as {og_image_id?: unknown} | undefined;
+      if (teamObj?.photo?.media_id === id) aboutRefs.push('About Us — Team Photo');
+      if (founderObj?.photo?.media_id === id) aboutRefs.push('About Us — Founder Photo');
+      if (seoObj?.og_image_id === id) aboutRefs.push('About Us — SEO Open Graph Image');
+    } catch {
+      // Ignore malformed JSON
+    }
+  }
 
   const heroIds = heroRow?.value ? parseJsonArrayStrings(heroRow.value) : [];
   const heroPositions: number[] = [];
@@ -3713,6 +3729,7 @@ export async function getMediaReferences(
 
   const totalReferences =
     homepageRefs.length +
+    aboutRefs.length +
     heroPositions.length +
     (featuredVideoRef ? 1 : 0) +
     fwSlides.length +
@@ -3727,6 +3744,7 @@ export async function getMediaReferences(
       media_id: existing.id,
       filename: existing.filename,
       homepage: homepageRefs,
+      about: aboutRefs,
       hero_media: {referenced: heroPositions.length > 0, positions: heroPositions},
       featured_video: featuredVideoRef,
       featured_works: {referenced: fwSlides.length > 0, slides: fwSlides},
@@ -3942,6 +3960,44 @@ export async function deleteMedia(
             JSON.stringify(parsed),
             now,
             srvSettingsRow.updated_at,
+          ),
+        );
+      }
+    } catch {
+      // Ignore malformed JSON
+    }
+  }
+
+  // About Us CMS media cleanup (with optimistic concurrency guard)
+  const aboutSettingsRow = await getSettingWithMeta(env.DB, 'about_content');
+  if (aboutSettingsRow?.value) {
+    try {
+      const parsed = JSON.parse(aboutSettingsRow.value) as Record<string, unknown>;
+      let aboutChanged = false;
+      const teamObj = parsed.team as {photo?: {media_id?: unknown}} | undefined;
+      if (teamObj?.photo?.media_id === id) {
+        teamObj.photo.media_id = null;
+        aboutChanged = true;
+      }
+      const founderObj = parsed.founder as {photo?: {media_id?: unknown}} | undefined;
+      if (founderObj?.photo?.media_id === id) {
+        founderObj.photo.media_id = null;
+        aboutChanged = true;
+      }
+      const seoObj = parsed.seo as {og_image_id?: unknown} | undefined;
+      if (seoObj?.og_image_id === id) {
+        seoObj.og_image_id = null;
+        aboutChanged = true;
+      }
+      if (aboutChanged) {
+        affectedSections.push('about_content');
+        statements.push(
+          prepareOptimisticSettingUpsert(
+            env.DB,
+            'about_content',
+            JSON.stringify(parsed),
+            now,
+            aboutSettingsRow.updated_at,
           ),
         );
       }

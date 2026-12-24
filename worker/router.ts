@@ -1,3 +1,4 @@
+import {getAboutContent, updateAboutContent} from './aboutService.ts';
 import {
   createService,
   createServiceCategory,
@@ -81,6 +82,7 @@ import {
 } from './security.ts';
 import {ensureInitialEditorialSeed} from './seed.ts';
 import {
+  buildAboutPageMeta,
   buildArticleMeta,
   buildBlogIndexMeta,
   buildServiceDetailMeta,
@@ -252,10 +254,12 @@ async function handleCmsApiRequestInner(
           edgeCache.delete(new Request(`${origin}/api/public/featured-works`)),
           edgeCache.delete(new Request(`${origin}/api/public/featured-video`)),
           edgeCache.delete(new Request(`${origin}/api/public/homepage`)),
+          edgeCache.delete(new Request(`${origin}/api/public/about`)),
           edgeCache.delete(new Request(`${origin}/api/public/services`)),
           edgeCache.delete(new Request(`${origin}/api/public/sitemap.xml`)),
           edgeCache.delete(new Request(`${origin}/sitemap.xml`)),
           edgeCache.delete(new Request(`${origin}/`)),
+          edgeCache.delete(new Request(`${origin}/about`)),
           edgeCache.delete(new Request(`${origin}/services`)),
           edgeCache.delete(new Request(`${origin}/works`)),
           edgeCache.delete(new Request(`${origin}/blog`)),
@@ -384,6 +388,11 @@ async function handleCmsApiRequestInner(
     return jsonResponse({homepage}, 200, {
       'Cache-Control': 'no-store, no-cache, must-revalidate',
     });
+  }
+
+  if (path === '/api/public/about' && method === 'GET') {
+    const about = await getAboutContent(env.DB);
+    return jsonResponse({about}, 200, PUBLIC_DYNAMIC_HEADERS);
   }
 
   /* ==================== PUBLIC SERVICES API ==================== */
@@ -999,6 +1008,28 @@ async function handleCmsApiRequestInner(
       return jsonResponse({video: res.video}, 200, PRIVATE_NO_STORE_HEADERS);
     }
 
+    // Dedicated About Us CMS endpoints
+    if (path === '/api/admin/about' && method === 'GET') {
+      const about = await getAboutContent(env.DB);
+      return jsonResponse({about}, 200, PRIVATE_NO_STORE_HEADERS);
+    }
+
+    if (path === '/api/admin/about' && method === 'PUT') {
+      const body = await parseJsonBody<Record<string, unknown>>(request);
+      if (!body) return jsonResponse({error: 'Invalid JSON body.'}, 400, PRIVATE_NO_STORE_HEADERS);
+      const expectedUpdatedAt = parseExpectedUpdatedAtField(body, 'expected_updated_at');
+      const res = await updateAboutContent(env.DB, body, admin, expectedUpdatedAt);
+      if (!res.ok) {
+        return jsonResponse(
+          {error: res.error, ...(res.missing ? {missing: res.missing} : {})},
+          res.status,
+          PRIVATE_NO_STORE_HEADERS,
+        );
+      }
+      await invalidateCache();
+      return jsonResponse({about: res.about}, 200, PRIVATE_NO_STORE_HEADERS);
+    }
+
     // Unified Homepage Content CMS (supports dirty-aware atomic multi-section batch saves)
     if (path === '/api/admin/homepage' && method === 'GET') {
       const homepage = await getHomepageContent(env.DB);
@@ -1338,6 +1369,17 @@ export async function resolveDynamicSeoHtml(
       robots: 'noindex, nofollow',
     });
     return {html, status: 200, headers: PRIVATE_NO_STORE_HEADERS};
+  }
+
+  // /about (dynamic SEO metadata backed by About Us CMS)
+  if (path === '/about') {
+    const about = await getAboutContent(env.DB);
+    const meta = buildAboutPageMeta(siteUrl, about);
+    return {
+      html: injectMetaIntoHtml(baseHtml, meta),
+      status: 200,
+      headers: PUBLIC_HTML_REVALIDATE_HEADERS,
+    };
   }
 
   // Top-level static public routes

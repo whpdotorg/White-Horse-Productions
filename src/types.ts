@@ -1,5 +1,6 @@
 export type PageRoute =
   | 'home'
+  | 'about'
   | 'services'
   | 'works'
   | 'contact'

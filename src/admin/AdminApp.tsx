@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Archive,
   Briefcase,
+  Building2,
   CheckCircle2,
   Edit3,
   ExternalLink,
@@ -29,6 +30,7 @@ import type {
 } from '../../worker/types.ts';
 import {BrandLogo} from '../components/BrandLogo.tsx';
 import {formatEventDateRange} from '../utils/eventDate.ts';
+import {AboutEditor} from './AboutEditor.tsx';
 import {AdminAuthGate} from './AdminAuthGate.tsx';
 import {HomepageEditor} from './HomepageEditor.tsx';
 import {adminApi, AdminApiError, clearMemoryAdminToken} from './adminApi.ts';
@@ -42,6 +44,7 @@ import {SettingsView} from './SettingsView.tsx';
 type AdminSection =
   | 'dashboard'
   | 'homepage'
+  | 'about'
   | 'services'
   | 'works'
   | 'featured-works'
@@ -184,6 +187,7 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
     const nextTargetId = options?.targetId ?? null;
     const inEditor =
       section === 'homepage' ||
+      section === 'about' ||
       section === 'services' ||
       section === 'featured-works' ||
       section === 'settings' ||
@@ -313,6 +317,7 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
       heading: 'Website Content',
       items: [
         {id: 'homepage', label: 'Homepage', icon: <Home className="h-4 w-4" />},
+        {id: 'about', label: 'About Us', icon: <Building2 className="h-4 w-4" />},
         {id: 'services', label: 'Services', icon: <Briefcase className="h-4 w-4" />},
         {id: 'works', label: 'Works', icon: <FileText className="h-4 w-4" />},
         {id: 'featured-works', label: 'Featured Works', icon: <Images className="h-4 w-4" />},
@@ -927,6 +932,11 @@ export const AdminApp: React.FC<AdminAppProps> = ({onExitToPublic}) => {
             {/* HOMEPAGE */}
             {section === 'homepage' && (
               <HomepageEditor onNotify={notify} onDirtyChange={setEditorDirty} />
+            )}
+
+            {/* ABOUT US */}
+            {section === 'about' && (
+              <AboutEditor onNotify={notify} onDirtyChange={setEditorDirty} />
             )}
 
             {/* SETTINGS */}

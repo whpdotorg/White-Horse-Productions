@@ -1,5 +1,6 @@
 import {escapeHtml, extractPlainTextFromTipTap, safeJsonLd} from './security.ts';
 import type {
+  AboutContent,
   BlogSettings,
   CategoryRecord,
   PostRecord,
@@ -76,6 +77,7 @@ export function buildStaticPageMeta(
   siteUrl: string,
   pageKey:
     | 'home'
+    | 'about'
     | 'services'
     | 'contact'
     | 'gifting'
@@ -100,6 +102,15 @@ export function buildStaticPageMeta(
       ogTitle: 'White Horse Productions | Event Management & Production',
       ogDescription:
         'Premier event management and production services for government, corporate and institutional events.',
+    },
+    about: {
+      path: '/about',
+      title: 'About Us | White Horse Productions',
+      description:
+        'White Horse Productions is a Bengaluru-based event management and production company delivering corporate, government and large-scale experiences with creativity and precision.',
+      ogTitle: 'About Us | White Horse Productions',
+      ogDescription:
+        'White Horse Productions is a Bengaluru-based event management and production company delivering corporate, government and large-scale experiences with creativity and precision.',
     },
     services: {
       path: '/services',
@@ -143,7 +154,7 @@ export function buildStaticPageMeta(
     ogImageHeight: DEFAULT_OG_IMAGE_HEIGHT,
     robots: 'index, follow',
     jsonLd: [
-      pageKey === 'home' || pageKey === 'contact'
+      pageKey === 'home' || pageKey === 'about' || pageKey === 'contact'
         ? buildOrganizationSchema(siteUrl)
         : {
             '@context': 'https://schema.org',
@@ -152,6 +163,40 @@ export function buildStaticPageMeta(
             description: entry.description,
             url: canonicalUrl,
           },
+    ],
+  };
+}
+
+export function buildAboutPageMeta(siteUrl: string, about: AboutContent): PageMetaInput {
+  const defaultMeta = buildStaticPageMeta(siteUrl, 'about');
+  const title = about.seo.seo_title.trim() || defaultMeta.title;
+  const description = about.seo.seo_description.trim() || defaultMeta.description;
+  const canonicalUrl = about.seo.canonical_url.trim() || defaultMeta.canonicalUrl;
+  const customOg = about.seo.og_image;
+  const ogImage = customOg?.url ? resolveAbsoluteUrl(siteUrl, customOg.url) : defaultMeta.ogImage;
+
+  return {
+    title,
+    description,
+    canonicalUrl,
+    ogType: 'website',
+    ogTitle: title,
+    ogDescription: description,
+    ogImage,
+    ogImageAlt: customOg?.alt_text || (customOg ? title : DEFAULT_OG_IMAGE_ALT),
+    ogImageType: customOg?.mime_type || (customOg ? undefined : DEFAULT_OG_IMAGE_TYPE),
+    ogImageWidth: customOg?.width || (customOg ? undefined : DEFAULT_OG_IMAGE_WIDTH),
+    ogImageHeight: customOg?.height || (customOg ? undefined : DEFAULT_OG_IMAGE_HEIGHT),
+    robots: 'index, follow',
+    jsonLd: [
+      {
+        '@context': 'https://schema.org',
+        '@type': 'AboutPage',
+        name: title,
+        description,
+        url: canonicalUrl,
+        mainEntity: buildOrganizationSchema(siteUrl),
+      },
     ],
   };
 }
@@ -511,6 +556,7 @@ export function buildSitemapXml(
   const base = siteUrl.replace(/\/+$/, '');
   const staticUrls = [
     '/',
+    '/about',
     '/services',
     '/works',
     '/contact',
