@@ -191,11 +191,81 @@ export const AboutView: React.FC<AboutViewProps> = () => {
         </div>
       </section>
 
-      {/* SECTION 2: OUR TEAM — Full-width uncropped photograph with caption below */}
+      {/* SECTION 2: OUR FOUNDER — Centred, single-column editorial composition */}
+      {founder.enabled && (founder.heading.trim() || founder.name.trim() || hasFounderPhoto || hasFounderBio) && (
+        <section
+          aria-label={founder.heading.trim() || 'Our Founder'}
+          className="border-b border-[#1b2844]/70 bg-[#070b15]"
+        >
+          <div className="mx-auto flex max-w-[700px] flex-col items-center px-5 py-14 text-center sm:px-8 sm:py-16 lg:py-[88px]">
+            {/* Headline & Short Gold Divider */}
+            {founder.heading.trim() && (
+              <>
+                <h2
+                  id="about-founder-heading"
+                  className="text-center font-display font-medium leading-[1.12] tracking-[0.01em] text-[#F4F0E8] text-[clamp(2rem,3.2vw,3rem)]"
+                >
+                  {founder.heading.trim()}
+                </h2>
+                <div aria-hidden="true" className="mx-auto mt-4 h-px w-12 bg-[#A88B4A]/55" />
+              </>
+            )}
+
+            {/* Circular Founder Photograph */}
+            {hasFounderPhoto && (
+              <div
+                className={`${
+                  founder.heading.trim() ? 'mt-7' : ''
+                } h-[210px] w-[210px] shrink-0 overflow-hidden rounded-full border border-[#A88B4A]/45 sm:h-[240px] sm:w-[240px] lg:h-[280px] lg:w-[280px]`}
+              >
+                <img
+                  src={founder.photo.url || ''}
+                  alt={
+                    founder.photo.alt_text ||
+                    `${founder.name.trim() || 'Founder'}, White Horse Productions`
+                  }
+                  width={founder.photo.media?.width ?? undefined}
+                  height={founder.photo.media?.height ?? undefined}
+                  loading="lazy"
+                  decoding="async"
+                  className="block aspect-square h-full w-full object-cover object-[center_40%]"
+                />
+              </div>
+            )}
+
+            {/* Founder Name */}
+            {founder.name.trim() && (
+              <h3
+                className={`${
+                  hasFounderPhoto ? 'mt-6' : founder.heading.trim() ? 'mt-7' : ''
+                } text-center font-display font-medium leading-[1.15] text-[#F4F0E8] text-[clamp(1.75rem,2.6vw,2.375rem)]`}
+              >
+                {founder.name.trim()}
+              </h3>
+            )}
+
+            {/* Optional Designation */}
+            {founder.designation.trim() && (
+              <p className="mt-2 text-center font-sans text-[14px] font-normal tracking-[0.04em] text-[#C9A85B] sm:text-[15px]">
+                {founder.designation.trim()}
+              </p>
+            )}
+
+            {/* Optional Rich-Text Biography (fully centre-aligned) */}
+            {hasFounderBio && (
+              <div className="mt-6 w-full text-center font-sans text-[#B5B1A9] [&>div]:space-y-4 [&_blockquote]:!text-center [&_h1]:!text-center [&_h2]:!text-center [&_h3]:!text-center [&_ol]:list-inside [&_p]:!text-center [&_p]:font-sans [&_p]:text-[15px] [&_p]:leading-[1.78] [&_p]:text-[#B5B1A9] [&_ul]:list-inside sm:[&_p]:text-[16.5px]">
+                <TipTapRenderer doc={founder.biography_json} />
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* SECTION 3: OUR TEAM — Full-width uncropped photograph with caption below */}
       {team.enabled && (team.heading.trim() || teamParagraphs.length > 0 || hasTeamPhoto) && (
         <section
           aria-label={team.heading.trim() || 'Our Team'}
-          className="border-b border-[#1b2844]/70 bg-[#070b15]"
+          className="bg-[#060911]"
         >
           <div className="mx-auto w-full max-w-[1424px] px-5 py-14 sm:px-8 sm:py-16 lg:px-16 lg:py-[88px] xl:px-[72px]">
             {hasTeamPhoto ? (
@@ -252,107 +322,6 @@ export const AboutView: React.FC<AboutViewProps> = () => {
                 )}
               </div>
             ) : null}
-          </div>
-        </section>
-      )}
-
-      {/* SECTION 3: OUR FOUNDER — Smaller circular portrait & editorial bio */}
-      {founder.enabled && (founder.heading.trim() || founder.name.trim() || hasFounderPhoto) && (
-        <section
-          aria-label={founder.heading.trim() || 'Our Founder'}
-          className="bg-[#060911]"
-        >
-          <div className="mx-auto max-w-5xl px-5 py-14 sm:px-8 sm:py-16 lg:px-12 lg:py-[88px]">
-            {/* Mobile headline above portrait */}
-            <div className="mb-8 text-center lg:hidden">
-              <h2 className="font-display font-medium leading-[1.12] tracking-[0.01em] text-[#F4F0E8] text-[clamp(2rem,3.2vw,3rem)]">
-                {founder.heading || 'Our Founder'}
-              </h2>
-              <div aria-hidden="true" className="mx-auto mt-4 h-px w-12 bg-[#A88B4A]/55" />
-            </div>
-
-            {hasFounderPhoto ? (
-              <div className="flex flex-col items-center gap-8 lg:grid lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)] lg:items-center lg:gap-12">
-                {/* Circular portrait — centered inside left column */}
-                <div className="flex justify-center">
-                  <div className="h-[220px] w-[220px] shrink-0 overflow-hidden rounded-full border border-[#A88B4A]/45 sm:h-[260px] sm:w-[260px] lg:h-[300px] lg:w-[300px]">
-                    <img
-                      src={founder.photo.url || ''}
-                      alt={
-                        founder.photo.alt_text ||
-                        `${founder.name || 'Founder'}, White Horse Productions`
-                      }
-                      width={founder.photo.media?.width ?? undefined}
-                      height={founder.photo.media?.height ?? undefined}
-                      loading="lazy"
-                      decoding="async"
-                      className="block aspect-square h-full w-full object-cover object-[center_40%]"
-                    />
-                  </div>
-                </div>
-
-                {/* Editorial column */}
-                <div className="w-full lg:border-l lg:border-[#A88B4A]/20 lg:pl-12">
-                  <div className="hidden lg:block">
-                    <h2
-                      id="about-founder-heading"
-                      className="font-display font-medium leading-[1.12] tracking-[0.01em] text-[#F4F0E8] text-[clamp(2rem,3.2vw,3rem)]"
-                    >
-                      {founder.heading || 'Our Founder'}
-                    </h2>
-                    <div aria-hidden="true" className="mt-4 h-px w-12 bg-[#A88B4A]/55" />
-                  </div>
-
-                  {founder.name.trim() && (
-                    <h3 className="text-center font-display font-medium leading-[1.15] text-[#F4F0E8] text-[clamp(1.75rem,2.6vw,2.375rem)] lg:mt-7 lg:text-left">
-                      {founder.name}
-                    </h3>
-                  )}
-
-                  {founder.designation.trim() && (
-                    <p className="mt-1.5 text-center font-display italic tracking-[0.02em] text-[#C9A85B] text-[clamp(1.0625rem,1.4vw,1.3125rem)] lg:text-left">
-                      {founder.designation}
-                    </p>
-                  )}
-
-                  {hasFounderBio && (
-                    <div className="mt-5 space-y-4 text-left font-sans text-[#B5B1A9] [&_p]:font-sans [&_p]:leading-[1.82] [&_p]:text-[#B5B1A9]">
-                      <TipTapRenderer doc={founder.biography_json} />
-                    </div>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <div className="mx-auto max-w-2xl lg:mx-0 lg:border-l lg:border-[#A88B4A]/20 lg:pl-10">
-                <div className="hidden lg:block">
-                  <h2
-                    id="about-founder-heading"
-                    className="font-display font-medium leading-[1.12] tracking-[0.01em] text-[#F4F0E8] text-[clamp(2rem,3.2vw,3rem)]"
-                  >
-                    {founder.heading || 'Our Founder'}
-                  </h2>
-                  <div aria-hidden="true" className="mt-4 h-px w-12 bg-[#A88B4A]/55" />
-                </div>
-
-                {founder.name.trim() && (
-                  <h3 className="text-center font-display font-medium leading-[1.15] text-[#F4F0E8] text-[clamp(1.75rem,2.6vw,2.375rem)] lg:mt-7 lg:text-left">
-                    {founder.name}
-                  </h3>
-                )}
-
-                {founder.designation.trim() && (
-                  <p className="mt-1.5 text-center font-display italic tracking-[0.02em] text-[#C9A85B] text-[clamp(1.0625rem,1.4vw,1.3125rem)] lg:text-left">
-                    {founder.designation}
-                  </p>
-                )}
-
-                {hasFounderBio && (
-                  <div className="mt-5 space-y-4 text-left font-sans text-[#B5B1A9] [&_p]:font-sans [&_p]:leading-[1.82] [&_p]:text-[#B5B1A9]">
-                    <TipTapRenderer doc={founder.biography_json} />
-                  </div>
-                )}
-              </div>
-            )}
           </div>
         </section>
       )}
